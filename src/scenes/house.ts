@@ -318,7 +318,7 @@ function opening(b: House, wall: Wall, u0: number, v0: number, u1: number, v1: n
 
 const RAFTER = Array.from({ length: 17 }, (_, i) => -5.16 + i * 0.645)
 /** the stack stands behind the middle wall between two rafters */
-const STACK: Rect = [1.3975, -0.57, 1.8875, -0.08]
+const STACK: Rect = [1.3975, -0.62, 1.8875, -0.13]
 const STAIR: Rect = [0.3, 0.5, 1.25, 4]
 const TIMBER: Vec3 = [0.92, 0.84, 0.74]
 
@@ -343,7 +343,7 @@ function boards(b: House, x0: number, x1: number, z0: number, z1: number, y: num
   }
 }
 
-function timber(b: House) {
+function timber(b: House, skip = 0) {
   const wood = { tint: TIMBER }
   for (const x of RAFTER)
     for (const s of [1, -1]) {
@@ -354,13 +354,13 @@ function timber(b: House) {
         b.box(x - 0.04, x + 0.04, JOIST, FLOOR - 0.025, Math.min(a, e), Math.max(a, e), 'wood', { tint, rand }, g)
       }
     }
-  boards(b, -5.26, 5.26, -4.26, 4.26, FLOOR - 0.025, [STAIR, STACK], [0.9, 0.78, 0.6])
-  boards(b, -5.26, 5.26, -2.2, 2.2, TOP + 0.16, [STACK], [0.8, 0.74, 0.66])
+  if (!(skip & 128)) boards(b, -5.26, 5.26, -4.26, 4.26, FLOOR - 0.025, [STAIR, STACK], [0.9, 0.78, 0.6])
+  if (!(skip & 128)) boards(b, -5.26, 5.26, -2.2, 2.2, TOP + 0.16, [STACK], [0.8, 0.74, 0.66])
 
   // ceilings, one per room
   const xs: P2[] = [[-5.26, WEST - 0.05], [WEST + 0.05, EAST - 0.05], [EAST + 0.05, 5.26]]
   const zs: P2[] = [[0.06, 4.26], [-4.26, -0.06]]
-  for (const y of [JOIST, TOP])
+  if (!(skip & 64)) for (const y of [JOIST, TOP])
     for (const [x0, x1] of xs)
       for (const [z0, z1] of zs) {
         const holes: Rect[] = []
@@ -381,6 +381,7 @@ function timber(b: House) {
   for (const d of middle) b.long(d[0] - 0.15 - 5.26, d[2] + 0.15 - 5.26, Y0 + d[3], Y0 + d[3] + 0.1625, -0.06, 0.06, 'concrete', { mat: MAT.PLASTER, tint: WHITE }, 0.8)
 
   const wall = (at: Vec3, u: Vec3, L: number, y0: number, y1: number, doors: P2[], T = 0.1) => {
+    if (skip & 32) return
     const n = cross(u, Y)
     const look = (s: number) => ({ tint: paper(add([at[0], y0 + 0.5, at[2]], add(mul(u, L / 2), mul(n, s * 0.3)))).tint })
     b.panel({ at: [at[0], y0, at[2]], u, v: Y, size: [L, y1 - y0, T], stuff: 'partition', grain: 0.36, detail: 0.2, holes: doors.map(([a, w]): Rect => [a, 0, a + w, 2.08]), front: look(1), back: look(-1) })
@@ -507,7 +508,7 @@ function roof(b: House) {
     for (const x of [-1, 1]) {
       const g = b.next()
       for (let k = 0; k < 5; k++) {
-        const a = 0.05 + (5.95 * k) / 5, e = 0.05 + (5.95 * (k + 1)) / 5
+        const a = 0.16 + (5.84 * k) / 5, e = 0.16 + (5.84 * (k + 1)) / 5
         b.prism([[a, -0.2], [e, -0.2], [e, -0.004], [a, -0.004]], [x * HX, RIDGE, 0], Q, P, [x, 0, 0], 0, 0.022, 'wood', g, () => ({ mat: MAT.METAL, tint: WHITE, rand: 0.5 }))
       }
     }
@@ -684,7 +685,7 @@ function furniture(b: House) {
   b.long(tub[2] - 0.05, tub[2], up + GAP + 0.06, up + 0.56, tub[1], tub[3], 'sheet', enamel, 0.9)
   b.long(tub[0] + 0.05, tub[2] - 0.05, up + GAP + 0.06, up + 0.56, tub[1], tub[1] + 0.05, 'sheet', enamel)
   b.long(tub[0] + 0.05, tub[2] - 0.05, up + GAP + 0.06, up + 0.56, tub[3] - 0.05, tub[3], 'sheet', enamel)
-  b.box(-3.9, -3.35, up + 0.72, up + 0.88, -4.24, -3.82, 'sheet', enamel)
+  b.box(-3.9, -3.35, up + 0.72, up + 0.88, -4.26, -3.84, 'sheet', enamel)
   b.box(-3.68, -3.57, up + GAP, up + 0.72, -4.2, -4.09, 'sheet', enamel)
   b.box(-1.85, -1.5, up + GAP, up + 0.4, -4.05, -3.55, 'sheet', enamel)
   b.box(-1.9, -1.45, up + 0.4, up + 0.8, -4.22, -4.05, 'sheet', enamel)
@@ -751,15 +752,15 @@ function crane(b: Builder) {
   return { base, upper, ball, cable }
 }
 
-function build(): Model {
+function build(skip = 0): Model {
   const b = new House(11)
   // the slab the house stands on stays
   b.panel({ at: [-HX, Y0 / 2, HZ], u: X, v: [0, 0, -1], size: [HX * 2, HZ * 2, Y0], stuff: 'concrete', grain: 0.95, detail: 0.3, fixed: () => true, front: { mat: MAT.WOOD, tint: [0.8, 0.68, 0.52] }, back: {}, edge: { mat: MAT.CONCRETE, tint: [0.85, 0.83, 0.8] } })
   shell(b)
-  timber(b)
-  roof(b)
-  chimney(b)
-  furniture(b)
+  if (!(skip & 8)) timber(b, skip)
+  if (!(skip & 4)) roof(b)
+  if (!(skip & 16)) chimney(b)
+  if (!(skip & 2)) furniture(b)
   const marks = crane(b)
   return { built: b.finish(), blasts: [], marks }
 }
@@ -780,7 +781,7 @@ export const houseScene: Demolition = {
   },
   dust: { min: [-30, -0.3, -25], cells: [224, 88, 184], cell: 0.27, albedo: [0.72, 0.6, 0.5] },
   place: { kind: 'suburb', clear: { x: 24, z: 17 } },
-  build: () => build(),
+  build: q => build(q === 1 ? 0 : q),
   solver: ({ marks }) => ({
     quiet: 1.6,
     movers: [{ body: marks!.upper, at: t => ({ p: [SITE[0], CRANE.slewHeight, SITE[2]], q: [0, -Math.sin(slew(t) / 2), 0, Math.cos(slew(t) / 2)] }) }],

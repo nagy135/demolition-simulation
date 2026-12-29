@@ -408,8 +408,7 @@ async function pipelines(device: GPUDevice, format: GPUTextureFormat, textures: 
   }).join('\n  ')
   const search = [[0, 0], [-3, -3], [3, -3], [-3, 3], [3, 3], [-8, 0], [8, 0], [0, -8], [0, 8]]
     .map(([x, y]) => `{ let g = textureGather(map, point, uv + vec2f(${x}, ${y}) * e); let near = step(g, vec4f(p.z)); sum += dot(g, near); count += dot(near, vec4f(1)); }`).join('\n  ')
-  let code = wgsl.solid.replace('/*SEARCH*/', search).replace('/*DISC*/', disc).replace('/*MEAN*/', textures.means.map((m, i) => `case ${i}: { return vec3f(${m.join(', ')}); }`).join(' '))
-  code = (globalThis as unknown as { patch?: (c: string) => string }).patch?.(code) ?? code // TEMP
+  const code = wgsl.solid.replace('/*SEARCH*/', search).replace('/*DISC*/', disc).replace('/*MEAN*/', textures.means.map((m, i) => `case ${i}: { return vec3f(${m.join(', ')}); }`).join(' '))
   const solidModule = shader(device, 'solid', code)
   const depthModule = shader(device, 'depth', wgsl.depthOnly)
 
@@ -486,7 +485,7 @@ async function pipelines(device: GPUDevice, format: GPUTextureFormat, textures: 
     nearest, finish, shrink, occlude, blur, bloomFirst, bloomDown, bloomUp,
     ico: index([0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1]),
     cube: index([0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]),
-    wrap: device.createSampler({ ...linear, addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat', maxAnisotropy: (globalThis as unknown as { aniso?: number }).aniso ?? 4 }),
+    wrap: device.createSampler({ ...linear, addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat', maxAnisotropy: 4 }),
     cloudy: device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' }),
     clampU: device.createSampler({ ...linear, addressModeU: 'repeat' }),
     clamp: device.createSampler(linear),

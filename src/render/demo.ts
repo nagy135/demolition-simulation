@@ -6,13 +6,12 @@ import { MeshWriter, type Surface } from '../mesh'
 import { Renderer } from './renderer'
 
 const query = new URLSearchParams(location.search)
-if (query.get('patch')) Object.assign(window, { patch: new Function('c', 'return ' + query.get('patch')) }) // TEMP
 const device = await openGPU()
 const canvas = document.querySelector('canvas')!
 const context = canvas.getContext('webgpu')!
 const format = navigator.gpu.getPreferredCanvasFormat()
 context.configure({ device, format })
-let renderer = await Renderer.create(device, format)
+const renderer = await Renderer.create(device, format)
 const random = rng(3)
 
 interface Body { rest: Vec3; radius: number }
@@ -124,8 +123,8 @@ if (query.has('place')) {
   bounds = [[0, 10, 0], 45]
   bodies.length = 1
 }
-const load = () => { renderer.setMeshes(meshes); renderer.setBounds(...bounds) }
-load()
+renderer.setMeshes(meshes)
+renderer.setBounds(...bounds)
 
 const poses = new Float32Array((bodies.length * POSE_STRIDE) / 4), rest = new Float32Array(bodies.length * 4)
 const heap = (x: number, z: number) => Math.max(0, 5.5 * Math.exp(-(((x - 24) / 13) ** 2) - ((z - 8) / 9) ** 2) - 0.3)
@@ -199,12 +198,5 @@ async function shoot(o: Options = {}) {
   return o.runs ? `${canvas.width}x${canvas.height} ` + Object.entries(best).map(([k, v]) => `${k} ${v.toFixed(2)}`).join('  ') : undefined
 }
 Object.assign(window, { shoot, device, renderer })
-Object.assign(window, { trial: async (name: string, patch: (c: string) => string, o: Options = {}) => { // TEMP
-  renderer.destroy()
-  Object.assign(window, { patch })
-  renderer = await Renderer.create(device, format)
-  load()
-  return `${name}: ` + ((await shoot({ runs: 40, ...o })) as string).match(/(solids|light|total|yard) [\d.]+/g)!.join(" ")
-} })
 await shoot()
 document.title = 'ready'

@@ -83,7 +83,7 @@ export class Solver implements DustInputs {
     const h = 1 / FPS / this.substeps
 
     const dyn = new Float32Array(N * 16)
-    const stat = new Float32Array(N * 20)
+    const stat = new Float32Array(N * 24)
     const statU = new Uint32Array(stat.buffer)
     const adjCount = new Uint32Array(N + 1)
     for (let b = 0; b < built.bondCount * 2; b++) adjCount[built.bondBodies[b] + 1]++
@@ -96,12 +96,14 @@ export class Solver implements DustInputs {
       dyn[o + 7] = 1
       dyn.set(dyn.subarray(o, o + 3), o + 8)
       dyn[o + 15] = 1
-      const s = i * 20
+      const s = i * 24
       const I = built.inertia.subarray(i * 6, i * 6 + 6)
       stat.set([I[0], I[1], I[2], built.com[i * 4 + 3], I[3], I[4], I[5], built.volume[i]], s)
       statU.set([built.pointStart[i], built.pointStart[i + 1], built.planeStart[i], built.planeStart[i + 1]], s + 8)
       statU.set([adjCount[i], adjCount[i + 1], built.stuff[i], 0], s + 12)
       stat.set(built.blast.subarray(i * 4, i * 4 + 4), s + 16)
+      for (let p = built.pointStart[i]; p < built.pointStart[i + 1]; p++)
+        for (let k = 0; k < 3; k++) stat[s + 20 + k] = Math.max(stat[s + 20 + k], Math.abs(built.points[p * 4 + k]))
       if (built.mass[i] > 0) big = Math.max(big, built.com[i * 4 + 3])
     }
     // a few large pieces must not make everybody search far: they look for the others themselves
@@ -295,15 +297,19 @@ export class Solver implements DustInputs {
       p.setBindGroup(0, this.pass[name].group, off)
       p.dispatchWorkgroupsIndirect(this.buffers.live, 0)
     }
-    if (this.stepIndex % 4 === 0) {
+    // while the building settles nothing moves far enough to change what touches what
+    const search = fracture || this.stepIndex % 8 === 0
+    if (search && this.stepIndex % 4 === 0) {
       run('clearGrid', this.gridDims[0] * this.gridDims[1] * this.gridDims[2], 256)
       run('fillGrid', N, 64)
       run('gather', N, 32)
     }
     next('narrow')
-    run('narrow', N, 32)
-    run('clearLinks', N * 2, 256)
-    run('link', slots, 256)
+    if (search) {
+      run('narrow', N, 32)
+      run('clearLinks', N * 2, 256)
+      run('link', slots, 256)
+    }
     next('start')
     run('predict', N, 64)
     const start = this.built.colorStart
@@ -332,6 +338,7 @@ export class Solver implements DustInputs {
   async settle(steps = this.options.settle ?? 200, rounds = 3) {
     const h = 1 / FPS / this.substeps
     const { device } = this
+    this.stepIndex = 0
     for (let r = 0; r < rounds; r++) {
       for (let s = 0; s < steps; s += 40) {
         const enc = device.createCommandEncoder()

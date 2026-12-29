@@ -309,9 +309,11 @@ fn light(i: Hit) -> vec4f {
     bump = a.bump * 1.3 + b.bump * 0.8 + (fine - 0.5) * 0.7;
     rough = 0.93;
   } else {
-    var at = p; 
+    var at = p;
+    // chimney pots and ridges are single pieces of clay
+    if (m == ROOF_TILE && (abs(rn.y) < 0.35 || abs(rn.y) > 0.94)) { mat.layer = 4u; mat.scale = 1.0; }
     if (m == BRICK || m == FABRIC) { at += rand * vec3f(7.1, 3.3, 9.7); }
-    let s = scan(mat.layer, at * mat.scale, rn, dx * mat.scale, dy * mat.scale, m == BRICKWORK || m == ROOF_TILE);
+    let s = scan(mat.layer, at * mat.scale, rn, dx * mat.scale, dy * mat.scale, mat.layer == 5u || mat.layer == 8u);
     var c = s.col / mean(mat.layer);
     if (m == GRASS || m == DIRT || m == ASPHALT || m == ROAD_PAINT) {
       // a second, larger copy hides the repetition
@@ -350,7 +352,7 @@ fn light(i: Hit) -> vec4f {
   }
   // what the demolition leaves on it
   if (coat > 0.0) {
-    let up = saturate(ng.y * 0.6 + 0.45 + dot(bump, rn) * 0.0);
+    let up = saturate(ng.y * 0.6 + 0.45);
     var k = coat * (0.45 + 0.75 * up) + (fine.r + blotch.x - 1.0) * 0.5 * coat;
     if (m == GLASS) { k *= 0.45; }
     k = saturate(k);
@@ -358,7 +360,7 @@ fn light(i: Hit) -> vec4f {
     let smear = textureSampleLevel(noise, cloudy, p * vec3f(.9, .7, .8) + 0.3, foot - 0.1).rg;
     albedo *= 1.0 - coat * 0.55 * smoothstep(0.45, 0.75, smear.r);
     k *= 0.55 + 0.9 * smear.g;
-    albedo = mix(albedo, vec3f(.38, .36, .325) * (0.8 + 0.4 * fine.b), min(k, 1.0) * 0.9);
+    albedo = mix(albedo, vec3f(.325, .30, .26) * (0.75 + 0.5 * fine.b), min(k, 1.0) * 0.9);
     rough = mix(rough, 0.96, k);
     bump *= 1.0 - 0.45 * k;
     metal *= 1.0 - k;
@@ -463,6 +465,8 @@ fn skyAt(ray: vec3f) -> vec3f {
   let at = vec2f(uv.x, min(uv.y, 1.0 - 4.0 * e.y));
   let detail = exp2((textureSampleLevel(skyDetail, clampU, at, 0.0).rgb - 0.5) * 4.0);
   var c = textureSampleLevel(skyBase, clampU, at, 0.0).rgb * detail * F.exposure;
+  // the film curve takes colour out of a bright sky, a camera's picture keeps it
+  c = max(mix(vec3f(luma(c)), c, 1.25), vec3f(0)) * 1.3;
   let s = 1.0 - dot(d, F.sunDir);
   c += F.sunColor * (400.0 * smoothstep(1.35e-5, 0.9e-5, s));
   let low = hazeAt(d);

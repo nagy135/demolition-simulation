@@ -6,14 +6,14 @@ import { dress } from './silo-paint'
 
 /** Slip-formed tower: R outside of the wall, T its thickness, which is more at the foot; floor and top of the cell, on
  *  which the head house stands. */
-export const SILO = { R: 7.42, T: 0.34, foot: 0.7, floor: 8.6, top: 56 }
+export const SILO = { R: 7.42, T: 0.34, foot: 0.8, floor: 8.6, top: 56 }
 
 const START = 1.5
-const MOUTH = 1.9 // half angle of the cut, radians from +x
+const MOUTH = 2.12 // half angle of the cut, radians from +x
 const DOOR = 0.4 // angle from one opening to the next
 
 /** Upper edge of the cut: highest in the middle of the falling side. */
-const lip = (a: number) => 1.3 + 4.6 * clamp(1.12 - Math.abs(a) / MOUTH, 0, 1)
+const lip = (a: number) => 1 + 5.9 * clamp(1.08 - Math.abs(a) / MOUTH, 0, 1)
 const when = (a: number) => START + (Math.abs(a) / MOUTH) * 0.4
 
 const frac = (x: number) => x - Math.floor(x)
@@ -61,12 +61,12 @@ function build(quality = 1) {
   const rf = R - foot / 2
   ring(-0.5, 0.5, rf, foot + 0.5, Math.PI, { stuff: 'shell', grain: [1.2, 1], fixed: () => true })
   const wall = { stuff: 'shell' as const, rebar: true, detail: 0.28 }
-  const h0 = 11.5
+  const h0 = 9.4
   const side = MOUTH + 0.12
   const holes: [number, number, number, number][] = []
   for (let i = -4; i <= 4; i++) {
     const u = (side - i * DOOR) * rf
-    holes.push([u - 0.75, 0, u + 0.75, 2.1 + 2.2 * (1 - Math.abs(i) / 4.8)])
+    holes.push([u - 0.75, 0, u + 0.75, 2.1 + 2.6 * (1 - Math.abs(i) / 4.8)])
   }
   const shell = new Set<number>()
   const own = (ids: number[]) => ids.forEach(i => shell.add(i))
@@ -82,6 +82,8 @@ function build(quality = 1) {
   }, rf, 0, 2 * side))
   own(ring(0, h0, rf, foot, -side, { ...wall, stuff: 'concrete', grain: 1.05 * g }, rf, 0, TAU - 2 * side))
   own(ring(h0, top - 0.35 - h0, R - T / 2, T, 2.5, { ...wall, grain: 0.62 * g }, R - T / 2, 0.5))
+  // haunch on the step from the thick wall to the thin one
+  ring(h0, 1.3, R - (T + foot) / 2, foot - T, 1.7, { ...wall, stuff: 'shell', grain: [0.9, 0.7] })
   // floor of the cell with its funnel
   const slab = { stuff: 'shell' as const, rebar: true, detail: 0.35 }
   const ri = R - foot

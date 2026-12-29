@@ -61,6 +61,8 @@ fn gather(@builtin(global_invocation_id) g: vec3u) {
         var skip = false;
         for (var h = 0u; h < nh; h++) { if (held[h] == o) { skip = true; break; } }
         if (skip) { continue; }
+        let go = 0.05 + min(length(me.v - N.v) + 1.0, 40.0) * P.h * HOLD;
+        if (apart(irot(dyn[o].q, d), qmul(conj(dyn[o].q), dyn[i].q), S.e.xyz, stat[o].e.xyz, go)) { continue; }
         near[base + 1u + n] = o;
         n++;
       }
@@ -158,11 +160,13 @@ fn collide(i: u32, o: u32, np: u32, X: vec3f, q: vec4f, v: vec3f, w: vec3f, firs
   let O = dyn[o];
   let T = stat[o].r;
   let c = irot(O.q, X - O.x.xyz);
+  let qr = qmul(conj(O.q), q);
+  let fast = 0.012 + min(length(v - kin[o].v.xyz) + length(w) * ri + length(kin[o].w.xyz) * stat[o].i0.w, 30.0) * P.h * 1.1;
+  if (apart(c, qr, stat[i].e.xyz, stat[o].e.xyz, fast)) { return; }
   for (var f = T.z; f < T.w; f++) {
     let pl = planes[f];
     if (dot(pl.xyz, c) - pl.w > ri + 0.12) { return; }
   }
-  let qr = qmul(conj(O.q), q);
   let vl = irot(O.q, v - kin[o].v.xyz);
   let wl = irot(O.q, w);
   let wo = irot(O.q, kin[o].w.xyz);

@@ -14,7 +14,7 @@ struct Params {
 }
 struct Dyn { x: vec4f, q: vec4f, y: vec4f, qy: vec4f } // x.w mass
 struct Kin { x0: vec4f, q0: vec4f, v: vec4f, w: vec4f, last: vec4f, extra: vec4f } // last: velocity one step ago, extra.x: dust coat
-struct Stat { i0: vec4f, i1: vec4f, r: vec4u, b: vec4u, blast: vec4f } // i0: xx yy zz radius, i1: xy xz yz volume, r: points, planes, b: bonds, stuff
+struct Stat { i0: vec4f, i1: vec4f, r: vec4u, b: vec4u, blast: vec4f, e: vec4f } // i0: xx yy zz radius, i1: xy xz yz volume, r: points, planes, b: bonds, stuff, e: half sizes of the box around it
 struct BondS { id: vec4u, ra: vec4f, rb: vec4f, n: vec4f, t: vec4f } // ra.w, rb.w half sizes along t and n x t, n.w area, t.w stiffness
 struct BondD { l: vec4f, m: vec4f, ol: vec4f, oa: vec4f } // load at rest and w state; plastic opening and w: its sum, damage, use at rest
 struct Slot { n: vec4f, r: vec4f, l: vec4f } // face of the other body: normal and distance; point there, body; force, first gap
@@ -47,6 +47,13 @@ fn qmat(q: vec4f) -> mat3x3f {
 fn hash(a: u32) -> u32 { var x = a * 0x9e3779b1u; x = (x ^ (x >> 15u)) * 0x85ebca77u; x = (x ^ (x >> 13u)) * 0xc2b2ae3du; return x ^ (x >> 16u); }
 fn rand(a: u32) -> f32 { return f32(hash(a) >> 8u) / 16777216.0; }
 
+/// Do the boxes around two bodies stay apart by more than m? c: centre of the first in the frame of the second, q: its turn there
+fn apart(c: vec3f, q: vec4f, a: vec3f, b: vec3f, m: f32) -> bool {
+  let R = qmat(q);
+  let Q = mat3x3f(abs(R[0]), abs(R[1]), abs(R[2]));
+  if (any(abs(c) > b + Q * a + m)) { return true; }
+  return any(abs(c * R) > a + b * Q + m);
+}
 fn skew(r: vec3f) -> mat3x3f { return mat3x3f(vec3f(0, r.z, -r.y), vec3f(-r.z, 0, r.x), vec3f(r.y, -r.x, 0)); }
 fn inv3(m: mat3x3f) -> mat3x3f {
   let a = cross(m[1], m[2]);

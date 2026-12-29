@@ -210,6 +210,7 @@ fn grain(w: Where, lod: f32, near: f32) -> f32 { // finer still, only for close 
 }
 fn moved(w: Where, d: vec3f) -> Where { return Where(w.a + d, w.b + d, w.wa, w.wb, w.squeeze); }
 fn coarse(w: Where) -> Where { return Where(TURN * w.a / 3.7, TURN * w.b / 3.7, w.wa, w.wb, w.squeeze); }
+fn veil(d: vec2f) -> f32 { return 1. - smoothstep(.055, .22, d.x / max(d.y, .02) / v.scale); }
 // Extinction with the billows cut in: a share d.y of the space is dusty, and the noise decides which. y: how far the
 // share is from the edge of the billow, negative inside.
 fn cut(d: vec2f, n: f32) -> vec2f {
@@ -218,7 +219,7 @@ fn cut(d: vec2f, n: f32) -> vec2f {
   let inner = d.x / max(d.y, .02);
   let x = inner * smoothstep(-.5 * soft, .5 * soft + .1, d.y - q);
   // Dust that is thin everywhere has no billows left; it hangs in the air as a veil.
-  let dense = smoothstep(.055, .22, inner / v.scale);
+  let dense = 1. - veil(d);
   return vec2f(mix(d.x * clamp(1. - 4. * n, .3, 1.7), x, dense), (q - .5 * soft - d.y) * dense);
 }
 
@@ -291,7 +292,7 @@ fn dust(at: vec3f, uvw: vec3f, s: vec2f, lod: f32) -> Dust {
   // Neighbouring rays wait for each other, so looking for dust and shading it are kept in separate loops.
   var left = 150;
   while (left > 0 && t < end) {
-    var base = fine; var ds = fine; var lod = 0.;
+    var base = fine; var ds = fine; var lod = 0.; var thin = 0.;
     var o: Dust; var s = vec2f(0); var uvw = vec3f(0);
     while (left > 0 && t < end) {
       // Walk to where there may be dust.
@@ -313,8 +314,10 @@ fn dust(at: vec3f, uvw: vec3f, s: vec2f, lod: f32) -> Dust {
         stride = base * 2.4; t += stride; last = 0.;
       }
       if (t >= end) { break; }
-      // Thin dust needs few steps; its detail is averaged over them.
-      ds = max(base, min(.16 / s.x, 3. * base) * (1. - s.y));
+      // Thin dust needs few steps; its detail is averaged over them. A veil with nothing denser close by needs the fewest.
+      thin = veil(s);
+      if (thin > 0.) { thin = min(thin, veil(textureSampleLevel(D, lin, uvw + dir * 1.5 * v.cell / size, 2.).xy * vec2f(v.scale, 1))); }
+      ds = max(base, mix(min(.16 / s.x, 3. * base) * (1. - s.y), min(.14 / s.x, 4. * v.cell), thin));
       lod = log2(max(max(t * u.pixel, (ds - base) * .3) * 128. / u.tile, .05)); // below 0 the pattern is magnified
       o = dust(u.eye + dir * t, uvw, s, lod);
       if (o.x > 0.) {
@@ -346,7 +349,10 @@ fn dust(at: vec3f, uvw: vec3f, s: vec2f, lod: f32) -> Dust {
     let l = textureSampleLevel(L, lin, uvw, 0.);
     // What stands between here and the sun: the next billow in detail, then the cloud behind it.
     let r = clamp(t * u.pixel * 7., .22 * v.cell, .8 * v.cell);
-    let near = cut(textureSampleLevel(D, lin, uvw + u.sun * r / size, 0.).xy * vec2f(v.scale, 1), .5 * o.wide + .6 * noise(moved(o.w, u.sun * r / u.tile), lod + .7)).x;
+    var near = s.x;
+    if (thin < 1.) {
+      near = mix(cut(textureSampleLevel(D, lin, uvw + u.sun * r / size, 0.).xy * vec2f(v.scale, 1), .5 * o.wide + .6 * noise(moved(o.w, u.sun * r / u.tile), lod + .7)).x, near, thin);
+    }
     let next = textureSampleLevel(D, lin, uvw + u.sun * v.cell * 2.3 / size, 1.).x * v.scale;
     let shade = (near * max(1.4 * r, .5 * v.cell) + next * 1.6 * v.cell) * u.relief;
     let sun = .75 * exp(-shade) + .25 * exp(-.25 * shade);

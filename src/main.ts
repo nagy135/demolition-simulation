@@ -22,15 +22,23 @@ let show: Show | null = null
 let stop = new AbortController()
 let busy = false // a frame is being simulated
 let live = true // following the simulation as it goes
-let dirty = true
+/** for tests and films */
+const debug = {
+  hold: false, state, orbit, scenes: SCENES,
+  get show() { return show },
+  get actions() { return actions },
+  get device() { return device },
+  get renderer() { return renderer },
+  draw(t: number) { live = false; state.playing = false; state.time = t; picture(); return device.queue.onSubmittedWorkDone() },
+}
 
 const actions = {
   scene(id: string) { if (id !== scene?.id) void open(id) },
-  seek(t: number) { live = false; state.time = t; dirty = true },
+  seek(t: number) { live = false; state.time = t },
   play(on: boolean) { state.playing = on },
   speed(x: number) { state.speed = x },
   view(name: string) { orbit.set(scene.views[name], 1.6) },
-  dust(on: boolean) { state.dust = on; dirty = true },
+  dust(on: boolean) { state.dust = on },
   sound(on: boolean) { state.sound = sound.enabled = on },
 }
 const ui = new UI(document.body, SCENES.map(({ id, name, blurb }) => ({ id, name, blurb, preview: `./previews/${id}.jpg` })), [], actions)
@@ -63,13 +71,12 @@ async function open(id: string) {
 
 async function simulate() {
   const s = show
-  if (!s || busy || s.done >= s.frames) return
+  if (!s || busy || s.done >= s.frames || debug.hold) return
   busy = true
   try {
     await s.advance()
     if (s === show) {
       state.ready = s.done >= s.frames ? scene.seconds : (s.done - 1) / 30
-      dirty = true
       // once everything is known the film starts over, at full speed
       if (s.done >= s.frames && live) { live = false; state.time = 0; state.playing = true }
     }
@@ -78,7 +85,6 @@ async function simulate() {
 
 let last = 0
 let underway = 0
-let seen = -1
 function tick(now: number) {
   requestAnimationFrame(tick)
   const dt = Math.min(0.1, (now - last) / 1000)
@@ -100,14 +106,12 @@ function tick(now: number) {
   const ratio = Math.min(2, devicePixelRatio)
   const w = Math.round(canvas.clientWidth * ratio)
   const h = Math.round(canvas.clientHeight * ratio)
-  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; dirty = true }
-  if (orbit.touched !== seen) { seen = orbit.touched; dirty = true }
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
   picture()
 }
 
 function picture() {
   const s = show!
-  dirty = false
   const enc = device.createCommandEncoder()
   s.seek(enc, state.time, renderer.sunDir)
   renderer.draw(enc, context.getCurrentTexture().createView(), canvas.width, canvas.height, {
@@ -127,7 +131,7 @@ try {
   state.busy = 'Loading textures and sky'
   ui.update(state)
   renderer = await Renderer.create(device, format)
-  Object.assign(window, { demo: { state, orbit, actions, device, renderer, scenes: SCENES, get show() { return show }, get dirty() { return dirty }, draw: (t: number) => { live = false; state.playing = false; state.time = t; picture(); return device.queue.onSubmittedWorkDone() } } })
+  Object.assign(window, { demo: debug })
   addEventListener('hashchange', () => actions.scene(location.hash.slice(1)))
   requestAnimationFrame(tick)
   await open(location.hash.slice(1))

@@ -146,16 +146,25 @@ export function countryside(g: Geo, E: number, H: (x: number, z: number) => numb
   const S = 4 * N, M = rings.length
   const field = [paint(MAT.GRASS, 0xf4f2dc), paint(MAT.GRASS, 0xfff0c0), paint(MAT.PLASTER, 0xa8986c), paint(MAT.GRASS, 0xd8dfc0), paint(MAT.DIRT, 0xd0c0a8), paint(MAT.GRASS, 0xf6eec8), paint(MAT.GRASS, 0xe2e8cc)]
   const trees = paint(MAT.GRASS, 0x93a68c)
+  // long parcels between gently bent borders, twice as large far out
+  const ca = Math.cos(0.45), sa = Math.sin(0.45), grain = (d: number) => (d > 1700 ? 2 : 1)
+  const along = (x: number, z: number) => x * ca + z * sa + 150 * noise(x / 900, z / 900, seed + 21), across = (x: number, z: number) => z * ca - x * sa + 150 * noise(x / 900, z / 900, seed + 22)
+  const hash = (a: number, b: number) => ((Math.imul(a * 73856093 ^ b * 19349663 ^ seed, 1274126177) >>> 8) & 0xffff) / 65536
   const kind = (x: number, z: number) => {
-    // long parcels, turned from region to region
-    const q = Math.floor(noise(x / 620, z / 620, seed) * 2 + 2), a = q * 0.7 + 0.2, u = x * Math.cos(a) + z * Math.sin(a), v = z * Math.cos(a) - x * Math.sin(a)
-    const h = Math.imul(Math.floor(u / 260) * 73856093 ^ Math.floor(v / 110) * 19349663 ^ q * 83492791, 1274126177) >>> 8
-    return h % field.length
+    const q = grain(Math.max(Math.abs(x), Math.abs(z))), b = Math.floor(across(x, z) / (110 * q)), a = Math.floor(along(x, z) / (260 * q) + hash(b, 7))
+    return Math.floor(hash(a, b) * field.length)
   }
   const P = new Float64Array(M * S * 3), wood = new Uint8Array(M * S)
   for (let k = 0; k < M; k++) for (let i = 0; i < S; i++) {
-    const R = rings[k], s = Math.floor(i / N), q = -R + (2 * R * (i % N)) / N, [x, z] = s === 0 ? [q, R] : s === 1 ? [R, -q] : s === 2 ? [-q, -R] : [-R, q]
-    const y = H(x, z), d = R - E, far = Math.min(1, d / 2600)
+    const R = rings[k], s = Math.floor(i / N), q = -R + (2 * R * (i % N)) / N, p = s === 0 ? [q, R] : s === 1 ? [R, -q] : s === 2 ? [-q, -R] : [-R, q]
+    // pull the grid onto the borders, so that they run straight instead of in steps
+    if (k > 0) for (let n = 0, m = 0.42 * Math.min(R - rings[k - 1], (2 * R) / N), G = grain(R); n < 2; n++) {
+      const v = across(p[0], p[1]) / (110 * G), dv = (Math.round(v) - v) * 110 * G
+      if (Math.abs(dv) < m) { p[0] -= sa * dv; p[1] += ca * dv }
+      const o = hash(Math.floor(v), 7), u = along(p[0], p[1]) / (260 * G) + o, du = (Math.round(u) - u) * 260 * G
+      if (Math.abs(du) < m) { p[0] += ca * du; p[1] += sa * du }
+    }
+    const [x, z] = p, y = H(x, z), d = R - E, far = Math.min(1, d / 2600)
     // more forest on high ground
     const f = 0.62 * noise(x / 330, z / 330, seed + 7) + 0.3 * noise(x / 120, z / 120, seed + 8) + 0.55 * far + y / 260 - 0.3
     const w = k > 1 && f > 0 ? 1 : 0, j = k * S + i
@@ -166,14 +175,21 @@ export function countryside(g: Geo, E: number, H: (x: number, z: number) => numb
   for (let k = 0; k + 1 < M; k++) for (let i = 0; i < S; i++) {
     const n = (i + 1) % S, id = [(k + 1) * S + i, (k + 1) * S + n, k * S + n, k * S + i], w = wood[id[0]] + wood[id[1]] + wood[id[2]] + wood[id[3]]
     const X = (P[id[0] * 3] + P[id[2] * 3]) / 2, Z = (P[id[0] * 3 + 2] + P[id[2] * 3 + 2]) / 2
-    const p = w ? trees : field[kind(X, Z)], t = w ? 0.92 + 0.22 * noise(X / 37, Z / 37, 6) : 0.94 + 0.1 * noise(X / 45, Z / 45, 5)
-    const v = id.map(q => {
+    const t = w ? 0.92 + 0.22 * noise(X / 37, Z / 37, 6) : 0.94 + 0.1 * noise(X / 45, Z / 45, 5)
+    const at = (p: Paint) => (q: number) => {
       const x = P[q * 3], z = P[q * 3 + 2], e = 25, nx = H(x - e, z) - H(x + e, z), nz = H(x, z - e) - H(x, z + e)
       // tree tops scatter the light: tilt the normals a little
       const jx = w ? 9 * noise(x / 9, z / 9, 11) : 0, jz = w ? 9 * noise(x / 9, z / 9, 12) : 0, l = Math.hypot(nx + jx, 2 * e, nz + jz)
       return g.v(p, x, P[q * 3 + 1], z, (nx + jx) / l, (2 * e) / l, (nz + jz) / l, w ? (wood[q] ? 0.8 : 0.35) : 1, 0, 0, t)
-    })
-    g.tri(v[0], v[1], v[2]); g.tri(v[0], v[2], v[3])
+    }
+    const of = (a: number, b: number, c: number) => kind((P[id[a] * 3] + P[id[b] * 3] + P[id[c] * 3]) / 3, (P[id[a] * 3 + 2] + P[id[b] * 3 + 2] + P[id[c] * 3 + 2]) / 3)
+    let A = 0, B = 0, turn = 0
+    // where a border crosses a cell, split the cell along it
+    if (!w) { A = of(0, 1, 2); B = of(0, 2, 3); const C = of(1, 2, 3), D = of(1, 3, 0); if (A === B && C !== D) { A = C; B = D; turn = 1 } }
+    const o = [id[turn], id[turn + 1], id[turn + 2], id[(turn + 3) % 4]], p = w ? trees : field[A], v = o.map(at(p))
+    g.tri(v[0], v[1], v[2])
+    if (A === B) g.tri(v[0], v[2], v[3])
+    else { const e = [o[0], o[2], o[3]].map(at(field[B])); g.tri(e[0], e[1], e[2]) }
   }
 }
 

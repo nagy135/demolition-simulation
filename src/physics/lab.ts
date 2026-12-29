@@ -128,6 +128,55 @@ async function probe() {
   }
   return { sag: +sag.toFixed(4), vmax: +vmax.toFixed(3), vmean: +(vsum / B.count).toFixed(4), nan, low: +low.toFixed(2), top: +top.toFixed(2) }
 }
+/** how deep corners sit inside other pieces: share of all corners deeper than 1, 3 and 10 cm, and the worst */
+async function overlap() {
+  const d = new Float32Array(await readBuffer(device, solver.raw.dyn))
+  const D = new Float32Array(await readBuffer(device, solver.raw.bondD))
+  const B = s.built
+  const cell = 1.5
+  const cells = new Map<string, number[]>()
+  const key = (x: number, y: number, z: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`
+  for (let i = 1; i < B.count; i++) {
+    const r = B.com[i * 4 + 3], [x, y, z] = d.subarray(i * 16, i * 16 + 3)
+    for (let a = Math.floor((x - r) / cell); a <= Math.floor((x + r) / cell); a++)
+      for (let b = Math.floor((y - r) / cell); b <= Math.floor((y + r) / cell); b++)
+        for (let c = Math.floor((z - r) / cell); c <= Math.floor((z + r) / cell); c++) {
+          const k = `${a},${b},${c}`
+          const l = cells.get(k)
+          if (l) l.push(i); else cells.set(k, [i])
+        }
+  }
+  const held = new Set<number>()
+  for (let b = 0; b < B.bondCount; b++) if (D[b * 16 + 3] < 1.5) held.add(B.bondBodies[b * 2] * 65536 + B.bondBodies[b * 2 + 1]).add(B.bondBodies[b * 2 + 1] * 65536 + B.bondBodies[b * 2])
+  const rot = (q: Float32Array, v: number[], s: number) => {
+    const [x, y, z, w] = [q[0] * s, q[1] * s, q[2] * s, q[3]]
+    const t = [2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])]
+    return [v[0] + w * t[0] + y * t[2] - z * t[1], v[1] + w * t[1] + z * t[0] - x * t[2], v[2] + w * t[2] + x * t[1] - y * t[0]]
+  }
+  const deep = [0, 0, 0]
+  let n = 0, worst = 0, under = 0
+  for (let i = 1; i < B.count; i += 3) {
+    if (!B.mass[i]) continue
+    for (let p = B.pointStart[i]; p < B.pointStart[i + 1]; p++) {
+      const w = rot(d.subarray(i * 16 + 4, i * 16 + 8), [...B.points.subarray(p * 4, p * 4 + 3)], 1).map((v, k) => v + d[i * 16 + k])
+      n++
+      if (w[1] < -0.03) under++
+      let most = 0
+      for (const o of cells.get(key(w[0], w[1], w[2])) ?? []) {
+        if (o === i || held.has(i * 65536 + o)) continue
+        const l = rot(d.subarray(o * 16 + 4, o * 16 + 8), w.map((v, k) => v - d[o * 16 + k]), -1)
+        let far = -1e9
+        for (let f = B.planeStart[o]; f < B.planeStart[o + 1] && far < 0; f++) far = Math.max(far, B.planes[f * 4] * l[0] + B.planes[f * 4 + 1] * l[1] + B.planes[f * 4 + 2] * l[2] - B.planes[f * 4 + 3])
+        if (far < 0 && far > -1e8) most = Math.max(most, -far)
+      }
+      if (most > 0.01) deep[0]++
+      if (most > 0.03) deep[1]++
+      if (most > 0.1) deep[2]++
+      worst = Math.max(worst, most)
+    }
+  }
+  return { corners: n, over1cm: +((deep[0] / n) * 100).toFixed(2), over3cm: +((deep[1] / n) * 100).toFixed(2), over10cm: +((deep[2] / n) * 100).toFixed(2), worst: +worst.toFixed(2), under }
+}
 /** what the bonds use of their strength at rest, by kind */
 async function stress() {
   const D = new Float32Array(await readBuffer(device, solver.raw.bondD))
@@ -166,4 +215,4 @@ function draw(time: number, c: Camera = cam) {
 }
 const B = s.built
 const info = { build: Math.round(buildMs), bodies: B.count, bonds: B.bondCount, colors: B.colorStart.length - 1, points: B.pointStart[B.count], planes: B.planeStart[B.count], tris: mesh.indices.length / 3, verts: mesh.vertices.byteLength / 32, mass: Math.round(B.mass.reduce((a, b) => a + b, 0) / 1000), tape: Math.round(tape.bytes / 1e6), reach: +Math.max(...Array.from({ length: B.count }, (_, i) => B.com[i * 4 + 3])).toFixed(2) }
-Object.assign(window, { lab: { profile, stress, run, settle, probe, draw, info, ears, solver, built: B, device, readBuffer, at: (eye: Vec3, target: Vec3, fov = 0.8) => ({ eye, target, fov }) } })
+Object.assign(window, { lab: { overlap, profile, stress, run, settle, probe, draw, info, ears, solver, built: B, device, readBuffer, at: (eye: Vec3, target: Vec3, fov = 0.8) => ({ eye, target, fov }) } })
