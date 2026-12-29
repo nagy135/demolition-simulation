@@ -120,7 +120,14 @@ fn chipShape(i: u32, look: u32) -> vec3f {
   var o: V;
   let P = chipPoses[c];
   let look = chipLook[c];
-  o.world = P.pos + qrot(P.q, chipShape(i, look) * P.size);
+  var at = P.pos;
+  if (P.size > 0.06 && at.y < P.size * 0.45) {
+    // on the ground a stone lies on its lowest corner, not on the ball it is reckoned as
+    var low = 0.0;
+    for (var k = 0u; k < 12u; k++) { low = min(low, qrot(P.q, chipShape(k, look)).y); }
+    at.y = mix(at.y, -(low + 0.02) * P.size, 1.0 - smoothstep(0.32, 0.45, at.y / P.size));
+  }
+  o.world = at + qrot(P.q, chipShape(i, look) * P.size);
   o.clip = F.viewProj * vec4f(o.world, 1);
   // smaller than a fraction of a pixel: not drawn
   if (P.size * F.size.y < o.clip.w * F.tan.y * 0.8) { o.clip = vec4f(0, 0, 0, 0); }
