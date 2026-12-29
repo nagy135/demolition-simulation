@@ -227,7 +227,7 @@ export class Renderer {
         ],
         light: device.createBindGroup({ layout: pipes.notesLayout, entries: [notes, tints, depthMs, panes, near, ao].map((resource, binding) => ({ binding, resource })) }),
         bloom: steps,
-        finish: group(pipes.finish, { 0: color, 1: last, 2: pipes.clamp }),
+        finish: group(pipes.finish, { 0: color, 1: last, 2: pipes.clamp, 3: F, 4: this.openness.texture.createView() }),
       },
     })
   }

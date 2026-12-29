@@ -748,13 +748,24 @@ override FIRST = false;
 `
 
 export const finish = /* wgsl */ `
+${frame}
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var glow: texture_2d<f32>;
 @group(0) @binding(2) var s: sampler;
-struct V { @builtin(position) clip: vec4f, @location(0) uv: vec2f }
+@group(0) @binding(3) var<uniform> F: Frame;
+@group(0) @binding(4) var openness: texture_3d<f32>;
+struct V { @builtin(position) clip: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) gain: f32 }
+/** Inside a building a camera opens its shutter for longer: by up to one and a half stops, depending on how much sky
+ *  reaches the place where it stands. */
+fn gain() -> f32 {
+  let size = vec3f(textureDimensions(openness));
+  let p = (F.eye - F.openLo) / F.openCell;
+  if (any(p < vec3f(0.5)) || any(p > F.openDims - 0.5)) { return 1.0; }
+  return mix(2.8, 1.0, smoothstep(0.02, 0.45, textureSampleLevel(openness, s, p / size, 0.0).w));
+}
 @vertex fn vs(@builtin(vertex_index) i: u32) -> V {
   let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
-  return V(vec4f(p * 2.0 - 1.0, 0, 1), vec2f(p.x, 1.0 - p.y));
+  return V(vec4f(p * 2.0 - 1.0, 0, 1), vec2f(p.x, 1.0 - p.y), gain());
 }
 fn curve(x: vec3f) -> vec3f {
   let x2 = x * x; let x4 = x2 * x2;
@@ -776,7 +787,7 @@ fn agx(c: vec3f) -> vec3f {
   var c = textureLoad(src, vec2i(i.clip.xy), 0).rgb;
   c = mix(c, textureSampleLevel(glow, s, i.uv, 0.0).rgb, 0.045);
   let e = i.uv - 0.5;
-  c *= 1.0 - 0.35 * dot(e, e);
+  c *= i.gain * (1.0 - 0.35 * dot(e, e));
   let o = saturate(agx(c));
   let g = fract(52.9829189 * fract(dot(i.clip.xy, vec2f(.06711056, .00583715)))) - 0.5;
   return vec4f(o + g / 255.0, 1);
