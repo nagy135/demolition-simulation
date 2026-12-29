@@ -114,19 +114,19 @@ async function probe() {
   const d = new Float32Array(await readBuffer(device, solver.raw.dyn))
   const k = new Float32Array(await readBuffer(device, solver.raw.kin))
   const B = s.built
-  let sag = 0, vmax = 0, nan = 0, vsum = 0, low = 1e9, top = 0
+  let sag = 0, vmax = 0, nan = 0, vsum = 0, low = 1e9, top = 0, topx = 0
   for (let i = 1; i < B.count; i++) {
     if (!B.mass[i]) continue
     const y = d[i * 16 + 1]
     if (!(Math.abs(y) < 1e6)) { nan++; continue }
     sag = Math.max(sag, B.com[i * 4 + 1] - y)
     low = Math.min(low, y)
-    top = Math.max(top, y)
+    if (y > top) { top = y; topx = d[i * 16] }
     const v = Math.hypot(k[i * 24 + 8], k[i * 24 + 9], k[i * 24 + 10])
     vmax = Math.max(vmax, v)
     vsum += v
   }
-  return { sag: +sag.toFixed(4), vmax: +vmax.toFixed(3), vmean: +(vsum / B.count).toFixed(4), nan, low: +low.toFixed(2), top: +top.toFixed(2) }
+  return { sag: +sag.toFixed(4), vmax: +vmax.toFixed(3), vmean: +(vsum / B.count).toFixed(4), nan, low: +low.toFixed(2), top: +top.toFixed(2), topx: +topx.toFixed(1) }
 }
 /** how deep corners sit inside other pieces: share of all corners deeper than 1, 3 and 10 cm, and the worst */
 async function overlap() {

@@ -1,7 +1,7 @@
 import { FPS, type DustView, type Vec3 } from '../contracts'
 import { buffer } from '../gpu'
 import { norm, smooth } from '../math'
-import { byteFormat, halfFormat, Kernel, volume, type Args } from './kernel'
+import { halfFormat, Kernel, volume, type Args } from './kernel'
 import type { DustSim } from './sim'
 
 /** One moment of the cloud, ready to be drawn.
@@ -108,7 +108,7 @@ export class DustRecorder {
     this.pools.push(buffer(device, 'dust pool 0', CHUNK))
     const f1 = halfFormat(device, 1)
     const A = [0, 1].map(i => own(volume(device, `dust key ${i}`, n, f1)))
-    const f2 = byteFormat(device, 2)
+    const f2 = halfFormat(device, 2) // 8 bits would show their steps in a thin veil
     const density = own(volume(device, 'dust density', n, f2, 4))
     const raw = [0, 1].map(i => own(volume(device, `dust raw ${i}`, n, f2)))
     const empty = [0, 1].map(i => own(volume(device, `dust empty ${i}`, q, f1)))

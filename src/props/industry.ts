@@ -220,10 +220,10 @@ export function industry(opts: { clear: { x: number; z: number }; seed?: number 
   stockpile(g, r, 148, -18, 17, 14, 9, paint(MAT.PLASTER, 0xb5a888)); stockpile(g, r, 152, 16, 14, 13, 7.5, paint(MAT.DIRT, 0xb8c8e0)); stockpile(g, r, 186, -2, 18, 15, 10, paint(MAT.DIRT, 0xb8a58c), false)
   gallery(g, r, [120, 1.2, 34], [150, 11, 17], { w: 1.2, h: 0.9, clad: null, legs: [0.55, 0.9] })
   // containers in crooked stacks
-  for (let i = 0; i < 6; i++) for (let k = 0; k < 3; k++) for (let y = 0; y < 3; y++) if (y === 0 || r() < 0.72 - y * 0.18) { const x = X0 - 14 - k * 12.9, z = lane.z + 4 + i * 2.75; container(g, r, x + span(r, -0.08, 0.08), y * 2.6, z + span(r, -0.06, 0.06), span(r, -0.008, 0.008), k === 1 && i % 2 ? 6.06 : 12.19, undefined, k === 0 || i === 5 || y === 2); if (y === 0) g.solid(x - 6, 0, z - 1.2, x + 6, 5, z + 1.2) }
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) for (let y = 0; y < 3; y++) if (y === 0 || r() < 0.72 - y * 0.18) { const x = X0 - 14 - k * 12.9, z = lane.z + 4 + i * 2.75; container(g, r, x + span(r, -0.08, 0.08), y * 2.6, z + span(r, -0.06, 0.06), span(r, -0.008, 0.008), k === 1 && i % 2 ? 6.06 : 12.19, undefined, k === 0 || i === 3 || y === 2); if (y === 0) g.solid(x - 6, 0, z - 1.2, x + 6, 5, z + 1.2) }
   // offices and gate house by the road, low halls across it
   const st = style(r, { kind: 'ribbon', wall: paint(MAT.BRICKWORK, 0xf0dccb), ground: 'flat', groundH: 3.3, storey: 3.2, bands: false })
-  g.at(X0 - 30, 0, zr - 24, 0, () => building(g, r, { w: 34, d: 12, storeys: 3, st, lod: 1 }))
+  g.at(X0 - 30, 0, zr - 23.2, 0, () => building(g, r, { w: 34, d: 12, storeys: 3, st, lod: 1 }))
   g.at(33, 0, zr - 9.5, 0, () => { g.box(paint(MAT.PLASTER, 0xe0dbcf), -2.2, 0, -1.6, 2.2, 2.9, 1.6, F.SIDES, 0.6); g.box(GALV, -2.6, 2.9, -2, 2.6, 3.05, 2); g.box(PANE, -1.8, 1, 1.6, 1.8, 2.3, 1.62); g.box(PANE, -2.22, 1, -1.2, -2.2, 2.3, 1.2); g.solid(-2.2, 0, -1.6, 2.2, 3, 1.6) })
   for (const [x, w, d, h, c, l] of [[-120, 60, 30, 8, 0xc9c4b4, 1], [-40, 48, 28, 7, 0xa7b3b6, 1], [140, 64, 32, 9, 0xb9ada0, 1], [230, 60, 34, 10, 0x8fa0a6, 2], [-215, 62, 30, 8, 0xb4b8b0, 2]] as number[][]) {
     g.at(x, 0, zr + 48 + d / 2, Math.PI, () => hall(g, r, w, d, h, c, l, { doors: 3 }))

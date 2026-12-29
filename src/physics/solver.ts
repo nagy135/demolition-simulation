@@ -42,6 +42,8 @@ export interface SolverOptions {
   define?: Record<string, number>
   /** nothing can break before this moment; until then joints are graded for the loads they carry */
   quiet?: number
+  /** m/s up to which moving parts are taken to be shaking rather than falling, 0.1 unless given; masonry rings more */
+  calm?: number
   /** m/s sideways that debris may reach, 14 unless given */
   eject?: number
   /** the volume in which pieces find each other */
@@ -234,7 +236,7 @@ export class Solver implements DustInputs {
       }
     }
     make('solve', solve, ['primal', 'dualContact', 'preload'])
-    make('move', move, ['predict', 'finish'])
+    make('move', move, ['share', 'predict', 'finish'])
     make('contacts', contacts, ['clearGrid', 'fillGrid', 'gather', 'narrow'])
     make('link', link, ['clearLinks', 'link'])
     make('crack', crack, ['crack', 'impact'])
@@ -259,6 +261,7 @@ export class Solver implements DustInputs {
     }
     f[29] = rope?.cable ?? -1
     f[30] = options.eject ?? 14
+    f[31] = options.calm ?? 0.1
     u.set([rope?.body ?? 0xffffffff, this.stepIndex, Math.min(256, options.colliders?.length ?? 0), built.bondCount], 20)
     f[27] = 0.65
     this.device.queue.writeBuffer(this.params, slot * this.paramStride, f)
@@ -311,6 +314,7 @@ export class Solver implements DustInputs {
       run('link', slots, 256)
     }
     next('start')
+    run('share', N, 64)
     run('predict', N, 64)
     const start = this.built.colorStart
     for (let it = 0; it < this.iterations; it++) {

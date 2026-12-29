@@ -147,7 +147,7 @@ fn material(m: u32, broken: bool) -> Mat {
     case PAVING: { return Mat(10, 1.0 / 1.8, vec3f(.36, .34, .31), 1.0, vec2f(.5, .5), 0, .8); }
     case GRASS: { return Mat(11, 1.0 / 2.0, vec3f(.085, .115, .03), 1.3, vec2f(.6, .4), 0, 1.3); }
     case DIRT: { return Mat(12, 1.0 / 2.0, vec3f(.25, .19, .13), 1.3, vec2f(.6, .4), 0, 1.0); }
-    case FOLIAGE: { return Mat(4, 1.3, vec3f(.135, .235, .06), .3, vec2f(.5, .2), 0, .5); }
+    case FOLIAGE: { return Mat(4, 1.3, vec3f(.135, .235, .06), .3, vec2f(.6, .25), 0, .5); }
     case BARK: { return Mat(13, 1.0, vec3f(.25, .19, .13), 1.2, vec2f(.6, .4), 0, .5); }
     case FABRIC: { return Mat(4, 2.0, vec3f(.75, .75, .75), .5, vec2f(.9, .1), 0, .3); }
     case RUBBER: { return Mat(4, 2.0, vec3f(.055, .055, .056), .3, vec2f(.65, .2), 0, .3); }
@@ -302,7 +302,8 @@ fn light(i: Hit) -> vec4f {
     if (broken) { rough = 0.35; albedo = vec3f(.25, .42, .37); }
   } else if (broken && (m == CONCRETE || m == PLASTER || m == MORTAR)) {
     let a = scan(2u, p / 1.2, rn, dx / 1.2, dy / 1.2, false);
-    let b = scan(3u, p / 1.3 + 0.37, rn, dx / 1.3, dy / 1.3, false);
+    let r = abs(rn);
+    let b = along(3u, p / 1.3 + 0.37, dx / 1.3, dy / 1.3, select(select(2u, 1u, r.y >= r.z), 0u, r.x >= max(r.y, r.z)), rn);
     let stones = b.col / mean(3u);
     albedo = vec3f(.42, .40, .365) * mix(vec3f(1), a.col / mean(2u), 0.7) * mix(vec3f(1), stones, 0.65);
     if (m != CONCRETE) { albedo *= 1.15; }
@@ -369,7 +370,7 @@ fn light(i: Hit) -> vec4f {
   let n = qrot(q, normalize(rn + bump));
   let a2 = saturate(pow(max(rough, 0.03), 4.0) + min(dist * 0.0002, 0.05) * f32(!i.clear));
   let r2 = pow(a2, 0.25);
-  let f0 = mix(vec3f(0.04), albedo, metal);
+  let f0 = mix(vec3f(select(0.04, 0.015, m == FOLIAGE)), albedo, metal);
   let diffuse = albedo * (1.0 - metal);
 
   let haze = throughDust(i.world);
@@ -467,8 +468,8 @@ fn skyAt(ray: vec3f) -> vec3f {
   let at = vec2f(uv.x, min(uv.y, 1.0 - 4.0 * e.y));
   let detail = exp2((textureSampleLevel(skyDetail, clampU, at, 0.0).rgb - 0.5) * 4.0);
   var c = textureSampleLevel(skyBase, clampU, at, 0.0).rgb * detail * F.exposure;
-  // the film curve takes colour out of a bright sky, a camera's picture keeps it
-  c = max(mix(vec3f(luma(c)), c, 1.25), vec3f(0)) * 1.3;
+  // the film curve takes colour and light out of a blue sky, a camera's picture keeps them
+  c = max(mix(vec3f(luma(c)), c, 1.25), vec3f(0)) * (1.0 + 0.3 * saturate(2.5 * (c.b - c.r) / max(c.b, 1e-4)));
   let s = 1.0 - dot(d, F.sunDir);
   c += F.sunColor * (400.0 * smoothstep(1.35e-5, 0.9e-5, s));
   let low = hazeAt(d);

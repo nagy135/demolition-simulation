@@ -137,11 +137,11 @@ export function suburb(opts: { clear: { x: number; z: number }; seed?: number })
     const hx = garage ? -1.9 : span(r, -1, 1), hz = -setback - dd / 2, turn = span(r, -0.025, 0.025), door = hx + span(r, -1.5, 1.5)
     g.at(hx, 0, hz, turn, () => house(g, r, { w, d: dd, storeys, lod: L, garage, porch: r() < 0.45, hip: r() < 0.25 ? span(r, 0.6, 1) : 0 }))
     if (L > 2) return
-    const drive = garage ? hx + w / 2 + 1.6 : W / 2 - 2.1, dl = garage ? setback + 0.7 : setback + 4
+    const drive = garage ? hx + w / 2 + 1.6 : W / 2 - 2.1, beside = drive - 1.7 > hx + w / 2, dl = garage ? setback + 0.7 : beside ? setback + 4 : setback - 0.2 // on narrow plots the car stands in front of the house
     g.rnd = Math.floor(r() * 256)
     patch(g, pick(r, [PAVING, ASPHALT, PAVING]), drive - 1.5, -dl, drive + 1.5, 0, 0.022, 2, 3, 0.12)
     if (L < 2) { patch(g, PAVING, door - 0.6, -setback + 0.05, door + 0.6, 0, 0.018, 1.5, 4, 0.12); patch(g, PAVING, hx - 3, hz - dd / 2 - 3.2, hx + 3, hz - dd / 2, 0.03, 2, 4, 0.1) }
-    if (r() < 0.62) parkedCar(g, r, drive, -dl + 3.2, r() < 0.5 ? Math.PI / 2 : -Math.PI / 2, 0.024)
+    if (r() < 0.62) parkedCar(g, r, drive, -dl + (garage || beside ? 3.2 : 2.6), r() < 0.5 ? Math.PI / 2 : -Math.PI / 2, 0.024)
     // front boundary, leaving drive and path open
     const k = r(), parts: [number, number][] = [[-W / 2 + 0.3, door - 0.8], [door + 0.8, drive - 1.7], [drive + 1.7, W / 2 - 0.3]]
     for (const [a, b] of parts) if (b - a > 0.8) g.at(a, 0, -0.35, 0, () => {
@@ -178,7 +178,7 @@ export function suburb(opts: { clear: { x: number; z: number }; seed?: number })
       if (cross.some(c => Math.abs(m - c) < W / 2 + hw)) { x += 3; continue }
       const d = Math.hypot(m, e - s * -8), depth = (pitch - 2 * hw) / 2
       plot(W, depth, d, f => g.at(m, 0, e, s < 0 ? 0 : Math.PI, f))
-      if (d < 235 && r() < 0.42) parkedCar(g, r, x + W / 2, z + s * (RW / 2 - 1), s > 0 ? 0 : Math.PI)
+      if (d < 235 && r() < 0.42 && !(z === zs[0] && Math.abs(Math.abs(m) - cx - 15) < 4)) parkedCar(g, r, m, z + s * (RW / 2 - 1.15), s > 0 ? 0 : Math.PI)
       x += W
     }
   }
@@ -201,13 +201,13 @@ export function suburb(opts: { clear: { x: number; z: number }; seed?: number })
   fence(cx - 4.5, -cx + 0.3, cz - 0.4, 0); fence(cx - 4.5, 4.2, cz - 0.4, 0); g.at(-4.2, 0, cz - 0.4, -0.3, () => siteFence(g, r, 3.5, () => null, true))
   fence(2 * cz - 1, cx - 0.4, cz - 0.4, Math.PI / 2, 0.85); fence(2 * cz - 1, -cx + 0.4, -cz + 0.4, -Math.PI / 2, 0.8)
   g.at(-cx, 0, -cz + 0.1, 0, () => boards(g, r, 2 * cx, 1.75, true, 0xc9c8c4))
-  g.at(cx - 3.4, 0, -2, Math.PI / 2, () => { excavator(g, 0xd8a01f, 0.06); g.solid(-2.4, 0, -1.6, 2.4, 3, 1.6) })
+  if (cz > 12) g.at(cx - 3.4, 0, -2, Math.PI / 2, () => { excavator(g, 0xd8a01f, 0.06); g.solid(-2.4, 0, -1.6, 2.4, 3, 1.6) })
   skip(g, r, cx - 2.1, cz - 5.4, 1.6, 0x2f6d8f); toilet(g, r, cx - 1.5, cz - 1.5, -1.5)
   for (let i = 0; i < 3; i++) pallet(g, r, -cx + 2 + i * 1.5, cz - 1.9, span(r, -0.15, 0.15), 0, 1 + Math.floor(r() * 5))
   siteCabin(g, r, -cx + 2.1, cz - 7.2, Math.PI / 2 + 0.02, 0, 0xd9dcda)
   rubbleHeap(g, r, cx - 3.5, -cz + 3.4, 2.1, 1, paint(MAT.DIRT, 0xbfae98), 60)
   hose(g, r, [[cx - 5.6, cz + 0.7], [cx - 5, cz - 1.4], [cx - 4.3, cz - 4], [cx - 5.6, cz - 7], [cx - 4.8, cz - 9.6]])
-  for (let i = 0; i < 2600; i++) { const e = r() < 0.5, x = e ? pick(r, [-1, 1]) * (cx - r() * 0.7) : span(r, -cx, cx), z = e ? span(r, -cz, cz) : (r() < 0.7 ? -1 : 1) * (cz - r() * 0.6); tuft(g, r, x, z, span(r, 0.08, 0.32), 0, pick(r, [0xf0f2d0, 0xfff0c0, 0xd4dfb8, 0xffe8b0]), 5) }
+  for (let i = 0; i < 2600; i++) { const e = r() < 0.5, x = e ? pick(r, [-1, 1]) * (cx - r() * 0.7) : span(r, -cx, cx), z = e ? span(r, -cz, cz) : (r() < 0.7 ? -1 : 1) * (cz - r() * 0.4); tuft(g, r, x, z, span(r, 0.08, 0.32), 0, pick(r, [0xf0f2d0, 0xfff0c0, 0xd4dfb8, 0xffe8b0]), 5) }
   for (let i = 0; i < 9; i++) cone(g, r, -9 + i * 2.3 + span(r, -0.2, 0.2), zs[0] - RW / 2 + 0.5)
   for (let i = 0; i < 3; i++) { jersey(g, r, cx + 15, zs[0] - 2.1 + i * 2.05, Math.PI / 2, true); jersey(g, r, -cx - 15, zs[0] - 2.1 + i * 2.05, Math.PI / 2, true) }
   sign(g, r, cx + 13, zs[0] - RW / 2 - 0.5, -Math.PI / 2 + Math.PI, 3); sign(g, r, -cx - 13, zs[0] - RW / 2 - 0.5, -Math.PI / 2, 3)

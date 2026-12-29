@@ -10,7 +10,7 @@ struct Params {
   rope: vec4f, // tip, length
   ropeBody: u32, step: u32, statics: u32, bonds: u32,
   ropeTop: vec3f, friction: f32,
-  quiet: f32, cable: f32, eject: f32, pad2: f32,
+  quiet: f32, cable: f32, eject: f32, calm: f32,
 }
 struct Dyn { x: vec4f, q: vec4f, y: vec4f, qy: vec4f } // x.w mass
 struct Kin { x0: vec4f, q0: vec4f, v: vec4f, w: vec4f, last: vec4f, extra: vec4f } // last: velocity one step ago, extra: dust coat, broken glass

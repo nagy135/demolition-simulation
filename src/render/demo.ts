@@ -1,5 +1,5 @@
 // Stand-in building for testing the renderer on its own. window.shoot(options) draws one picture.
-import { FLAG, MAT, POSE_STRIDE, type Camera, type Chips, type Flash, type Look, type MeshData, type Vec3 } from '../contracts'
+import { EMITTERS, FLAG, MAT, POSE_STRIDE, type Camera, type Chips, type Flash, type Look, type MeshData, type Vec3 } from '../contracts'
 import { buffer, openGPU } from '../gpu'
 import { add, norm, rng } from '../math'
 import { MeshWriter, type Surface } from '../mesh'
@@ -156,6 +156,32 @@ for (let i = 0; i < count; i++) {
 const posesBuffer = buffer(device, 'poses', poses), restBuffer = buffer(device, 'rest', rest)
 const chips: Chips = { poses: buffer(device, 'chips', chipData), look: buffer(device, 'looks', chipLook), count }
 
+/** The real dust, blown out along the foot of the building: ?dust=<frames> */
+const dust = await (async () => {
+  const frames = +(query.get('dust') ?? 0)
+  if (!frames) return
+  const [{ DustSim }, { DustRecorder }, { DustVolumePainter }] = await Promise.all([import('../dust/sim'), import('../dust/recorder'), import('../dust/painter')])
+  const domain = { min: [-100.8, 0, -100.8] as Vec3, cells: [224, 96, 224] as Vec3, cell: 0.9, wind: [1.6, 0, 0.7] as Vec3 }
+  const inputs = { bodies: 1, bodyPos: buffer(device, 'bodyPos', 16), bodyVel: buffer(device, 'bodyVel', 16), emitters: buffer(device, 'emitters', 16 + EMITTERS * 32) }
+  const sim = new DustSim(device, domain, inputs), recorder = new DustRecorder(device, sim, frames)
+  const em = new Float32Array(4 + 48 * 8)
+  new Uint32Array(em.buffer)[0] = 48
+  for (let f = 0; f < frames; f++) {
+    for (let i = 0; i < 48; i++) {
+      const side = i % 2 ? 1 : -1
+      em.set([(random() - 0.5) * 60, 1 + random() * 5, side * 11, 30 * Math.exp(-f / 25), (random() - 0.5) * 12, random() * 6, side * (10 + random() * 16), 2], 4 + i * 8)
+    }
+    device.queue.writeBuffer(inputs.emitters, 0, em)
+    const enc = device.createCommandEncoder()
+    sim.step(enc, 1 / 30)
+    recorder.record(enc, f)
+    device.queue.submit([enc.finish()])
+    await recorder.afterSubmit()
+  }
+  const painter = new DustVolumePainter(device, recorder.view, domain)
+  return { view: recorder.view, painter, seek: (enc: GPUCommandEncoder) => recorder.seek(enc, frames - 1, renderer.sunDir) }
+})()
+
 /** Milliseconds a fixed piece of work takes right now: tells how busy others keep the GPU. */
 const yard = (() => {
   const module = device.createShaderModule({ code: `@group(0) @binding(0) var<storage, read_write> o: array<f32>;
@@ -188,7 +214,8 @@ async function shoot(o: Options = {}) {
   const under: Promise<unknown>[] = [], finished: number[] = []
   for (let i = 0; i < (o.runs ?? 1); i++) {
     const enc = device.createCommandEncoder()
-    renderer.draw(enc, context.getCurrentTexture().createView(), canvas.width, canvas.height, { camera, poses: posesBuffer, rest: restBuffer, time: 0, flashes: o.flashes ?? [], chips: o.chips === false ? undefined : chips })
+    dust?.seek(enc)
+    renderer.draw(enc, context.getCurrentTexture().createView(), canvas.width, canvas.height, { camera, poses: posesBuffer, rest: restBuffer, time: 0, flashes: o.flashes ?? [], chips: o.chips === false ? undefined : chips, dust })
     device.queue.submit([enc.finish()])
     under.push(device.queue.onSubmittedWorkDone().then(() => finished.push(performance.now())))
     if (under.length > 3) await under.shift()

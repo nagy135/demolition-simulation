@@ -15,12 +15,12 @@ const mid = (q: Rect): [number, number] => [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2
 const gap = (q: Rect) => Math.hypot(Math.max(0, q[0], -q[2]), Math.max(0, q[1], -q[3]))
 /** Distance that matters for detail: people watch from around the site and from the square in front of it (+z). */
 export const focus = (x: number, z: number) => Math.min(Math.hypot(x, z), 34 + Math.hypot(Math.max(0, Math.abs(x) - 40), z - 105))
-const lodAt = (d: number) => (d < 78 ? 0 : d < 125 ? 1 : d < 220 ? 2 : 3)
+const lodAt = (d: number) => (d < 72 ? 0 : d < 110 ? 1 : d < 185 ? 2 : 3)
 
 export function parkedCar(g: Geo, r: Rand, x: number, z: number, yaw: number, y = 0, solid = true) {
   const w = g.world(x, y, z), d = focus(w[0], w[2])
   g.at(x + span(r, -0.25, 0.25), y, z + span(r, -0.12, 0.12), yaw + span(r, -0.03, 0.03) + (r() < 0.12 ? Math.PI : 0), () => {
-    someCar(g, r, d < 55 ? 0 : d < 98 ? 1 : d < 150 ? 2 : 3)
+    someCar(g, r, d < 50 ? 0 : d < 84 ? 1 : d < 130 ? 2 : 3)
     if (solid && d < 160) g.solid(-CAR_BOX[0], 0, -CAR_BOX[2], CAR_BOX[0], CAR_BOX[1] * 2, CAR_BOX[2])
   })
 }

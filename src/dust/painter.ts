@@ -163,7 +163,7 @@ export class DustVolumePainter implements DustPainter {
   }
   // Light that has been scattered many times gets around corners and deep into the cloud.
   let deep = .5 * pow(l.a, .35) + .5 * pow(max(l.r, 1e-6), .07);
-  var c = u.sunColor * .0796 * 1.15 * deep * (.45 + .55 * lit);
+  var c = u.sunColor * .0796 * 1.15 * deep * (.6 + .4 * lit);
   // The sky's blue is mostly lost among the pale grains.
   let sky = mix(u.sky, dot(u.sky, vec3f(.2126, .7152, .0722)) * vec3f(1.05, 1., .93), .65);
   c += sky * l.g * .8;
@@ -364,7 +364,7 @@ fn dust(at: vec3f, uvw: vec3f, s: vec2f, lod: f32) -> Dust {
     let shade = (near * max(1.4 * r, .5 * v.cell) + next * 1.6 * v.cell) * u.relief;
     let sun = .75 * exp(-shade) + .25 * exp(-.25 * shade);
     // Less of the sky reaches the creases between the billows.
-    let open = mix(1.12, .44, smoothstep(-.08, .16, o.n));
+    let open = mix(1.12, .52, smoothstep(-.08, .16, o.n));
     let glow = l.rgb * open * (.65 + .35 * exp(-.3 * shade)) + u.sunColor * phase * l.a * sun * 1.5;
     let k = exp(-tau);
     light += clear * (1. - k) * u.albedo * glow;

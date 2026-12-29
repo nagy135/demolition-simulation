@@ -181,7 +181,8 @@ export class Geo {
   /** Round bar or cone from a to b, smooth sides. */
   tube(p: Paint, a: Vec3, b: Vec3, ra: number, rb = ra, sides = 8, caps = true, low = 1) {
     let dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2]
-    const L = Math.hypot(dx, dy, dz) || 1
+    const L = Math.hypot(dx, dy, dz)
+    if (L < 1e-6) return
     dx /= L; dy /= L; dz /= L
     let ux, uy, uz
     if (Math.abs(dy) < 0.9) { ux = -dz; uy = 0; uz = dx } else { ux = 0; uy = dz; uz = -dy }

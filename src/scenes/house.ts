@@ -798,6 +798,7 @@ export const houseScene: Demolition = {
   build: q => build(q === 1 ? 0 : q),
   solver: ({ marks }) => ({
     quiet: 1.6,
+    calm: 1.2,
     movers: [{ body: marks!.upper, at: t => ({ p: [SITE[0], CRANE.slewHeight, SITE[2]], q: [0, -Math.sin(slew(t) / 2), 0, Math.cos(slew(t) / 2)] }) }],
     rope: { body: marks!.ball, top: mul(ropeDir, -BAR), length: ROPE, tip, cable: marks!.cable },
   }),
