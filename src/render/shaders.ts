@@ -375,7 +375,7 @@ fn light(i: Hit) -> vec4f {
         + 0.33 * textureSampleLevel(noise, cloudy, w.yzx * .083 + .3, foot - 3.6).gb
         + 0.22 * textureSampleLevel(noise, cloudy, w.zxy * .27 + .6, foot - 1.9).br;
       drift = saturate((drift - 0.5) * 1.7 + 0.5);
-      grit = 0.72 + 0.56 * textureSampleLevel(noise, cloudy, w * 2.3, foot + 1.2).r * (0.6 + 0.8 * textureSampleLevel(noise, cloudy, w.zxy * .71, foot - 0.5).g);
+      grit = 0.86 + 0.28 * textureSampleLevel(noise, cloudy, w * 2.3, foot + 1.2).r * (0.6 + 0.8 * textureSampleLevel(noise, cloudy, w.zxy * .71, foot - 0.5).g);
     }
   }
   if (coat > 0.0) {
