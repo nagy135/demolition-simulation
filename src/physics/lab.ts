@@ -115,6 +115,8 @@ async function probe() {
   const k = new Float32Array(await readBuffer(device, solver.raw.kin))
   const B = s.built
   let sag = 0, vmax = 0, nan = 0, vsum = 0, low = 1e9, top = 0, topx = 0
+  const vs: number[] = []
+  let asleep = 0
   for (let i = 1; i < B.count; i++) {
     if (!B.mass[i]) continue
     const y = d[i * 16 + 1]
@@ -122,11 +124,21 @@ async function probe() {
     sag = Math.max(sag, B.com[i * 4 + 1] - y)
     low = Math.min(low, y)
     if (y > top) { top = y; topx = d[i * 16] }
-    const v = Math.hypot(k[i * 24 + 8], k[i * 24 + 9], k[i * 24 + 10])
+    const v = Math.hypot(k[i * 28 + 8], k[i * 28 + 9], k[i * 28 + 10])
     vmax = Math.max(vmax, v)
+    vs.push(v)
+    if (d[i * 16 + 11] > 1.5) asleep++
     vsum += v
   }
-  return { sag: +sag.toFixed(4), vmax: +vmax.toFixed(3), vmean: +(vsum / B.count).toFixed(4), nan, low: +low.toFixed(2), top: +top.toFixed(2), topx: +topx.toFixed(1) }
+  vs.sort((a, b) => a - b)
+  const p = (x: number) => +vs[Math.floor((vs.length - 1) * x)].toFixed(3)
+  return { asleep: +(asleep / vs.length).toFixed(3), v50: p(0.5), v90: p(0.9), v99: p(0.99), sag: +sag.toFixed(4), vmax: +vmax.toFixed(3), vmean: +(vsum / B.count).toFixed(4), nan, low: +low.toFixed(2), top: +top.toFixed(2), topx: +topx.toFixed(1) }
+}
+/** the least each kind of pass took in n frames: closest to the truth on a busy machine */
+async function fastest(n = 10) {
+  const out: Record<string, number> = {}
+  for (let k = 0; k < n; k++) for (const [a, b] of Object.entries(await profile())) out[a] = Math.min(out[a] ?? 1e9, b as number)
+  return out
 }
 /** how deep corners sit inside other pieces: share of all corners deeper than 1, 3 and 10 cm, and the worst */
 async function overlap() {
@@ -215,4 +227,4 @@ function draw(time: number, c: Camera = cam) {
 }
 const B = s.built
 const info = { build: Math.round(buildMs), bodies: B.count, bonds: B.bondCount, colors: B.colorStart.length - 1, points: B.pointStart[B.count], planes: B.planeStart[B.count], tris: mesh.indices.length / 3, verts: mesh.vertices.byteLength / 32, mass: Math.round(B.mass.reduce((a, b) => a + b, 0) / 1000), tape: Math.round(tape.bytes / 1e6), reach: +Math.max(...Array.from({ length: B.count }, (_, i) => B.com[i * 4 + 3])).toFixed(2) }
-Object.assign(window, { lab: { overlap, profile, stress, run, settle, probe, draw, info, ears, solver, built: B, device, readBuffer, at: (eye: Vec3, target: Vec3, fov = 0.8) => ({ eye, target, fov }) } })
+Object.assign(window, { lab: { overlap, fastest, profile, stress, run, settle, probe, draw, info, ears, solver, built: B, device, readBuffer, at: (eye: Vec3, target: Vec3, fov = 0.8) => ({ eye, target, fov }) } })

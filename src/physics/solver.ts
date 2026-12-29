@@ -138,8 +138,8 @@ export class Solver implements DustInputs {
     const points = built.points.slice()
     for (let i = 0; i < N; i++) for (let p = built.pointStart[i]; p < built.pointStart[i + 1]; p++) points[p * 4 + 3] = i
     const slots = built.pointStart[N] * 2
-    const kin = new Float32Array(N * 24)
-    for (let i = 0; i < N; i++) kin[i * 24 + 7] = 1
+    const kin = new Float32Array(N * 28)
+    for (let i = 0; i < N; i++) { kin[i * 28 + 7] = 1; kin[i * 28 + 11] = this.start[i * 16 + 1] }
 
     let lo: Vec3 = options.reach?.min ?? [Infinity, 0, Infinity]
     let hi: Vec3 = options.reach?.max ?? [-Infinity, 0, -Infinity]
@@ -173,6 +173,7 @@ export class Solver implements DustInputs {
     B.planes = buffer(device, 'planes', built.planes)
     B.slots = buffer(device, 'slots', slots * SLOT)
     B.links = buffer(device, 'links', (N + slots) * 8)
+    B.busy = buffer(device, 'busy', N * 8)
     B.live = buffer(device, 'live', 16 + slots * 4, GPUBufferUsage.INDIRECT)
     B.grid = buffer(device, 'grid', cells * 4)
     B.nodes = buffer(device, 'nodes', N * 32)
@@ -188,14 +189,11 @@ export class Solver implements DustInputs {
     const stuffs = new Float32Array(32 * 8)
     STUFF.forEach((s, i) => stuffs.set([s.ft, s.fs, s.fc, s.yield, s.stretch, s.dust, s.kind, s.joint], i * 8))
     B.stuffs = buffer(device, 'stuffs', stuffs, GPUBufferUsage.UNIFORM)
-    // empty contact slots
-    const none = new Float32Array(Math.min(slots, 1 << 20) * 12).fill(-1)
-    for (let s = 0; s < slots; s += 1 << 20) device.queue.writeBuffer(B.slots, s * SLOT, none, 0, Math.min(1 << 20, slots - s) * 12)
-
     this.params = buffer(device, 'params', this.paramStride * 512, GPUBufferUsage.UNIFORM)
     this.colors = built.colorStart.length - 1
-    const ranges = new Uint32Array((256 / 4) * Math.max(1, this.colors))
-    for (let c = 0; c < this.colors; c++) ranges.set([built.colorStart[c], built.colorStart[c + 1] - built.colorStart[c]], c * 64)
+    const ranges = new Uint32Array((256 / 4) * Math.max(1, this.colors * this.iterations))
+    for (let it = 0; it < this.iterations; it++)
+      for (let c = 0; c < this.colors; c++) ranges.set([built.colorStart[c], built.colorStart[c + 1] - built.colorStart[c], it], (it * this.colors + c) * 64)
     this.ranges = buffer(device, 'ranges', ranges, GPUBufferUsage.UNIFORM)
     const rangeLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } }] })
     this.rangeGroup = device.createBindGroup({ layout: rangeLayout, entries: [{ binding: 0, resource: { buffer: this.ranges, size: 16 } }] })
@@ -285,7 +283,6 @@ export class Solver implements DustInputs {
     }
     const off = [slot * this.paramStride]
     const N = this.bodies
-    const slots = this.built.pointStart[N] * 2
     const bonds = this.built.bondCount
     const run = (name: string, items: number, size: number) => {
       const s = this.pass[name]
@@ -311,7 +308,7 @@ export class Solver implements DustInputs {
     if (search) {
       run('narrow', N, 32)
       run('clearLinks', N * 2, 256)
-      run('link', slots, 256)
+      run('link', N, 64)
     }
     next('start')
     run('share', N, 64)
@@ -325,7 +322,7 @@ export class Solver implements DustInputs {
       for (let c = 0; c < this.colors; c++) {
         const n = start[c + 1] - start[c]
         if (!n) continue
-        p.setBindGroup(1, this.rangeGroup, [c * 256])
+        p.setBindGroup(1, this.rangeGroup, [(it * this.colors + c) * 256])
         p.dispatchWorkgroups(Math.ceil(n / 64))
       }
       next('forces')
@@ -370,8 +367,8 @@ export class Solver implements DustInputs {
   /** Everything back to where it was built, at rest. */
   private place() {
     this.device.queue.writeBuffer(this.buffers.dyn, 0, this.start)
-    const kin = new Float32Array(this.bodies * 24)
-    for (let i = 0; i < this.bodies; i++) kin[i * 24 + 7] = 1
+    const kin = new Float32Array(this.bodies * 28)
+    for (let i = 0; i < this.bodies; i++) { kin[i * 28 + 7] = 1; kin[i * 28 + 11] = this.start[i * 16 + 1] }
     this.device.queue.writeBuffer(this.buffers.kin, 0, kin)
   }
 

@@ -8,9 +8,12 @@
 @group(0) @binding(11) var<uniform> statics: array<vec4f, 512>;
 @group(0) @binding(12) var<storage, read_write> nodes: array<Node>;
 @group(0) @binding(13) var<storage, read_write> near: array<u32>;
+@group(0) @binding(14) var<storage, read_write> busy: array<vec2u>; // per body one bit for each of its slots in use
 struct Node { p: vec3f, next: u32, v: vec3f, r: f32 }
 const NEAR = 48u;
 const CALM = 0x80000000u; // nothing around here moves much: what touches what is looked up less often
+const SLOW = 0.6; // m/s: a piece moving less than this may come to rest
+const HIT = 1.5; // and one that moves faster than this wakes what it is near to
 const HOLD = 4.0; // substeps for which a list of neighbours is good
 
 fn cellOf(p: vec3f) -> vec3i { return clamp(vec3i(floor((p - P.gridMin) / P.cell)), vec3i(0), vec3i(P.gridDims) - 1); }
@@ -39,12 +42,15 @@ fn gather(@builtin(global_invocation_id) g: vec3u) {
   let S = stat[i];
   let base = i * NEAR;
   var n = 0u;
-  var calm = length(kin[i].v.xyz) < 0.5 && dyn[i].x.w > 0.0;
+  var calm = length(kin[i].v.xyz) < SLOW && dyn[i].x.w > 0.0;
   if (dyn[i].x.w > 0.0) {
     var held: array<u32, 32>;
     var nh = 0u;
     for (var e = S.b.x; e < S.b.y && nh < 32u; e++) {
-      if (bondD[adj[e].x >> 1u].l.w < 1.5) { held[nh] = adj[e].y; nh++; }
+      if (bondD[adj[e].x >> 1u].l.w > 1.5) { continue; }
+      held[nh] = adj[e].y;
+      nh++;
+      if (length(kin[adj[e].y].v.xyz) > HIT) { calm = false; }
     }
     let me = nodes[i];
     let span = vec3f(me.r + P.reach + 0.1);
@@ -68,7 +74,7 @@ fn gather(@builtin(global_invocation_id) g: vec3u) {
         if (apart(irot(dyn[o].q, d), qmul(conj(dyn[o].q), dyn[i].q), S.e.xyz, stat[o].e.xyz, go)) { continue; }
         near[base + 1u + n] = o;
         n++;
-        if (dot(N.v, N.v) > 0.25) { calm = false; }
+        if (dot(N.v, N.v) > HIT * HIT) { calm = false; }
       }
     }}}
   }
@@ -93,9 +99,9 @@ fn narrow(@builtin(global_invocation_id) g: vec3u) {
   let D = dyn[i];
   let S = stat[i];
   let np = min(S.r.y - S.r.x, 32u);
-  if ((near[i * NEAR] & CALM) != 0u && P.step % 4u != 0u) { return; }
+  if (D.y.w > ASLEEP || ((near[i * NEAR] & CALM) != 0u && P.step % 4u != 0u)) { return; }
   if (D.x.w <= 0.0 || CONTACTS == 0.0) {
-    for (var s = S.r.x * 2u; s < S.r.y * 2u; s++) { slots[s].r.w = -1.0; }
+    busy[i] = vec2u(0);
     return;
   }
   for (var k = 0u; k < np * 2u; k++) { cand[k] = Cand(1e9, NONE, vec4f(0), vec3f(0)); }
@@ -146,19 +152,26 @@ fn narrow(@builtin(global_invocation_id) g: vec3u) {
     if (dot(d, d) < rr * rr) { collide(i, o, np, X, D.q, v, w, S.r.x, ri); }
   }
 
+  let old = busy[i];
+  var now = vec2u(0);
   for (var k = 0u; k < np; k++) {
     let base = (S.r.x + k) * 2u;
+    let bit = k * 2u;
+    if (cand[bit].q == NONE && cand[bit + 1u].q == NONE) { continue; }
+    let had = (old[bit >> 5u] >> (bit & 31u)) & 3u;
     let o0 = slots[base];
     let o1 = slots[base + 1u];
     for (var e = 0u; e < 2u; e++) {
       let c = cand[k * 2u + e];
-      if (c.q == NONE) { slots[base + e].r.w = -1.0; continue; }
+      if (c.q == NONE) { continue; }
+      now[bit >> 5u] |= 1u << ((bit + e) & 31u);
       var l = vec3f(0);
-      if (idOf(o0.r.w) == c.q && dot(o0.n.xyz, c.n.xyz) > 0.95) { l = o0.l.xyz; }
-      else if (idOf(o1.r.w) == c.q && dot(o1.n.xyz, c.n.xyz) > 0.95) { l = o1.l.xyz; }
+      if ((had & 1u) != 0u && idOf(o0.r.w) == c.q && dot(o0.n.xyz, c.n.xyz) > 0.95) { l = o0.l.xyz; }
+      else if ((had & 2u) != 0u && idOf(o1.r.w) == c.q && dot(o1.n.xyz, c.n.xyz) > 0.95) { l = o1.l.xyz; }
       slots[base + e] = Slot(c.n, vec4f(c.loc, f32(c.q)), vec4f(l * 0.95, min(c.gap, 0.0)));
     }
   }
+  busy[i] = now;
 }
 
 fn collide(i: u32, o: u32, np: u32, X: vec3f, q: vec4f, v: vec3f, w: vec3f, first: u32, ri: f32) {

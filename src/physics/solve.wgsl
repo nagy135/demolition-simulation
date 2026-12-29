@@ -1,3 +1,4 @@
+const LAZY = 2u;
 @group(0) @binding(4) var<storage, read> bondS: array<BondS>;
 @group(0) @binding(5) var<storage, read_write> bondD: array<BondD>;
 @group(0) @binding(6) var<storage, read> adj: array<vec2u>;
@@ -64,6 +65,7 @@ fn primal(@builtin(global_invocation_id) g: vec3u) {
   let i = order[range.x + g.x];
   let S = stat[i];
   var D = dyn[i];
+  if (D.y.w > ASLEEP || (range.z >= LAZY && D.y.w > 0.5)) { return; } // what rests needs fewer sweeps
   let m = D.x.w;
   A = ident(m * P.invH2);
   B = ident(0.0);
@@ -151,7 +153,7 @@ fn dualContact(@builtin(global_invocation_id) g: vec3u) {
   if (qb == NONE) { return; }
   let pt = points[i >> 1u];
   let D = dyn[idOf(pt.w)];
-  if (D.x.w <= 0.0) { return; }
+  if (D.x.w <= 0.0 || (D.y.w > ASLEEP && dyn[qb].y.w > ASLEEP)) { return; }
   let t = touch(s, qb, D.x.xyz + rot(D.q, pt.xyz), D.x.w, RELAX);
   slots[i].l = vec4f(select(vec3f(0), irot(dyn[qb].q, t.f), t.on), s.l.w);
 }

@@ -13,7 +13,7 @@ struct Params {
   quiet: f32, cable: f32, eject: f32, calm: f32,
 }
 struct Dyn { x: vec4f, q: vec4f, y: vec4f, qy: vec4f } // x.w mass
-struct Kin { x0: vec4f, q0: vec4f, v: vec4f, w: vec4f, last: vec4f, extra: vec4f } // last: velocity one step ago, extra: dust coat, broken glass
+struct Kin { x0: vec4f, q0: vec4f, v: vec4f, w: vec4f, last: vec4f, extra: vec4f, push: vec4f } // v.w: height it was built at; last: smoothed velocity, time at rest; extra: dust coat, broken glass, share of gravity; push: acceleration along x and z in the last step, and its mean with the bonded neighbours
 struct Stat { i0: vec4f, i1: vec4f, r: vec4u, b: vec4u, blast: vec4f, e: vec4f } // i0: xx yy zz radius, i1: xy xz yz volume, r: points, planes, b: bonds, stuff, host; e: half sizes of the box around it
 struct BondS { id: vec4u, ra: vec4f, rb: vec4f, n: vec4f, t: vec4f } // ra.w, rb.w half sizes along t and n x t, n.w area, t.w stiffness
 struct BondD { l: vec4f, m: vec4f, ol: vec4f, oa: vec4f } // load at rest and w state; plastic opening and w: its sum, damage, use at rest
@@ -28,6 +28,7 @@ const ALPHA = 0.95;
 const KC = 3.0;
 const RELAX = 0.3; // length of the multipliers' steps; a full step after a single sweep over the bodies diverges
 const CONTACTS = 1.0;
+const ASLEEP = 1.5; // dyn.y.w: 1 calm, 2 asleep
 
 @group(0) @binding(0) var<uniform> P: Params;
 @group(0) @binding(1) var<storage, read_write> dyn: array<Dyn>;
