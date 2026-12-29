@@ -23,9 +23,11 @@ const HEAD = CRANE.slewHeight + CRANE.boomTip[1]
  *  that tears through tiles and rafters */
 const DROP = 21.3
 const BAR = 7
+/** just above the ball the rope still gives way */
+const GIVE = 1.7
 const ROPE = DROP - BAR
 /** slewing angle of the boom from +x towards +z at certain moments, degrees; it eases from one to the next */
-const SLEW: P2[] = [[0, 60], [2.6, 52], [6.2, 62], [8.4, 62], [11.4, 38], [14.8, 54], [16.6, 54], [20, 24], [24, 34]]
+const SLEW: P2[] = [[0, 60], [2.6, 52], [3.4, 52], [6.7, 72.4], [7, 72.4], [11.7, 40.8], [13, 40.8], [16.4, 66], [16.7, 66], [21.4, 26], [24, 30]]
 
 function slew(t: number) {
   let k = 0
@@ -38,7 +40,7 @@ function slew(t: number) {
 const tip = (t: number): Vec3 => [SITE[0] + REACH * Math.cos(slew(t)), HEAD, SITE[2] + REACH * Math.sin(slew(t))]
 
 /** where the ball is let go: drawn back along the circle of the boom's head */
-const BACK = 11
+const BACK = 13
 const ropeDir = (() => {
   const a = slew(0)
   return norm([-Math.sin(a) * BACK, -Math.sqrt(DROP * DROP - BACK * BACK), Math.cos(a) * BACK])
@@ -718,7 +720,9 @@ function tilted(b: Builder, id: number, up: Vec3, draw: (w: MeshWriter, body: nu
   for (let k = 0; k < t.indexCount; k += 3) b.mesh.triangle(first + m.indices[k], first + m.indices[k + 1], first + m.indices[k + 2])
 }
 
-const BALL = 6000
+/** The drawn ball weighs six tonnes. The solver lets a wall of light bricks take far too much of its momentum, so it is
+ *  given what it needs to go through one the way the real thing does. */
+const BALL = 16000
 
 function crane(b: Builder) {
   const base = ghost(b, [SITE[0], 0, SITE[2]])
@@ -755,8 +759,9 @@ function crane(b: Builder) {
   const wire: Surface = { mat: MAT.STEEL, tint: [0.6, 0.58, 0.55], rand: 0.5 }
   b.mesh.tube(mul(up, 1), mul(up, BAR), 0.017, 0.017, wire, 10, ball, false)
   const foot = R * dot(all[faces[0][0]], n0), parts = 6
+  const level = (k: number) => (k ? GIVE + ((BAR - GIVE) * (k - 1)) / (parts - 1) : foot)
   for (let k = 0; k < parts; k++) {
-    const corner = (i: number, j: number, l: number) => mad(mad(mad(at, up, foot + ((BAR - foot) * l) / parts), to[0], i * 0.1), to[2], j * 0.1)
+    const corner = (i: number, j: number, l: number) => mad(mad(mad(at, up, level(l)), to[0], i * 0.07), to[2], j * 0.07)
     const v = [corner(-1, -1, k), corner(1, -1, k), corner(1, -1, k + 1), corner(-1, -1, k + 1), corner(-1, 1, k), corner(1, 1, k), corner(1, 1, k + 1), corner(-1, 1, k + 1)]
     weigh(b.convex(v, [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 4, 7, 3]], stuffId('steel'), -3), 50)
   }
@@ -776,7 +781,12 @@ function build(skip = 0): Model {
   if (!(skip & 16)) chimney(b)
   if (!(skip & 2)) furniture(b)
   const marks = crane(b)
-  return { built: b.finish(), blasts: [], marks }
+  const built = b.finish()
+  // the piece next to the ball only holds the bar, nothing can touch it
+  const soft = marks.ball + 1
+  for (let i = built.planeStart[soft]; i < built.planeStart[soft + 1]; i++) built.planes[i * 4 + 3] = -10
+  built.points.fill(0, built.pointStart[soft] * 4, built.pointStart[soft + 1] * 4)
+  return { built, blasts: [], marks }
 }
 
 export const houseScene: Demolition = {

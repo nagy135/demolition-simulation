@@ -72,7 +72,8 @@ fn crack(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) w: ve
       }
       else { atomicAdd(&stats.crack, u32(area * 1e3) + 1u); }
       atomicAdd(&stats.broken, 1u);
-      let dust = M.b.y * area * (0.1 + 2.4 * blown);
+      // a wall that merely cracks stays clean; it is the tearing and rubbing in motion that makes the cloud
+      let dust = M.b.y * area * (mix(0.015, 0.15, smoothstep(0.5, 6.0, length(vel))) + 2.4 * blown);
       let bits = area * select(select(5.0, 50.0, kind > 0.5 && kind < 1.5), 0.6, kind > 1.5) * (1.0 + 7.0 * blown) * CHIPS;
       if (dust > 0.001 || bits > 0.0) {
         let q = vec3f(rand(i), rand(i + 71717u), rand(i + 91813u)) * 2.0 - 1.0;

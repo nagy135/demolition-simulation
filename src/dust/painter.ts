@@ -162,8 +162,8 @@ export class DustVolumePainter implements DustPainter {
     lit += select(1., textureSampleCompareLevel(S, cmp, uv, s.z - .0004), ok) / 8.;
   }
   // Light that has been scattered many times gets around corners and deep into the cloud.
-  let deep = .5 * pow(l.a, .35) + .5 * pow(max(l.r, 1e-6), .07);
-  var c = u.sunColor * .0796 * 1.15 * deep * (.6 + .4 * lit);
+  let deep = .4 * pow(l.a, .35) + .6 * pow(max(l.r, 1e-6), .06);
+  var c = u.sunColor * .0796 * 1.15 * deep * (.7 + .3 * lit);
   // The sky's blue is mostly lost among the pale grains.
   let sky = mix(u.sky, dot(u.sky, vec3f(.2126, .7152, .0722)) * vec3f(1.05, 1., .93), .65);
   c += sky * l.g * .8;
@@ -222,7 +222,7 @@ fn cut(d: vec2f, n: f32) -> vec2f {
   let x = inner * smoothstep(-.5 * soft, .5 * soft + .1, d.y - q);
   // Dust that is thin everywhere has no billows left; it hangs in the air as a veil.
   let dense = 1. - veil(d);
-  return vec2f(mix(d.x * clamp(1. - 4. * n, .3, 1.7), x, dense), (q - .5 * soft - d.y) * dense);
+  return vec2f(mix(d.x * clamp(1. - 4. * n, .3, 1.7) * smoothstep(${EMPTY}, ${4 * EMPTY}, d.y), x, dense), (q - .5 * soft - d.y) * dense);
 }
 
 struct Dust { x: f32, away: f32, n: f32, wide: f32, w: Where } // extinction, distance to the edge, detail, its large part, and where it was read
@@ -307,12 +307,12 @@ fn dust(at: vec3f, uvw: vec3f, s: vec2f, lod: f32) -> Dust {
         if (gap > .5) { // leave the empty box around this point
           let c = floor((p - v.min) / block);
           let far = (v.min + (c + select(vec3f(1. - gap), vec3f(gap), ahead)) * block - u.eye) / dir;
-          t = max(t, min(far.x, min(far.y, far.z))) + (.05 + jitter) * fine;
+          t = max(t, min(far.x, min(far.y, far.z))) + (.05 + 2. * jitter) * fine;
           last = 0.; stride = 0.;
           continue;
         }
         s = textureSampleLevel(D, lin, uvw, 0.).xy * vec2f(v.scale, 1);
-        if (s.y >= ${EMPTY}) { break; }
+        if (s.y >= .05 || (s.y >= ${EMPTY} && veil(s) > 0.)) { break; }
         let around = textureSampleLevel(D, lin, uvw + dir * 2. * v.cell / size, 2.).y;
         stride = max(base * 2.4, 3.5 * v.cell * (1. - around / ${EMPTY})); t += stride; last = 0.;
       }

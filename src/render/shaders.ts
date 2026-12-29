@@ -311,8 +311,9 @@ fn light(i: Hit) -> vec4f {
     rough = 0.93;
   } else {
     var at = p;
-    // chimney pots and ridges are single pieces of clay
-    if (m == ROOF_TILE && (abs(rn.y) < 0.35 || abs(rn.y) > 0.94)) { mat.layer = 4u; mat.scale = 1.0; }
+    // buildings that fall have real tiles; chimney pots and ridges are single pieces of clay, too
+    let clay = m == ROOF_TILE && (i.body != 0u || abs(rn.y) < 0.35 || abs(rn.y) > 0.94);
+    if (clay) { mat.layer = 4u; mat.scale = 1.0; at += rand * vec3f(7.1, 3.3, 9.7); }
     if (m == BRICK || m == FABRIC) { at += rand * vec3f(7.1, 3.3, 9.7); }
     let s = scan(mat.layer, at * mat.scale, rn, dx * mat.scale, dy * mat.scale, mat.layer == 5u || mat.layer == 8u);
     var c = s.col / mean(mat.layer);
@@ -330,6 +331,7 @@ fn light(i: Hit) -> vec4f {
     rough = mat.rough.x + mat.rough.y * s.rough;
     bump = s.bump * mat.bump;
     if (broken) { bump = bump * 1.5 + (fine - 0.5) * 0.9; rough = 0.95; albedo *= 1.15; }
+    if (clay) { albedo *= mix(vec3f(.62, .66, .72), vec3f(1.25, 1.2, 1.15), rand); }
     if (m == BRICK) { albedo *= mix(vec3f(.62, .58, .6), vec3f(1.25, 1.3, 1.3), rand) ; }
     if (m == FOLIAGE) {
       albedo *= mix(vec3f(.7, .8, .7), vec3f(1.45, 1.2, 1.1), rand);
@@ -451,7 +453,13 @@ fn note(i: V, front: bool) -> Note {
 }
 @fragment fn fsPane(i: V) -> Note {
   let l = length(i.n);
-  let r = light(Hit(i.world, i.n / max(l, 1e-3), i.tint, min(l, 1.0), i.body, GLASS, ((i.surface >> 8u) & ${FLAG.BROKEN}u) != 0u, false, false, true, f32(i.surface >> 24u) / 255.0, dpdx(i.world), dpdy(i.world)));
+  let broken = ((i.surface >> 8u) & ${FLAG.BROKEN}u) != 0u;
+  // nothing shows where a pane will break as long as its pieces are in place
+  if (broken && i.body != 0u) {
+    let P = poses[i.body];
+    if (distance(P.pos, rests[i.body].xyz) < 0.004 && length(P.q.xyz) < 0.004) { discard; }
+  }
+  let r = light(Hit(i.world, i.n / max(l, 1e-3), i.tint, min(l, 1.0), i.body, GLASS, broken, false, false, true, f32(i.surface >> 24u) / 255.0, dpdx(i.world), dpdy(i.world)));
   return Note(vec4u(0), vec4f(0), r);
 }
 
@@ -469,7 +477,7 @@ fn skyAt(ray: vec3f) -> vec3f {
   let detail = exp2((textureSampleLevel(skyDetail, clampU, at, 0.0).rgb - 0.5) * 4.0);
   var c = textureSampleLevel(skyBase, clampU, at, 0.0).rgb * detail * F.exposure;
   // the film curve takes colour and light out of a blue sky, a camera's picture keeps them
-  c = max(mix(vec3f(luma(c)), c, 1.25), vec3f(0)) * (1.0 + 0.3 * saturate(2.5 * (c.b - c.r) / max(c.b, 1e-4)));
+  c = max(mix(vec3f(luma(c)), c, 1.15), vec3f(0)) * (1.0 + 0.3 * saturate(2.5 * (c.b - c.r) / max(c.b, 1e-4)));
   let s = 1.0 - dot(d, F.sunDir);
   c += F.sunColor * (400.0 * smoothstep(1.35e-5, 0.9e-5, s));
   let low = hazeAt(d);

@@ -35,7 +35,7 @@ export const OPACITY = 40
 const THICK = 5
 
 /** share of dusty space that is not worth drawing */
-export const EMPTY = 0.05
+export const EMPTY = 0.01
 
 const KEY = 2 // recorded frames per stored moment
 const KEY_DT = KEY / FPS

@@ -10,6 +10,7 @@
 @group(0) @binding(13) var<storage, read_write> near: array<u32>;
 struct Node { p: vec3f, next: u32, v: vec3f, r: f32 }
 const NEAR = 48u;
+const CALM = 0x80000000u; // nothing around here moves much: what touches what is looked up less often
 const HOLD = 4.0; // substeps for which a list of neighbours is good
 
 fn cellOf(p: vec3f) -> vec3i { return clamp(vec3i(floor((p - P.gridMin) / P.cell)), vec3i(0), vec3i(P.gridDims) - 1); }
@@ -38,6 +39,7 @@ fn gather(@builtin(global_invocation_id) g: vec3u) {
   let S = stat[i];
   let base = i * NEAR;
   var n = 0u;
+  var calm = length(kin[i].v.xyz) < 0.5 && dyn[i].x.w > 0.0;
   if (dyn[i].x.w > 0.0) {
     var held: array<u32, 32>;
     var nh = 0u;
@@ -66,10 +68,11 @@ fn gather(@builtin(global_invocation_id) g: vec3u) {
         if (apart(irot(dyn[o].q, d), qmul(conj(dyn[o].q), dyn[i].q), S.e.xyz, stat[o].e.xyz, go)) { continue; }
         near[base + 1u + n] = o;
         n++;
+        if (dot(N.v, N.v) > 0.25) { calm = false; }
       }
     }}}
   }
-  near[base] = n;
+  near[base] = n | select(0u, CALM, calm);
 }
 
 struct Cand { gap: f32, q: u32, n: vec4f, loc: vec3f }
@@ -90,6 +93,7 @@ fn narrow(@builtin(global_invocation_id) g: vec3u) {
   let D = dyn[i];
   let S = stat[i];
   let np = min(S.r.y - S.r.x, 32u);
+  if ((near[i * NEAR] & CALM) != 0u && P.step % 4u != 0u) { return; }
   if (D.x.w <= 0.0 || CONTACTS == 0.0) {
     for (var s = S.r.x * 2u; s < S.r.y * 2u; s++) { slots[s].r.w = -1.0; }
     return;
@@ -134,7 +138,7 @@ fn narrow(@builtin(global_invocation_id) g: vec3u) {
   }
 
   let first = i * NEAR;
-  let n = near[first];
+  let n = near[first] & 0xffffu;
   for (var e = 1u; e <= n; e++) {
     let o = near[first + e];
     let d = X - dyn[o].x.xyz;

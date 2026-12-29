@@ -109,14 +109,31 @@ for (let i = 0; i < 40; i++) {
 
 let meshes: MeshData[] = [w.finish()]
 let bounds: [Vec3, number] = [[0, 24, 5], 48]
-const real = query.has('hotel')
-if (real) {
+const real = query.has('hotel') || query.has('scene')
+if (query.has('hotel')) {
   const [{ hotel }, { city }] = await Promise.all([import('../scenes/hotel'), import('../props')])
   const built = hotel(+(query.get('hotel') || 1)), place = city({ clear: { x: 45, z: 30 } })
   meshes = [place.mesh, built.mesh]
   bounds = [[0, 28, 0], 62]
   bodies.length = 1
   for (let i = 1; i < built.com.length / 4; i++) bodies.push({ rest: [built.com[i * 4], built.com[i * 4 + 1], built.com[i * 4 + 2]], radius: built.com[i * 4 + 3] })
+}
+// ?scene=house: a real scene as it stands before anything happens
+let views: Record<string, Camera> = {}
+if (query.has('scene')) {
+  const [{ SCENES }, props] = await Promise.all([import('../scenes'), import('../props')])
+  const scene = SCENES.find(s => s.id === query.get('scene'))!
+  const { built } = scene.build(1)
+  meshes = [props[scene.place.kind]({ clear: scene.place.clear }).mesh, built.mesh]
+  views = scene.views
+  bodies.length = 1
+  let top = 0, side = 0
+  for (let i = 1; i < built.com.length / 4; i++) {
+    const [x, y, z, radius] = built.com.subarray(i * 4)
+    bodies.push({ rest: [x, y, z], radius })
+    top = Math.max(top, y); side = Math.max(side, Math.abs(x), Math.abs(z))
+  }
+  bounds = [[0, top / 2, 0], Math.hypot(side, top / 2) * 1.15]
 }
 console.log('bodies', bodies.length, 'triangles', meshes.map(m => m.indices.length / 3).join(' + '), 'vertices', meshes.map(m => m.vertices.byteLength / 32).join(' + '))
 if (query.has('place')) {
@@ -134,7 +151,7 @@ const heap = (x: number, z: number) => Math.max(0, 5.5 * Math.exp(-(((x - 24) / 
 bodies.forEach((b, i) => {
   rest.set([...b.rest, b.radius], i * 4)
   let p = b.rest, q = [0, 0, 0, 1], coat = 0
-  const top = b.rest[1] > (FLOORS - 3) * H && b.rest[0] > 4 && b.rest[1] < 1000
+  const top = !query.has('scene') && b.rest[1] > (FLOORS - 3) * H && b.rest[0] > 4 && b.rest[1] < 1000
   if ((!real && i >= standing) || (top && random() < 0.93)) {
     const x = 24 + (random() + random() + random() - 1.5) * 26, z = 8 + (random() + random() + random() - 1.5) * 18
     p = [x, heap(x, z) + Math.min(b.radius * 0.35, 0.5) - random() * 0.6, z]
@@ -229,6 +246,6 @@ async function shoot(o: Options = {}) {
   await new Promise(requestAnimationFrame)
   return o.runs ? `${canvas.width}x${canvas.height} ` + Object.entries(best).map(([k, v]) => `${k} ${v.toFixed(2)}`).join('  ') : undefined
 }
-Object.assign(window, { shoot, device, renderer })
+Object.assign(window, { shoot, device, renderer, views })
 await shoot()
 document.title = 'ready'
