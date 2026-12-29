@@ -4,7 +4,7 @@ import { F, Geo, MAT, paint, pick, shade, span, type Collider, type Rand } from 
 import { house } from './buildings'
 import { truck } from './cars'
 import { parkedCar } from './city'
-import { ASPHALT, KERB_H, LAWN, PAVING, countryside, patch, relief, scatterTrees, siteGround, streetDetail, KERB } from './ground'
+import { ASPHALT, KERB_H, LAWN, PAVING, countryside, patch, relief, road, scatterTrees, siteGround, streetDetail, KERB } from './ground'
 import { excavator } from './machines'
 import { Forest, hedge, tuft } from './nature'
 import { bin, cone, hose, jersey, lampPost, pallet, rubbleHeap, sign, siteCabin, siteFence, skip, toilet, wheelie } from './street'
@@ -85,7 +85,7 @@ export function suburb(opts: { clear: { x: number; z: number }; seed?: number })
   const pitch = 78
   const rows = [zs[0] - 3 * pitch, zs[0] - 2 * pitch, zs[0] - pitch, zs[0], zs[0] + pitch, zs[0] + 2 * pitch]
   const cross = [-(cx + 128), cx + 104]
-  const lod = (d: number) => (d < 62 ? 0 : d < 110 ? 1 : d < 200 ? 2 : 3)
+  const lod = (d: number) => (d < 60 ? 0 : d < 105 ? 1 : d < 200 ? 2 : 3)
   const base = paint(MAT.CONCRETE, 0xd8d2c6)
 
   // ---- lawn everywhere the streets are not, finer near the site
@@ -143,13 +143,13 @@ export function suburb(opts: { clear: { x: number; z: number }; seed?: number })
     // front boundary, leaving drive and path open
     const k = r(), parts: [number, number][] = [[-W / 2 + 0.3, door - 0.8], [door + 0.8, drive - 1.7], [drive + 1.7, W / 2 - 0.3]]
     for (const [a, b] of parts) if (b - a > 0.8) g.at(a, 0, -0.35, 0, () => {
-      if (k < 0.35) hedge(g, r, b - a, span(r, 0.9, 1.3), 0.6, d < 48, pick(r, [0xd8e2c4, 0xc4d2b4, 0xf0f0cc]))
+      if (k < 0.35) hedge(g, r, b - a, span(r, 0.9, 1.3), 0.6, d < 42, pick(r, [0xd8e2c4, 0xc4d2b4, 0xf0f0cc]))
       else if (k < 0.6) gardenWall(g, b - a, 0.6, r() < 0.6)
       else if (k < 0.8) boards(g, r, b - a, 0.95, d < 52, pick(r, [0xffffff, 0xd0c8ba]))
     })
     // side and back boundaries
     const back = -depth
-    g.at(-W / 2, 0, -setback - 1, Math.PI / 2, () => (r() < 0.6 ? boards(g, r, depth - setback - 1, 1.75, d < 52, pick(r, [0xd6d4cc, 0xbfc3c4, 0xeee2d0])) : hedge(g, r, depth - setback - 1, span(r, 1.5, 2.1), 0.8, d < 48)))
+    g.at(-W / 2, 0, -setback - 1, Math.PI / 2, () => (r() < 0.6 ? boards(g, r, depth - setback - 1, 1.75, d < 52, pick(r, [0xd6d4cc, 0xbfc3c4, 0xeee2d0])) : hedge(g, r, depth - setback - 1, span(r, 1.5, 2.1), 0.8, d < 42)))
     g.at(-W / 2, 0, back, 0, () => boards(g, r, W, 1.7, false))
     if (L < 2) {
       if (r() < 0.6) g.at(span(r, -W / 2 + 2.5, W / 2 - 2.5), 0, back + 2.2, pick(r, [0, Math.PI]), () => { // shed
@@ -161,8 +161,8 @@ export function suburb(opts: { clear: { x: number; z: number }; seed?: number })
     }
     if (L < 2) garden(g, r, W, back, -setback - dd - 3.6)
     const n = Math.floor(span(r, 1, 3.4))
-    for (let i = 0; i < n; i++) forest.put(g, pick(r, ['maple', 'birch', 'linden', 'spruce', 'maple', 'oak']), span(r, -W / 2 + 2, W / 2 - 2), span(r, back + 2, -setback - dd - 5), 0, span(r, 0.5, 0.9), 44)
-    if (r() < 0.35) forest.put(g, pick(r, ['maple', 'birch']), span(r, -W / 2 + 1.5, W / 2 - 3), -span(r, 2, 3), 0, span(r, 0.45, 0.65), 44)
+    for (let i = 0; i < n; i++) forest.put(g, pick(r, ['maple', 'birch', 'linden', 'spruce', 'maple', 'oak']), span(r, -W / 2 + 2, W / 2 - 2), span(r, back + 2, -setback - dd - 5), 0, span(r, 0.5, 0.9), 40)
+    if (r() < 0.35) forest.put(g, pick(r, ['maple', 'birch']), span(r, -W / 2 + 1.5, W / 2 - 3), -span(r, 2, 3), 0, span(r, 0.45, 0.65), 40)
   })
   for (const z of rows) for (const s of [1, -1]) {
     let x = -E + 8
@@ -215,6 +215,13 @@ export function suburb(opts: { clear: { x: number; z: number }; seed?: number })
   for (let i = 0; i < 3400; i++) { const a = r() * 6.283, d = Math.max(cx, cz) + 1 + r() ** 1.6 * 34, x = Math.cos(a) * d, z = Math.sin(a) * d; if ((Math.abs(x) < cx + 0.1 && Math.abs(z) < cz + 0.1) || Math.abs(z - zs[0]) < hw + 0.05) continue; tuft(g, r, x, z, span(r, 0.05, 0.13), 0, pick(r, [0xf0f2d0, 0xfff0c8, 0xe0e8c4]), 4) }
 
   countryside(g, E, H, seed)
-  scatterTrees(g, r, forest, 110, E * 1.0, E * 2.6, H, (x, z) => Math.max(Math.abs(x), Math.abs(z)) > E + 6)
+  for (const x of cross) for (const s of [1, -1]) road(g, H, x, s * E, 0, s, RW, seed + x + s)
+  for (const s of [1, -1]) road(g, H, s * E, zs[0], s, 0, RW, seed + 5 * s)
+  // the other streets end at a hedge
+  for (const z of rows) if (z !== zs[0]) for (const s of [1, -1]) {
+    g.at(s * (E - 0.6), 0, z + hw + 3, Math.PI / 2, () => hedge(g, r, 2 * hw + 6, 1.5, 0.9, false))
+    for (const q of [-7, 1, 8]) forest.put(g, pick(r, ['maple', 'birch', 'oak']), s * (E + 3), z + q + span(r, -2, 2), 0, span(r, 0.6, 0.9))
+  }
+  scatterTrees(g, r, forest, 110, E * 1.0, E * 2.6, H, (x, z) => Math.max(Math.abs(x), Math.abs(z)) > E + 6 && Math.abs(z - zs[0]) > 14 && cross.every(c => Math.abs(x - c) > 14))
   return { mesh: g.finish(), colliders: g.colliders }
 }

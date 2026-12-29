@@ -18,7 +18,7 @@ fn pack(@builtin(global_invocation_id) g: vec3u) {
     D.q = normalize(vec4f(d.z, 0, -d.x, 1.0 + d.y)); // from y to d
   }
   let u = vec3u(clamp((D.x.xyz + vec3f(256, 64, 256)) * 2048.0, vec3f(0), vec3f(1048575)) + 0.5);
-  let coat = u32(clamp(kin[i].extra.x, 0.0, 1.0) * 15.0 + 0.5);
+  let coat = u32(clamp(kin[i].extra.x, 0.0, 1.0) * (0.4 + 0.5 * rand(i)) * 15.0 + 0.5);
   let a = abs(D.q);
   var big = 3u;
   if (a.x >= a.y && a.x >= a.z && a.x >= a.w) { big = 0u; }

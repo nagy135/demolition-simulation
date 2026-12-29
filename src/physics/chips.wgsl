@@ -38,7 +38,7 @@ fn spawn(@builtin(global_invocation_id) g: vec3u) {
     let a = rand(s);
     let q = vec3f(rand(s + 1u), rand(s + 2u), rand(s + 3u)) * 2.0 - 1.0;
     let u = vec3f(rand(s + 4u), rand(s + 5u), rand(s + 6u)) * 2.0 - 1.0;
-    var size = 0.035 + 0.24 * a * a * a * a * a;
+    var size = 0.05 + 0.42 * a * a * a * a * a;
     if (kind > 0.5 && kind < 1.5) { size = 0.02 + 0.09 * a * a * a; }
     chips[id] = Chip(size, 1u, 0u, 0u);
     chipLook[id] = mats[stuff / 4u][stuff % 4u] | (u32(rand(s + 7u) * 255.0) << 24u);

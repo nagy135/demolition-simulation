@@ -157,12 +157,21 @@ export function countryside(g: Geo, E: number, H: (x: number, z: number) => numb
   const P = new Float64Array(M * S * 3), wood = new Uint8Array(M * S)
   for (let k = 0; k < M; k++) for (let i = 0; i < S; i++) {
     const R = rings[k], s = Math.floor(i / N), q = -R + (2 * R * (i % N)) / N, p = s === 0 ? [q, R] : s === 1 ? [R, -q] : s === 2 ? [-q, -R] : [-R, q]
-    // pull the grid onto the borders, so that they run straight instead of in steps
-    if (k > 0) for (let n = 0, m = 0.42 * Math.min(R - rings[k - 1], (2 * R) / N), G = grain(R); n < 2; n++) {
-      const v = across(p[0], p[1]) / (110 * G), dv = (Math.round(v) - v) * 110 * G
-      if (Math.abs(dv) < m) { p[0] -= sa * dv; p[1] += ca * dv }
-      const o = hash(Math.floor(v), 7), u = along(p[0], p[1]) / (260 * G) + o, du = (Math.round(u) - u) * 260 * G
-      if (Math.abs(du) < m) { p[0] += ca * du; p[1] += sa * du }
+    // slide the grid along its own lines onto the borders, so that they run straight instead of in steps
+    if (k > 0) {
+      const a = R - rings[k - 1], b = (2 * R) / N, G = grain(R), [ox, oz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][s]
+      let da = 0, db = 0
+      const pull = (nx: number, nz: number, by: number) => {
+        const o = nx * ox + nz * oz, t = nx * oz - nz * ox
+        if (Math.abs(a * o) >= Math.abs(b * t)) { const m = by / o; if (Math.abs(da + m) <= a * 0.5) { da += m; p[0] += ox * m; p[1] += oz * m } }
+        else { const m = by / t; if (Math.abs(db + m) <= b * 0.5) { db += m; p[0] += oz * m; p[1] -= ox * m } }
+      }
+      for (let n = 0; n < 2; n++) {
+        const v = across(p[0], p[1]) / (110 * G)
+        pull(-sa, ca, (Math.round(v) - v) * 110 * G)
+        const u = along(p[0], p[1]) / (260 * G) + hash(Math.floor(v), 7)
+        pull(ca, sa, (Math.round(u) - u) * 260 * G)
+      }
     }
     const [x, z] = p, y = H(x, z), d = R - E, far = Math.min(1, d / 2600)
     // more forest on high ground
@@ -173,24 +182,33 @@ export function countryside(g: Geo, E: number, H: (x: number, z: number) => numb
   }
   g.rnd = 128
   for (let k = 0; k + 1 < M; k++) for (let i = 0; i < S; i++) {
-    const n = (i + 1) % S, id = [(k + 1) * S + i, (k + 1) * S + n, k * S + n, k * S + i], w = wood[id[0]] + wood[id[1]] + wood[id[2]] + wood[id[3]]
+    const n = (i + 1) % S, id = [(k + 1) * S + i, (k + 1) * S + n, k * S + n, k * S + i]
     const X = (P[id[0] * 3] + P[id[2] * 3]) / 2, Z = (P[id[0] * 3 + 2] + P[id[2] * 3 + 2]) / 2
-    const t = w ? 0.92 + 0.22 * noise(X / 37, Z / 37, 6) : 0.94 + 0.1 * noise(X / 45, Z / 45, 5)
-    const at = (p: Paint) => (q: number) => {
-      const x = P[q * 3], z = P[q * 3 + 2], e = 25, nx = H(x - e, z) - H(x + e, z), nz = H(x, z - e) - H(x, z + e)
+    // -1 is forest, otherwise the field
+    const of = (a: number, b: number, c: number) => wood[id[a]] | wood[id[b]] | wood[id[c]] ? -1 : kind((P[id[a] * 3] + P[id[b] * 3] + P[id[c] * 3]) / 3, (P[id[a] * 3 + 2] + P[id[b] * 3 + 2] + P[id[c] * 3 + 2]) / 3)
+    const at = (f: number) => (q: number) => {
+      const w = f < 0, x = P[q * 3], z = P[q * 3 + 2], e = 25, nx = H(x - e, z) - H(x + e, z), nz = H(x, z - e) - H(x, z + e)
       // tree tops scatter the light: tilt the normals a little
       const jx = w ? 9 * noise(x / 9, z / 9, 11) : 0, jz = w ? 9 * noise(x / 9, z / 9, 12) : 0, l = Math.hypot(nx + jx, 2 * e, nz + jz)
-      return g.v(p, x, P[q * 3 + 1], z, (nx + jx) / l, (2 * e) / l, (nz + jz) / l, w ? (wood[q] ? 0.8 : 0.35) : 1, 0, 0, t)
+      return g.v(w ? trees : field[f], x, P[q * 3 + 1], z, (nx + jx) / l, (2 * e) / l, (nz + jz) / l, w ? (wood[q] ? 0.8 : 0.35) : 1, 0, 0, w ? 0.92 + 0.22 * noise(X / 37, Z / 37, 6) : 0.94 + 0.1 * noise(X / 45, Z / 45, 5))
     }
-    const of = (a: number, b: number, c: number) => kind((P[id[a] * 3] + P[id[b] * 3] + P[id[c] * 3]) / 3, (P[id[a] * 3 + 2] + P[id[b] * 3 + 2] + P[id[c] * 3 + 2]) / 3)
-    let A = 0, B = 0, turn = 0
     // where a border crosses a cell, split the cell along it
-    if (!w) { A = of(0, 1, 2); B = of(0, 2, 3); const C = of(1, 2, 3), D = of(1, 3, 0); if (A === B && C !== D) { A = C; B = D; turn = 1 } }
-    const o = [id[turn], id[turn + 1], id[turn + 2], id[(turn + 3) % 4]], p = w ? trees : field[A], v = o.map(at(p))
-    g.tri(v[0], v[1], v[2])
-    if (A === B) g.tri(v[0], v[2], v[3])
-    else { const e = [o[0], o[2], o[3]].map(at(field[B])); g.tri(e[0], e[1], e[2]) }
+    let A = of(0, 1, 2), B = of(0, 2, 3), turn = 0
+    if (A === B) { const C = of(1, 2, 3), D = of(1, 3, 0); if (C !== D) { A = C; B = D; turn = 1 } }
+    const o = [0, 1, 2, 3].map(q => id[(q + turn) % 4]), v = o.slice(0, 3).map(at(A)), e = A === B ? [v[0], v[2], at(A)(o[3])] : [o[0], o[2], o[3]].map(at(B))
+    g.tri(v[0], v[1], v[2]); g.tri(e[0], e[1], e[2])
   }
+}
+
+/** A country road that leaves the edge at (x, z) in direction (dx, dz) and bends away over the land, `w` wide. */
+export function road(g: Geo, H: (x: number, z: number) => number, x: number, z: number, dx: number, dz: number, w: number, seed: number, L = 1100) {
+  const n = Math.round(L / 13), P: Vec3[] = []
+  for (const [q, y] of [[0.5 * w + 1.4, -0.5], [0.5 * w, 0.16], [-0.5 * w, 0.16], [-0.5 * w - 1.4, -0.5]]) for (let i = 0; i <= n; i++) {
+    const t = (i / n) * L, ease = Math.min(1, t / 240), s = q * (1 - 0.2 * ease) + 45 * ease * ease * noise(t / 330, 0.5, seed), X = x + dx * t - dz * s, Z = z + dz * t + dx * s
+    P.push([X, H(X, Z) + (i ? y : Math.min(y, 0.01)), Z])
+  }
+  g.rnd = 60
+  g.sheet(n + 1, 4, P, (_, j) => (j === 1 ? ASPHALT : LAWN), undefined, i => 0.94 + 0.1 * noise(i / 3, 0.5, seed))
 }
 
 /** Rows and clumps of single trees around the edge, where they still read as trees. */

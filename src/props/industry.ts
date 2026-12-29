@@ -4,7 +4,7 @@ import { F, FLAG, Geo, MAT, noise, paint, pick, shade, span, type Collider, type
 import { building, hall, style } from './buildings'
 import { container, truck, DARK, PANE } from './cars'
 import { parkedCar } from './city'
-import { ASPHALT, LAWN, SOIL, countryside, patch, relief, scatterTrees, siteGround, streetDetail } from './ground'
+import { ASPHALT, LAWN, SOIL, countryside, patch, relief, road, scatterTrees, siteGround, streetDetail } from './ground'
 import { excavator } from './machines'
 import { Forest, tuft } from './nature'
 import { CONC, GALV, TIMBER, cone, hose, jersey, lampPost, pallet, rubbleHeap, sign, siteCabin, siteFence, skip, toilet } from './street'
@@ -287,6 +287,7 @@ export function industry(opts: { clear: { x: number; z: number }; seed?: number 
   spots(150, -E, E, -E, zt - 130, ['oak', 'linden', 'birch', 'maple'], 1); spots(170, -E, E, zr + 110, E, ['oak', 'linden', 'birch', 'poplar'], 1)
 
   countryside(g, E, H, seed)
-  scatterTrees(g, r, forest, 110, E * 1.0, E * 2.5, H, (x, z) => Math.max(Math.abs(x), Math.abs(z)) > E + 6)
+  for (const s of [1, -1]) road(g, H, s * E, zr, s, 0, RW, seed + s)
+  scatterTrees(g, r, forest, 110, E * 1.0, E * 2.5, H, (x, z) => Math.max(Math.abs(x), Math.abs(z)) > E + 6 && Math.abs(z - zr) > 14)
   return { mesh: g.finish(), colliders: g.colliders }
 }

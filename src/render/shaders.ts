@@ -507,12 +507,19 @@ fn hitAt(what: vec4u, tint: vec4f, depth: f32, px: vec2f) -> Hit {
   let r = ((what.x >> 12u) << 4u) | (what.y >> 12u);
   return Hit(F.eye + ray * z, rn, tint.rgb, tint.a * occlusionAt(px, z), body, (what.w >> 6u) & 31u, (what.w & 2048u) != 0u, (what.w & 4096u) != 0u, chip, false, f32(r) / 255.0, wx, wy);
 }
-fn alike(a: vec4u, b: vec4u) -> bool {
+fn facing(a: vec4u) -> vec3f {
+  let n = unocta(vec2f(a.xy & vec2u(4095u)) / 4094.0 * 2.0 - 1.0);
+  let body = a.z | ((a.w & 63u) << 16u);
+  if ((a.w & 8192u) != 0u) { return qrot(chipPoses[body].q, n); }
+  return qrot(poses[body].q, n);
+}
+/** One shading does for both: the same material facing the same way at the same distance. */
+fn alike(a: vec4u, b: vec4u, za: f32, zb: f32) -> bool {
   if (all(a == b)) { return true; }
-  if ((a.w & 0x7c0u) != (b.w & 0x7c0u)) { return false; }
-  let n = dot(unocta(vec2f(a.xy & vec2u(4095u)) / 4094.0 * 2.0 - 1.0), unocta(vec2f(b.xy & vec2u(4095u)) / 4094.0 * 2.0 - 1.0));
+  if ((a.w & 0x3fc0u) != (b.w & 0x3fc0u)) { return false; }
+  let n = dot(facing(a), facing(b));
   if ((a.w & 4096u) != 0u) { return n > 0.5; }
-  return a.z == b.z && a.w == b.w && n > 0.97;
+  return n > 0.97 && abs(za - zb) < 0.02 * za;
 }
 const AT = array<vec2f, 4>(vec2f(.375, .125), vec2f(.875, .375), vec2f(.125, .625), vec2f(.625, .875));
 @fragment fn fsLight(i: SkyV) -> @location(0) vec4f {
@@ -527,7 +534,7 @@ const AT = array<vec2f, 4>(vec2f(.375, .125), vec2f(.875, .375), vec2f(.125, .62
     for (var j = k + 1u; j < 4u; j++) {
       if ((done & (1u << j)) != 0u) { continue; }
       if ((depth[k] == 0.0) != (depth[j] == 0.0)) { continue; }
-      if (depth[k] == 0.0 || alike(what[k], what[j])) { done |= 1u << j; count += 1.0; }
+      if (depth[k] == 0.0 || alike(what[k], what[j], depth[k], depth[j])) { done |= 1u << j; count += 1.0; }
     }
     var c: vec3f;
     if (depth[k] == 0.0) { c = skyAt(rayAt(vec2f(p) + 0.5)); }

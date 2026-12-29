@@ -66,7 +66,7 @@ export class Show {
     this.rest = buffer(device, 'rest', built.com)
     this.solver = new Solver(device, built, { ...scene.solver(model), colliders: place.colliders })
     this.tape = new Tape(device, built.count, this.frames)
-    this.chips = new Splinters(device, this.solver, this.tape.poses, 130000)
+    this.chips = new Splinters(device, this.solver, this.tape.poses, 170000)
     this.ears = new Ears(device, this.frames, model.blasts)
     this.sim = new DustSim(device, scene.dust, this.solver)
     this.recorder = new DustRecorder(device, this.sim, this.frames)

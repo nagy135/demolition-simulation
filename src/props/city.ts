@@ -2,7 +2,7 @@ import { rng } from '../math'
 import { F, Geo, MAT, paint, pick, shade, span, type Collider, type Rand } from './geo'
 import { building, letters, style, type Style } from './buildings'
 import { CAR_BOX, someCar, truck } from './cars'
-import { ASPHALT, KERB_H, LAWN, PAVING, countryside, kerbed, patch, relief, scatterTrees, siteGround, streetDetail, zebra } from './ground'
+import { ASPHALT, KERB_H, LAWN, PAVING, countryside, kerbed, patch, relief, road, scatterTrees, siteGround, streetDetail, zebra } from './ground'
 import { excavator } from './machines'
 import { Forest, hedge, tuft } from './nature'
 import { bench, bicycleRack, bin, bollard, busStop, cone, hoarding, hose, jersey, lampPost, pallet, rubbleHeap, sign, siteCabin, siteFence, skip, toilet, trafficLight, wheelie } from './street'
@@ -130,15 +130,18 @@ export function city(opts: { clear: { x: number; z: number }; seed?: number }): 
   street(g, r, forest, cx, cz)
 
   // ---- beyond the streets: loose suburbs, woods, hills, a few towers
+  const out = [X[1], X[5], X[7]], outZ = [Z[2], Z[5], Z[7]]
+  const onRoad = (x: number, z: number, d: number) => (Math.abs(z) > Math.abs(x) ? out.some(s => Math.abs(x - s.c) < d) : outZ.some(s => Math.abs(z - s.c) < d))
+  for (const s of [1, -1]) { for (const q of out) road(g, H, q.c, s * E, 0, s, q.w, seed + q.c + s); for (const q of outZ) road(g, H, s * E, q.c, s, 0, q.w, seed + q.c + s) }
   for (let i = 0; i < 230; i++) {
     const a = r() * 6.283, d = E * 1.0 + r() ** 1.7 * 900, x = Math.cos(a) * d * 1.25, z = Math.sin(a) * d * 1.25
-    if (Math.max(Math.abs(x), Math.abs(z)) < E - 34) continue
+    if (Math.max(Math.abs(x), Math.abs(z)) < E - 34 || onRoad(x, z, 34)) continue
     const big = r() < 0.16, w = big ? span(r, 18, 46) : span(r, 11, 22), dd = big ? span(r, 13, 18) : span(r, 9, 13)
     const st = style(r, { ground: 'flat', win: [1.5, 1.4], bay: big ? 3.4 : 3.8, kind: big ? pick(r, ['balconies', 'ribbon', 'punched'] as const) : 'punched' })
     g.at(x, H(x, z) - 0.6, z, Math.round((a + 0.3) * 1.27) * 0.785 + span(r, -0.2, 0.2), () => building(g, r, { w, d: dd, storeys: big ? Math.floor(span(r, 6, 17)) : 2 + Math.floor(r() * 3), st, lod: 3, roof: big ? 'flat' : 'pitched' }))
   }
   countryside(g, E, H, seed, 60)
-  scatterTrees(g, r, forest, 80, E * 0.98, E * 2, H, (x, z) => Math.max(Math.abs(x), Math.abs(z)) > E - 50)
+  scatterTrees(g, r, forest, 80, E * 0.98, E * 2, H, (x, z) => Math.max(Math.abs(x), Math.abs(z)) > E - 50 && !onRoad(x, z, 14))
   return { mesh: g.finish(), colliders: g.colliders }
 }
 

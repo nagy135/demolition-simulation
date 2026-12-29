@@ -138,6 +138,7 @@ export class DustVolumePainter implements DustPainter {
       'L: texture_3d<f32>': view.light,
       'S: texture_depth_2d': t.shadow.map,
       'D: texture_3d<f32>': view.density,
+      'G: texture_3d<f32>': view.empty,
       'lin: sampler': this.lin,
       'cmp: sampler_comparison': this.cmp,
       'O: texture_storage_3d<rgba16float, write>': this.lit.createView(),
@@ -147,6 +148,7 @@ export class DustVolumePainter implements DustPainter {
   let size = vec3f(textureDimensions(L));
   let uvw = (vec3f(g) + .5) / size;
   let p = v.min + uvw * v.dims * v.cell;
+  if (textureLoad(G, vec3i(uvw * vec3f(textureDimensions(G))), 0).x > 1.5) { return; } // no dust here or in the blocks around
   // Scattering softens the edge between lit and dark dust over about this distance; so does the shadow of solids.
   var l = vec4f(0);
   var lit = 0.;
@@ -311,7 +313,8 @@ fn dust(at: vec3f, uvw: vec3f, s: vec2f, lod: f32) -> Dust {
         }
         s = textureSampleLevel(D, lin, uvw, 0.).xy * vec2f(v.scale, 1);
         if (s.y >= ${EMPTY}) { break; }
-        stride = base * 2.4; t += stride; last = 0.;
+        let around = textureSampleLevel(D, lin, uvw + dir * 2. * v.cell / size, 2.).y;
+        stride = max(base * 2.4, 3.5 * v.cell * (1. - around / ${EMPTY})); t += stride; last = 0.;
       }
       if (t >= end) { break; }
       // Thin dust needs few steps; its detail is averaged over them. A veil with nothing denser close by needs the fewest.
@@ -340,7 +343,7 @@ fn dust(at: vec3f, uvw: vec3f, s: vec2f, lod: f32) -> Dust {
     }
     if (t >= end || left <= 0) { break; }
     if (!marked && t > stop.x) { mark = vec4f(light, clear); marked = true; }
-    ds = clamp(.7 / o.x, .35 * base, ds);
+    ds = clamp(mix(1.2, .7, clear) / o.x, .35 * base, ds);
     stride = ds;
     ds = min(ds, end - t + .01);
     let tau = .5 * (o.x + last) * ds;
@@ -362,16 +365,18 @@ fn dust(at: vec3f, uvw: vec3f, s: vec2f, lod: f32) -> Dust {
     let k = exp(-tau);
     light += clear * (1. - k) * u.albedo * glow;
     clear *= k;
-    if (clear < .012) { break; }
+    if (clear < .025) { break; }
   }
-  if (clear < .012) { light /= 1. - clear; clear = 0.; }
+  if (clear < .025) { light /= 1. - clear; clear = 0.; }
   let all = vec4f(light, clear);
   textureStore(O1, g.xy, all);
   textureStore(O0, g.xy, select(all, mark, marked));
 }`)
-    const p = enc.beginComputePass({ label: 'dust rays' })
     const l = view.lightSize
+    let p = enc.beginComputePass({ label: 'dust lit' })
     this.light.run(p, l[0] / 4, l[1] / 4, l[2] / 4, this.light.bind(lightArgs))
+    p.end()
+    p = enc.beginComputePass({ label: 'dust rays' })
     this.march.run(p, low.w / 8, low.h / 8, 1, this.march.bind(marchArgs))
     p.end()
     const r = enc.beginRenderPass({ label: 'dust composite', colorAttachments: [{ view: t.color, loadOp: 'load', storeOp: 'store' }] })
