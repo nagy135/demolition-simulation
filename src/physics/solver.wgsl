@@ -29,6 +29,7 @@ const KC = 3.0;
 const RELAX = 0.3; // length of the multipliers' steps; a full step after a single sweep over the bodies diverges
 const CONTACTS = 1.0;
 const ASLEEP = 1.5; // dyn.y.w: 1 calm, 2 asleep
+const WAKING = 3.0;
 
 @group(0) @binding(0) var<uniform> P: Params;
 @group(0) @binding(1) var<storage, read_write> dyn: array<Dyn>;

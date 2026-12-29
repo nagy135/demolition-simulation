@@ -12,8 +12,11 @@
 struct Node { p: vec3f, next: u32, v: vec3f, r: f32 }
 const NEAR = 48u;
 const CALM = 0x80000000u; // nothing around here moves much: what touches what is looked up less often
-const SLOW = 0.6; // m/s: a piece moving less than this may come to rest
-const HIT = 1.5; // and one that moves faster than this wakes what it is near to
+const SLOW = 0.4; // m/s: a piece moving less than this may come to rest
+const HIT = 0.6; // and one that moves faster than this wakes what it is near to
+const DEEP = 0x40000000u; // everything around here has come to rest: only then may a piece sleep, since sleepers don't give way
+const ALONE = 0x20000000u; // everything around here sleeps
+const LOOSE = 0x10000000u; // not tied into a standing part any more
 const HOLD = 4.0; // substeps for which a list of neighbours is good
 
 fn cellOf(p: vec3f) -> vec3i { return clamp(vec3i(floor((p - P.gridMin) / P.cell)), vec3i(0), vec3i(P.gridDims) - 1); }
@@ -43,14 +46,17 @@ fn gather(@builtin(global_invocation_id) g: vec3u) {
   let base = i * NEAR;
   var n = 0u;
   var calm = length(kin[i].v.xyz) < SLOW && dyn[i].x.w > 0.0;
+  var deep = true;
+  var alone = true;
+  var nh = 0u;
   if (dyn[i].x.w > 0.0) {
     var held: array<u32, 32>;
-    var nh = 0u;
     for (var e = S.b.x; e < S.b.y && nh < 32u; e++) {
       if (bondD[adj[e].x >> 1u].l.w > 1.5) { continue; }
       held[nh] = adj[e].y;
       nh++;
       if (length(kin[adj[e].y].v.xyz) > HIT) { calm = false; }
+      if (kin[adj[e].y].last.w <= 0.0) { deep = false; }
     }
     let me = nodes[i];
     let span = vec3f(me.r + P.reach + 0.1);
@@ -75,10 +81,14 @@ fn gather(@builtin(global_invocation_id) g: vec3u) {
         near[base + 1u + n] = o;
         n++;
         if (dot(N.v, N.v) > HIT * HIT) { calm = false; }
+        if (dyn[o].x.w > 0.0) {
+          if (dyn[o].y.w <= ASLEEP) { alone = false; }
+          if (kin[o].last.w <= 0.0) { deep = false; }
+        }
       }
     }}}
   }
-  near[base] = n | select(0u, CALM, calm);
+  near[base] = n | select(0u, CALM, calm) | select(0u, DEEP, deep) | select(0u, LOOSE, nh <= 2u) | select(0u, ALONE, alone);
 }
 
 struct Cand { gap: f32, q: u32, n: vec4f, loc: vec3f }
@@ -99,7 +109,9 @@ fn narrow(@builtin(global_invocation_id) g: vec3u) {
   let D = dyn[i];
   let S = stat[i];
   let np = min(S.r.y - S.r.x, 32u);
-  if (D.y.w > ASLEEP || ((near[i * NEAR] & CALM) != 0u && P.step % 4u != 0u)) { return; }
+  let sleeps = D.y.w > ASLEEP && D.y.w < WAKING;
+  if ((sleeps || ((near[i * NEAR] & CALM) != 0u && D.y.w < WAKING)) && P.step % 4u != 0u) { return; }
+  if (sleeps && (near[i * NEAR] & ALONE) != 0u) { return; }
   if (D.x.w <= 0.0 || CONTACTS == 0.0) {
     busy[i] = vec2u(0);
     return;

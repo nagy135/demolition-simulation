@@ -63,7 +63,7 @@ const real = SCENES.find(x => x.id === id)
 const model = real?.build(+(q.get('q') ?? 1))
 const s = real && model ? { built: model.built, options: real.solver(model), cam: Object.values(real.views)[0] } : scenes[id]()
 const buildMs = performance.now() - t0
-const solver = new Solver(device, s.built, { ...s.options, define: Object.fromEntries([...q].filter(([k]) => /^[A-Z_]+$/.test(k)).map(([k, v]) => [k, +v])), substeps: +(q.get('sub') ?? s.options.substeps ?? 8), iterations: +(q.get('it') ?? s.options.iterations ?? 5) })
+const solver = new Solver(device, s.built, { ...s.options, define: { ...s.options.define, ...Object.fromEntries([...q].filter(([k]) => /^[A-Z_]+$/.test(k)).map(([k, v]) => [k, +v])) }, substeps: +(q.get('sub') ?? s.options.substeps ?? 8), iterations: +(q.get('it') ?? s.options.iterations ?? 5) })
 const seconds = +(q.get('seconds') ?? real?.seconds ?? 12)
 const tape = new Tape(device, s.built.count, seconds * FPS)
 const ears = new Ears(device, seconds * FPS, [])
@@ -104,7 +104,7 @@ async function profile() {
   const live = new Uint32Array(await readBuffer(device, solver.raw.live, 0, 16))[3]
   return { live, ...Object.fromEntries(Object.entries(sum).map(([k, v]) => [k, +v.toFixed(1)])) }
 }
-async function settle(n?: number) {
+async function settle(n = s.options.settle) {
   const t = performance.now()
   await solver.settle(n)
   return Math.round(performance.now() - t)

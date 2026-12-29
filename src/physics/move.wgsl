@@ -19,7 +19,7 @@ fn predict(@builtin(global_invocation_id) g: vec3u) {
     // Rubble comes to rest: what has fallen, touches something and has hardly moved for a while, among others that
     // don't move either, is left alone until something near it does.
     let around = near[i * 48u];
-    let fell = abs(D.x.y - K.v.w) > min(3.0, 0.4 * K.v.w) && P.fracture > 0.0;
+    let fell = (around & 0x10000000u) != 0u && abs(D.x.y - K.v.w) > min(3.0, 0.4 * K.v.w) && P.fracture > 0.0;
     let calm = (around >> 31u) != 0u && fell;
     // pieces grinding in a heap crush each other's corners, which eats up their speed
     let grinds = fell && (around & 0xffffu) > 5u && length(K.v.xyz) < 3.0;
@@ -27,14 +27,14 @@ fn predict(@builtin(global_invocation_id) g: vec3u) {
     K.last = vec4f(mix(K.last.xyz, v, 0.05), K.last.w);
     let still = calm && (around & 0xffffu) != 0u && length(K.last.xyz) < 0.35;
     K.last.w = select(0.0, K.last.w + P.h, still);
-    // now and then it is woken for a moment to see whether what it lies on is still there
-    if (K.last.w > 1.8 + rand(i)) { K.last.w = 0.2; }
-    if (K.last.w > 0.3) {
+    // waking takes a substep, in which what it touches is looked up afresh: the others may have moved
+    let sleeps = K.last.w > 0.3 && (around & 0x40000000u) != 0u;
+    if (sleeps || (D.y.w > ASLEEP && D.y.w < WAKING)) {
       K.v = vec4f(0, 0, 0, K.v.w);
       K.w = vec4f(0);
       K.extra.z = 0.0;
       K.push = vec4f(0);
-      dyn[i].y = vec4f(D.x.xyz, 2.0);
+      dyn[i].y = vec4f(D.x.xyz, select(WAKING, 2.0, sleeps));
       dyn[i].qy = D.q;
       kin[i] = K;
       return;
@@ -42,9 +42,11 @@ fn predict(@builtin(global_invocation_id) g: vec3u) {
     let grav = vec3f(0, -P.gravity, 0);
     // Bonded pieces can only fall together if the first guess is already the fall of the last step. In a stack at
     // rest a full guess would feed itself, so it is held back until something moves faster than P.calm.
-    let fall = clamp(K.extra.w, 0.0, 1.0);
+    // A chunk that spins must not take its own circling for a fall, or it winds itself up.
+    let spin = smoothstep(4.0, 8.0, length(K.w.xyz));
+    let fall = mix(clamp(K.extra.w, 0.0, 1.0), 1.0, spin);
     let guess = grav * fall * mix(HELD, 1.0, smoothstep(P.calm * 0.3, P.calm, -v.y))
-      + vec3f(K.push.z, 0.0, K.push.w) * SIDE * smoothstep(P.calm * 0.3, P.calm, length(v));
+      + vec3f(K.push.z, 0.0, K.push.w) * SIDE * (1.0 - spin) * smoothstep(P.calm * 0.3, P.calm, length(v));
     D.y = vec4f(D.x.xyz + v * P.h + grav * P.h * P.h, select(0.0, 1.0, calm));
     D.qy = turn(D.q, K.w.xyz * P.h);
     D.x = vec4f(D.x.xyz + v * P.h + guess * P.h * P.h, D.x.w);
@@ -73,7 +75,7 @@ fn finish(@builtin(global_invocation_id) g: vec3u) {
   if (side > e) { v = vec3f(v.x, v.y, v.z) * vec3f((e + (side - e) * 0.6) / side, 1.0, (e + (side - e) * 0.6) / side); }
   if (v.y > e * 0.5) { v.y = e * 0.5 + (v.y - e * 0.5) * 0.6; }
   v *= min(1.0, 60.0 / max(length(v), 1e-6));
-  w *= min(1.0, 40.0 / max(length(w), 1e-6));
+  w *= min(1.0, 8.0 / max(r, 0.2) / max(length(w), 1e-6)); // no corner of a piece runs much faster than 8 m/s around its middle
   kin[i].extra.z = clamp(-(v.y - K.v.y) / (P.h * max(P.gravity, 0.1)), -2.0, 2.0);
   kin[i].push = vec4f((v.xz - K.v.xz) / P.h, K.push.zw);
   kin[i].v = vec4f(v, K.v.w);

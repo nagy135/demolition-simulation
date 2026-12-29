@@ -220,9 +220,9 @@ fn cut(d: vec2f, n: f32) -> vec2f {
   let soft = mix(.4, u.soft, smoothstep(0., .5, d.y));
   let inner = d.x / max(d.y, .02);
   let x = inner * smoothstep(-.5 * soft, .5 * soft + .1, d.y - q);
-  // Dust that is thin everywhere has no billows left; it hangs in the air as a veil.
+  // Dust that is thin everywhere has no billows left; it hangs in the air in wisps.
   let dense = 1. - veil(d);
-  return vec2f(mix(d.x * clamp(1. - 4. * n, .3, 1.7) * smoothstep(${EMPTY}, ${4 * EMPTY}, d.y), x, dense), (q - .5 * soft - d.y) * dense);
+  return vec2f(mix(d.x * clamp(1. - 13. * n, 0., 3.) * smoothstep(${EMPTY}, ${5 * EMPTY}, d.y - .5 * max(n + .04, 0.)), x, dense), (q - .5 * soft - d.y) * dense);
 }
 
 struct Dust { x: f32, away: f32, n: f32, wide: f32, w: Where } // extinction, distance to the edge, detail, its large part, and where it was read
@@ -324,7 +324,7 @@ fn dust(at: vec3f, uvw: vec3f, s: vec2f, lod: f32) -> Dust {
         let next = textureSampleLevel(D, lin, uvw + dir * 2. * v.cell / size, 2.).xy * vec2f(v.scale, 1);
         thin = min(thin, veil(next)); most = max(most, next.x);
       }
-      ds = max(base, mix(min(.16 / s.x, 3. * base) * (1. - s.y), min(.12 / most, 3. * v.cell), thin * thin));
+      ds = max(base, mix(min(.16 / s.x, 3. * base) * (1. - s.y), min(.12 / most, 2. * v.cell), thin * thin));
       lod = log2(max(max(t * u.pixel, (ds - base) * .3) * 128. / u.tile, .05)); // below 0 the pattern is magnified
       o = dust(u.eye + dir * t, uvw, s, lod);
       if (o.x > 0.) {
@@ -342,7 +342,7 @@ fn dust(at: vec3f, uvw: vec3f, s: vec2f, lod: f32) -> Dust {
         }
         break;
       }
-      stride = clamp(o.away * 1.8 * v.cell * exp2(-o.w.squeeze), .3 * base, 2.6 * base);
+      stride = max(clamp(o.away * 1.8 * v.cell * exp2(-o.w.squeeze), .3 * base, 2.6 * base), ds * thin);
       t += stride; last = 0.;
     }
     if (t >= end || left <= 0) { break; }

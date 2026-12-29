@@ -24,9 +24,9 @@ export const TUNING = {
   /** share of the dust that falls out per second while it is fresh */
   fallout: 0.02,
   /** the same once it is old. Real clouds stay for minutes; this lets the rubble be seen before the film ends */
-  clearing: 1.5,
+  clearing: 2,
   /** seconds after its release from which dust counts as old; fully so 1.6 times later */
-  old: 3,
+  old: 2.7,
   /** kg/m3 that stay in the air as a veil */
   veil: 0.0003,
   /** friction of the ground */
