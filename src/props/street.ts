@@ -7,15 +7,14 @@ export const CONC = paint(MAT.CONCRETE, 0xe2dfd8)
 const LAMPGLASS = paint(MAT.METAL, 0xeceeec)
 const TIMBER = paint(MAT.WOOD, 0xf2eadc)
 
-export function lampPost(g: Geo, x: number, z: number, yaw: number, h = 8.5, y = 0.12, double = false) {
+export function lampPost(g: Geo, x: number, z: number, yaw: number, h = 8.5, y = 0.12, fine = true) {
+  const n = fine ? 10 : 5
   g.at(x, y, z, yaw, () => {
-    g.tube(GALV, [0, 0, 0], [0, 1.1, 0], 0.085, 0.085, 10, true, 0.6)
-    g.tube(GALV, [0, 1.1, 0], [0, h, 0], 0.075, 0.045, 10)
-    for (const s of double ? [1, -1] : [1]) {
-      g.pipe(GALV, [[0, h - 0.1, 0], [0.25 * s, h + 0.22, 0], [1.1 * s, h + 0.34, 0]], 0.032, 6)
-      g.box(shade(GALV, 0.75), s > 0 ? 1 : -1.72, h + 0.3, -0.14, s > 0 ? 1.72 : -1, h + 0.4, 0.14)
-      g.box(LAMPGLASS, s > 0 ? 1.1 : -1.66, h + 0.275, -0.11, s > 0 ? 1.66 : -1.1, h + 0.299, 0.11, F.ALL)
-    }
+    g.tube(GALV, [0, 0, 0], [0, 1.1, 0], 0.085, 0.085, n, fine, 0.6)
+    g.tube(GALV, [0, 1.1, 0], [0, h, 0], 0.075, 0.045, n, false)
+    g.pipe(GALV, [[0, h - 0.1, 0], [0.25, h + 0.22, 0], [1.1, h + 0.34, 0]], 0.032, fine ? 6 : 4)
+    g.box(shade(GALV, 0.75), 1, h + 0.3, -0.14, 1.72, h + 0.4, 0.14)
+    g.box(LAMPGLASS, 1.1, h + 0.275, -0.11, 1.66, h + 0.299, 0.11)
     g.box(shade(GALV, 0.8), -0.06, 0.55, 0.086, 0.06, 0.95, 0.092)
   })
 }

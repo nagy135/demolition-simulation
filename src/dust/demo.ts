@@ -83,7 +83,7 @@ function advance(frame: number) {
       const v = -b.vel[1]
       b.pos[1] = b.down
       b.hit = true
-      const m = 0.4 * v * b.solid * (house ? 0.35 : 1)
+      const m = 0.12 * v * b.solid * (house ? 0.35 : 1)
       for (let k = 0; k < 4; k++)
         emit(add(b.pos, [(r() - 0.5) * cx, r() * 1.2, (r() - 0.5) * cz]), m / 4, [(r() - 0.5) * 8 + b.rest[0] * 0.05, r() * 3, (r() - 0.5) * 8 + Math.sign(b.rest[2]) * 3], cx * 0.35)
     }
@@ -426,7 +426,7 @@ async function mean() {
     if (v > top[c]) top[c] = v
   }
   b.destroy()
-  return sum.map((s, c) => `${(s / w / h).toFixed(1)} (max ${top[c].toFixed(0)})`).join('  ')
+  return sum.map((s, c) => `${(s / w / h).toFixed(3)} (max ${top[c].toFixed(0)})`).join('  ')
 }
 const stepCost = (n = 20) => gpu(n, e => {
   advance(done)

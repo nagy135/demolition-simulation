@@ -136,11 +136,11 @@ fn material(m: u32, broken: bool) -> Mat {
     case CONCRETE: { return Mat(0, 1.0 / 2.2, vec3f(.40, .385, .355), 1.0, vec2f(.25, .75), 0, 1.0); }
     case PLASTER: { return Mat(1, 1.0 / 2.0, vec3f(.80, .79, .77), .8, vec2f(.45, .55), 0, .6); }
     case BRICK: { return Mat(4, 1.0 / 1.1, vec3f(.36, .135, .075), 1.0, vec2f(.6, .4), 0, .5); }
-    case BRICKWORK: { return Mat(5, 1.0 / 3.0, vec3f(.27, .135, .085), 1.0, vec2f(.4, .6), 0, .7); }
+    case BRICKWORK: { return Mat(5, 1.0 / 1.15, vec3f(.27, .135, .085), 1.0, vec2f(.4, .6), 0, .7); }
     case GLASS: { return Mat(1, .15, vec3f(.03, .04, .04), .02, vec2f(.03, 0), 0, 0); }
     case METAL: { return Mat(1, .7, vec3f(.80, .80, .80), .12, vec2f(.32, .25), 0, .25); }
     case STEEL: { return Mat(6, 1.0 / 1.1, vec3f(.17, .085, .05), 1.0, vec2f(.35, .6), .35, .8); }
-    case WOOD: { return Mat(7, 1.0 / 1.9, vec3f(.46, .30, .165), 1.0, vec2f(.3, .7), 0, .6); }
+    case WOOD: { return Mat(7, 1.0 / 0.8, vec3f(.42, .29, .175), .8, vec2f(.3, .7), 0, .6); }
     case ROOF_TILE: { return Mat(8, 1.0 / 2.5, vec3f(.33, .125, .065), 1.2, vec2f(.4, .6), 0, .8); }
     case ASPHALT: { return Mat(9, 1.0 / 4.0, vec3f(.125, .123, .12), 1.0, vec2f(.5, .5), 0, 1.0); }
     case PAVING: { return Mat(10, 1.0 / 1.8, vec3f(.36, .34, .31), 1.0, vec2f(.5, .5), 0, .8); }
@@ -310,7 +310,7 @@ fn light(i: Hit) -> vec4f {
     let stones = b.col / mean(3u);
     albedo = vec3f(.42, .40, .365) * mix(vec3f(1), a.col / mean(2u), 0.7) * mix(vec3f(1), stones, 0.65);
     if (m != CONCRETE) { albedo *= 1.15; }
-    bump = a.bump * 1.7 + b.bump * 0.9 + (fine - 0.5) * 0.5;
+    bump = a.bump * 1.3 + b.bump * 0.8 + (fine - 0.5) * 0.7;
     rough = 0.93;
   } else {
     var at = p; 
@@ -324,6 +324,8 @@ fn light(i: Hit) -> vec4f {
       c = mix(c, c2 / mean(mat.layer), 0.45);
     }
     if (m == METAL || m == PLASTER || m == GLOW) { c = mix(vec3f(luma(c)), c, 0.3); }
+    if (m == WOOD) { c = mix(vec3f(1), c, 0.6); }
+    if (m == BRICKWORK) { c = mix(vec3f(luma(c)), c, 0.75); c = mix(vec3f(1), c, 0.8); }
     if (m == METAL || m == GLOW || m == FOLIAGE || m == RUBBER || m == FABRIC) { c = mix(vec3f(1), c, 0.35); }
     albedo = mat.base * c;
     rough = mat.rough.x + mat.rough.y * s.rough;
@@ -336,8 +338,9 @@ fn light(i: Hit) -> vec4f {
         // closed canopies
         let far = textureSampleLevel(noise, wrap, p * .055, foot - 4.1).rgb;
         let crowns = textureSampleLevel(noise, wrap, p * .19, foot - 2.4).rgb;
-        bump = (crowns - 0.5) * 2.2 + (far - 0.5) * 1.2;
-        albedo *= saturate(0.25 + 1.1 * crowns.g) * mix(vec3f(1), vec3f(1.25, 1.05, .8), far.b);
+        let leaves = textureSampleLevel(noise, wrap, p * 1.7, foot + 0.8).rgb;
+        bump = (crowns - 0.5) * 1.8 + (far - 0.5) * 1.2 + (leaves - 0.5) * 2.5;
+        albedo *= saturate(0.25 + 1.1 * crowns.g) * (0.35 + 1.3 * leaves.r) * mix(vec3f(1), vec3f(1.25, 1.05, .8), far.b);
       }
     }
   }
@@ -381,7 +384,7 @@ fn light(i: Hit) -> vec4f {
   for (var k = 0u; k < u32(F.flashes); k++) {
     let l = F.flash[k].xyz - i.world;
     let d2 = dot(l, l);
-    direct += vec3f(1, .78, .5) * F.flash[k].w * 900.0 / (d2 + 1.0) * exp(-d2 / 900.0) * (diffuse / PI) * saturate(dot(n, l) / sqrt(d2) * 0.8 + 0.2);
+    direct += vec3f(1, .78, .5) * F.flash[k].w * 260.0 / (d2 + 1.0) * exp(-d2 / 160.0) * (diffuse / PI) * saturate(dot(n, l) / sqrt(d2) * 0.8 + 0.2);
   }
   let open = openAt(i.world, ng);
   let vis = openTo(open, ng);
@@ -540,7 +543,7 @@ const AT = array<vec2f, 4>(vec2f(.375, .125), vec2f(.875, .375), vec2f(.125, .62
       let t = dot(e, ray);
       if (t < 0.0 || t * dot(ray, F.fwd) > z + 1.0) { continue; }
       let d2 = dot(e, e) - t * t;
-      col += vec3f(1, .72, .4) * F.flash[k].w * (30.0 * exp(-d2 * 3.0) + 1.5 * exp(-d2 * 0.25));
+      col += vec3f(1, .72, .4) * F.flash[k].w * (24.0 * exp(-d2 * 9.0) + 0.5 * exp(-d2 * 0.4));
     }
   }
   return vec4f(col, 1);
@@ -719,7 +722,7 @@ fn agx(c: vec3f) -> vec3f {
   var o = curve((v + 12.47393) / 16.5);
   // a little contrast and colour, as a camera's picture profile adds
   let l = dot(o, vec3f(.2126, .7152, .0722));
-  o = pow(max(o, vec3f(0)), vec3f(1.2)) * 1.07;
+  o = pow(max(o, vec3f(0)), vec3f(1.32)) * 1.1;
   o = l + (o - dot(o, vec3f(.2126, .7152, .0722))) * 1.15 + (dot(o, vec3f(.2126, .7152, .0722)) - l);
   return b * o;
 }

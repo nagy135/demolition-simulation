@@ -20,7 +20,7 @@ const lodAt = (d: number) => (d < 84 ? 0 : d < 135 ? 1 : d < 220 ? 2 : 3)
 export function parkedCar(g: Geo, r: Rand, x: number, z: number, yaw: number, y = 0, solid = true) {
   const w = g.world(x, y, z), d = focus(w[0], w[2])
   g.at(x + span(r, -0.25, 0.25), y, z + span(r, -0.12, 0.12), yaw + span(r, -0.03, 0.03) + (r() < 0.12 ? Math.PI : 0), () => {
-    someCar(g, r, d < 60 ? 0 : d < 98 ? 1 : d < 150 ? 2 : 3)
+    someCar(g, r, d < 55 ? 0 : d < 98 ? 1 : d < 150 ? 2 : 3)
     if (solid && d < 160) g.solid(-CAR_BOX[0], 0, -CAR_BOX[2], CAR_BOX[0], CAR_BOX[1] * 2, CAR_BOX[2])
   })
 }
@@ -91,7 +91,7 @@ export function city(opts: { clear: { x: number; z: number }; seed?: number }): 
   const along = (L: number, w: number, make: (f: () => void) => void, dist: number, sides = [1, -1]) => make(() => {
     const thin = dist > 220 ? 0.26 : dist > 130 ? 0.42 : 0.66
     if (w < 14 && w > 8.5 && dist < 330) for (const s of sides) for (let x = 12; x < L - 12; x += 5.6) if (r() < thin * (s > 0 ? 1 : 0.8)) parkedCar(g, r, x, s * (w / 2 - 1.12), s > 0 ? 0 : Math.PI)
-    if (dist < 200) for (const s of sides) for (let x = 14 + (s > 0 ? 0 : 13); x < L - 6; x += 27) lampPost(g, x, s * (w / 2 + 0.6), s > 0 ? Math.PI / 2 : -Math.PI / 2, 8.4)
+    if (dist < 200) for (const s of sides) for (let x = 14 + (s > 0 ? 0 : 13); x < L - 6; x += 27) lampPost(g, x, s * (w / 2 + 0.6), s > 0 ? Math.PI / 2 : -Math.PI / 2, 8.4, KERB_H, dist < 90)
     if (dist < 130) for (const s of sides) for (let x = 9; x < L - 8; x += span(r, 11, 24)) {
       const k = r(), z = s * (w / 2 + 0.55), yaw = s > 0 ? Math.PI / 2 : -Math.PI / 2
       if (k < 0.3) sign(g, r, x, z, yaw)
@@ -138,7 +138,7 @@ export function city(opts: { clear: { x: number; z: number }; seed?: number }): 
     g.at(x, H(x, z) - 0.6, z, Math.round((a + 0.3) * 1.27) * 0.785 + span(r, -0.2, 0.2), () => building(g, r, { w, d: dd, storeys: big ? Math.floor(span(r, 6, 17)) : 2 + Math.floor(r() * 3), st, lod: 3, roof: big ? 'flat' : 'pitched' }))
   }
   countryside(g, E, H, seed)
-  scatterTrees(g, r, forest, 130, E * 0.98, E * 2, H, (x, z) => Math.max(Math.abs(x), Math.abs(z)) > E - 50)
+  scatterTrees(g, r, forest, 80, E * 0.98, E * 2, H, (x, z) => Math.max(Math.abs(x), Math.abs(z)) > E - 50)
   return { mesh: g.finish(), colliders: g.colliders }
 }
 
@@ -195,7 +195,7 @@ function offices(g: Geo, r: Rand, forest: Forest, q: Rect) {
 function park(g: Geo, r: Rand, forest: Forest, q: Rect, fine: number) {
   const [x0, z0, x1, z1] = q
   patch(g, LAWN, x0, z0, x1, z1, KERB_H + 0.01, fine < 2 ? 5 : 20, 11, 0.2)
-  const n = Math.round(((x1 - x0) * (z1 - z0)) / 190)
+  const n = Math.round(((x1 - x0) * (z1 - z0)) / 230)
   for (let i = 0; i < n; i++) forest.put(g, pick(r, ['linden', 'oak', 'maple', 'birch', 'oak']), span(r, x0 + 4, x1 - 4), span(r, z0 + 4, z1 - 4), KERB_H, span(r, 0.75, 1.1), 0)
 }
 
@@ -260,7 +260,7 @@ function street(g: Geo, r: Rand, forest: Forest, cx: number, cz: number) {
   for (let i = 0; i < 4; i++) { jersey(g, r, e + 1.4 + i * 2.05, zf + 19.6, span(r, -0.05, 0.05)); jersey(g, r, -e - 1.4 - i * 2.05, zf + 19.6, span(r, -0.05, 0.05)) }
   for (let i = 0; i < 16; i++) cone(g, r, -34 + i * 4.4 + span(r, -0.3, 0.3), zf + 0.7 + span(r, -0.2, 0.2))
   g.at(13, 0, zf + 2.1, 0.02, () => { truck(g, r, 'tipper'); g.solid(-4.1, 0, -1.25, 4.1, 2.9, 1.25) })
-  g.at(-24, 0, zf + 1.9, Math.PI, () => { truck(g, r, 'box', 0xb8281e); g.solid(-4.1, 0, -1.25, 4.1, 3.4, 1.25) })
+  g.at(-3, 0, zf + 1.9, Math.PI, () => { truck(g, r, 'box', 0xb8281e); g.solid(-4.1, 0, -1.25, 4.1, 3.4, 1.25) })
   busStop(g, r, 28, zf + 16 + 1.35, 0)
   sign(g, r, -e + 6, cz + RING - 0.6, 0, 3); sign(g, r, e - 6, cz + RING - 0.6, 0, 3)
   for (const s of [-1, 1]) for (const x of [0.86, 0.5]) forest.put(g, 'linden', s * cx * x, zf + 16 + 1.2, KERB_H, 0.55, 100)

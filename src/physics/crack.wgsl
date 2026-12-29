@@ -65,7 +65,7 @@ fn crack(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) w: ve
       if (kind > 0.5 && kind < 1.5) { atomicAdd(&stats.glass, u32(area * 1e4) + 1u); }
       else { atomicAdd(&stats.crack, u32(area * 1e3) + 1u); }
       atomicAdd(&stats.broken, 1u);
-      let dust = M.b.y * area * (1.0 + 5.0 * blown);
+      let dust = M.b.y * area * (0.22 + 3.0 * blown);
       if (dust > 0.001) {
         let q = vec3f(rand(i), rand(i + 71717u), rand(i + 91813u)) * 2.0 - 1.0;
         let push = n * select(-1.0, 1.0, rnd > 0.5) * 1.5 + q * 1.5 + blown * (stat[a].blast.xyz + stat[b].blast.xyz) * 0.8;
@@ -90,7 +90,7 @@ fn crack(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) w: ve
       atomicAdd(&stats.broken, 1u);
       atomicAdd(&stats.crack, u32(area * 1e3) + 1u);
       let pa = D.x.xyz + rot(D.q, S.ra.xyz);
-      emit(pa, M.b.y * area * 0.6, 0.5 * (kin[a].v.xyz + kin[b].v.xyz), 0.4);
+      emit(pa, M.b.y * area * 0.15, 0.5 * (kin[a].v.xyz + kin[b].v.xyz), 0.4);
     }
   }
   bondD[i] = U;

@@ -45,7 +45,10 @@ export function style(r: Rand, over: Partial<Style> = {}): Style {
 
 /** What the windows of a wall look into. */
 function backdrop(g: Geo, W: number, H: number) {
-  g.quad(paint(MAT.PLASTER, 0x9c968a), 1.2, 0, -1.4, W - 1.2, 0, -1.4, W - 1.2, H - 0.7, -1.4, 1.2, H - 0.7, -1.4, 0.3, 0.3, 0.3)
+  const p = paint(MAT.PLASTER, 0x9c968a), t = H - 0.7, d = 1.4, e = Math.min(d, W * 0.45)
+  g.quad(p, e, 0, -d, W - e, 0, -d, W - e, t, -d, e, t, -d, 0.3, 0.3, 0.3)
+  // slanted ends keep corner windows from looking through the building
+  g.quad(p, 0.04, 0, -0.04, e, 0, -d, e, t, -d, 0.04, t, -0.04, 0.3, 0.3, 0.3); g.quad(p, W - e, 0, -d, W - 0.04, 0, -0.04, W - 0.04, t, -0.04, W - e, t, -d, 0.3, 0.3, 0.3)
 }
 
 /** Is a wall of length W along the local x axis ever facing a camera? */
@@ -72,7 +75,7 @@ function pane(g: Geo, r: Rand, h: Hole, z: number, lod: number, st: Style, y: nu
     return
   }
   if (t === 'door') {
-    const p = paint(MAT.WOOD, pick(r, [0x7a5a3c, 0x4b5a48, 0x3c4c62, 0x8b3d2f, 0xe6e2d8]))
+    const p = paint(MAT.PLASTER, pick(r, [0x6b4a34, 0x4b5a48, 0x3c4c62, 0x7c3a2e, 0xd8d4ca, 0x54504c]))
     const top = b - a > 2.45 ? a + 2.1 : b
     g.quad(p, x0, a, z, x1, a, z, x1, top, z, x0, top, z, 0.6, 0.6, 0.75)
     if (top < b) g.quad(gl, x0, top, z, x1, top, z, x1, b, z, x0, b, z, 0.75)

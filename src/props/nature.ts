@@ -19,9 +19,9 @@ export interface Kind {
 }
 
 export const KINDS: Record<string, Kind> = {
-  linden: { height: 11, trunk: 0.17, bare: 0.22, wide: 3.6, top: 0.4, rise: 0.75, limbs: 15, leaf: 0.21, leaves: 5000, colour: 0xc2cbac, bark: 0xe8dfd2 },
+  linden: { height: 11, trunk: 0.17, bare: 0.22, wide: 3.6, top: 0.4, rise: 0.75, limbs: 15, leaf: 0.21, leaves: 4400, colour: 0xc2cbac, bark: 0xe8dfd2 },
   maple: { height: 9, trunk: 0.15, bare: 0.24, wide: 3.7, top: 0.5, rise: 0.6, limbs: 13, leaf: 0.22, leaves: 4700, colour: 0xd4d2ac, bark: 0xf4eadc },
-  oak: { height: 14, trunk: 0.34, bare: 0.17, wide: 5.8, top: 0.5, rise: 0.45, limbs: 17, leaf: 0.25, leaves: 6800, colour: 0xb4c0a0, bark: 0xd8cdbd },
+  oak: { height: 14, trunk: 0.34, bare: 0.17, wide: 5.8, top: 0.5, rise: 0.45, limbs: 17, leaf: 0.25, leaves: 6000, colour: 0xb4c0a0, bark: 0xd8cdbd },
   birch: { height: 12, trunk: 0.12, bare: 0.2, wide: 2.5, top: 0.35, rise: 0.8, limbs: 18, leaf: 0.2, leaves: 4600, colour: 0xdcdcb8, bark: 0xd6d2c6, droop: 0.7 },
   poplar: { height: 17, trunk: 0.22, bare: 0.1, wide: 1.9, top: 0.35, rise: 1.25, limbs: 24, leaf: 0.2, leaves: 4800, colour: 0xbccaa8, bark: 0xe4dccf },
   spruce: { height: 14, trunk: 0.17, bare: 0.07, wide: 2.7, top: 0, rise: -0.12, limbs: 60, leaf: 0.26, leaves: 4200, colour: 0x8a9c8c, bark: 0xcdb8a0, conifer: true },
@@ -99,14 +99,14 @@ export function tree(kind: Kind, seed: number, detail: number): Geo {
   if (detail > 1 && !kind.conifer) {
     const m = detail === 2 ? 9 : 6, rows = detail === 2 ? 5 : 4, seed2 = Math.floor(r() * 1e4), P: Vec3[] = [], core = paint(MAT.FOLIAGE, kind.colour)
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= m; i++) {
-      const t = j / rows, a = -((i % m) / m) * 6.2832, y = base + crown * (0.06 + 0.86 * t), c = spine(Math.min(1, y / H)), q = j === 0 || j === rows ? 0.12 : 0.8 * prof(t) * (1 + 0.3 * noise((i % m) * 1.3, j * 1.9, seed2))
+      const t = j / rows, a = -((i % m) / m) * 6.2832, y = base + crown * (0.06 + 0.86 * t), c = spine(Math.min(1, y / H)), q = j === 0 || j === rows ? 0.1 : 0.64 * prof(t) * (1 + 0.45 * noise((i % m) * 1.3, j * 1.9, seed2))
       P.push([c[0] + Math.cos(a) * wide * q, y + 0.05 * crown * noise((i % m) * 1.7, j, seed2 + 1), c[2] + Math.sin(a) * wide * q])
     }
-    g.sheet(m + 1, rows + 1, P, () => core, (_, j) => 0.4 + 0.45 * (j / rows), (i, j) => 0.62 + 0.2 * noise(i, j, seed2))
+    g.sheet(m + 1, rows + 1, P, () => core, (_, j) => 0.45 + 0.45 * (j / rows), (i, j) => 0.86 + 0.2 * noise(i, j, seed2))
   }
   // leaves
-  const n = Math.round(kind.leaves / [1, 3.4, 15, 75][detail])
-  const size = kind.leaf * [1, 1.75, 3, 5.6][detail]
+  const n = Math.round(kind.leaves / [1, 4.4, 13, 125][detail])
+  const size = kind.leaf * [1, 1.95, 3, 7][detail]
   const green = paint(MAT.FOLIAGE, kind.colour, FLAG.THIN)
   const mid = base + crown * 0.45
   const gauss = () => (r() + r() + r() - 1.5) * 1.15
@@ -183,13 +183,13 @@ export function hedge(g: Geo, r: Rand, L: number, h: number, w: number, fine: bo
     g.poly(shade(core, 0.75), s > 0 ? ring : ring.reverse(), 0.55)
   }
   if (!fine) return
-  const count = Math.round(L * (h * 2 + w) * 60)
+  const count = Math.round(L * (h * 2 + w) * 88)
   for (let i = 0; i < count; i++) {
     const x = r() * L, t = r() * (2 * h + w)
     const side = t < h ? 1 : t < h * 2 ? -1 : 0
     const y = side ? (t % h) * 0.98 + 0.03 : h * (1 + noise((x / L) * n * 0.9, 5, seed) * 0.05)
-    const z = side ? side * w * 0.485 : (r() - 0.5) * w
-    leaf(g, r, green, x, y, z, 0, side ? 0.35 : 1, side, 0.095, side ? 0.45 + 0.5 * (y / h) : 1)
+    const z = side ? side * w * (0.47 + 0.07 * r()) : (r() - 0.5) * w
+    leaf(g, r, green, x, y, z, 0, side ? 0.3 : 1, side * 1.2, 0.095, side ? 0.5 + 0.5 * (y / h) : 1)
   }
 }
 

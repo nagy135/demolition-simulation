@@ -194,6 +194,25 @@ export class Builder {
     return id
   }
 
+  /** A window sash or a pair of them: glass in a frame that moves, falls and breaks out as one. */
+  window(c: Vec3, h: Vec3, frame: Vec3 = [0.9, 0.9, 0.88], axes: [Vec3, Vec3, Vec3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], bars = 0): number {
+    const at = (x: number, y: number, z: number) => mad(mad(mad(c, axes[0], x * h[0]), axes[1], y * h[1]), axes[2], z * h[2])
+    const v = [at(-1, -1, -1), at(1, -1, -1), at(1, 1, -1), at(-1, 1, -1), at(-1, -1, 1), at(1, -1, 1), at(1, 1, 1), at(-1, 1, 1)]
+    const id = this.convex(v, [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 4, 7, 3]], stuffId('window'), this.group++)
+    const o = sub(c, this.pieces[id].com)
+    const part = (x: number, y: number, hx: number, hy: number, hz: number, s: Surface) => this.mesh.box(mad(mad(o, axes[0], x), axes[1], y), [hx, hy, hz], s, id, axes)
+    const f = Math.min(0.06, h[0] * 0.2)
+    const rand = this.random()
+    const metal: Surface = { mat: MAT.METAL, tint: frame, rand }
+    part(0, h[1] - f / 2, h[0], f / 2, h[2] * 0.9, metal)
+    part(0, f / 2 - h[1], h[0], f / 2, h[2] * 0.9, metal)
+    part(h[0] - f / 2, 0, f / 2, h[1] - f, h[2] * 0.9, metal)
+    part(f / 2 - h[0], 0, f / 2, h[1] - f, h[2] * 0.9, metal)
+    for (let k = 1; k <= bars; k++) part((2 * k * h[0]) / (bars + 1) - h[0], 0, f / 2, h[1] - f, h[2] * 0.7, metal)
+    part(0, 0, h[0] - f, h[1] - f, 0.006, { mat: MAT.GLASS, tint: [0.82, 0.9, 0.9], rand })
+    return id
+  }
+
   /** A slab, wall, column or beam, cut into pieces that hold together until something breaks them. */
   panel(o: PanelOptions): number[] {
     const [U, V, T] = o.size

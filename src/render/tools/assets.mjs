@@ -20,7 +20,7 @@ const toHalf = x => {
 // layer order is the texture array order in shaders.ts; metres is the real size of the scan
 export const TEXTURES = [
   ['concrete_wall_007', 2.2], ['painted_plaster_wall', 2], ['rough_concrete', 1.2], ['gravel_embedded_concrete', 2],
-  ['granular_concrete', 2.4], ['brick_wall_001', 3], ['rust_coarse_01', 2.2], ['raw_plank_wall', 1.9],
+  ['granular_concrete', 2.4], ['brick_wall_001', 3], ['rust_coarse_01', 2.2], ['rough_wood', 0.5],
   ['clay_roof_tiles_02', 2.5], ['asphalt_04', 4], ['concrete_pavement_02', 1.8], ['leafy_grass', 2], ['dirt', 2],
   ['bark_brown_02', 1],
 ]

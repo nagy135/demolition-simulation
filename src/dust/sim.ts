@@ -21,8 +21,14 @@ export const TUNING = {
   stir: 0.5,
   /** sinking speed of the grains, m/s */
   settle: 0.12,
-  /** share of the dust that falls out per second */
+  /** share of the dust that falls out per second while it is fresh */
   fallout: 0.02,
+  /** the same once it is old. Real clouds stay for minutes; this lets the rubble be seen before the film ends */
+  clearing: 1.1,
+  /** seconds after its release from which dust counts as old; fully so 1.6 times later */
+  old: 3.5,
+  /** kg/m3 that stay in the air as a veil */
+  veil: 0.0006,
   /** friction of the ground */
   ground: 0.03,
   /** V-cycles per step */
@@ -37,7 +43,8 @@ struct U {
   wind: vec3f, time: f32,
   solidDrag: f32, emitDrag: f32, weight: f32, warmth: f32,
   cooling: f32, swirl: f32, stir: f32, settle: f32,
-  fallout: f32, ground: f32, bodies: u32, pad: u32,
+  fallout: f32, ground: f32, bodies: u32, clearing: f32,
+  old: f32, veil: f32, pad0: f32, pad1: f32,
 }
 const E = array<vec3f, 3>(vec3f(.5, 0, 0), vec3f(0, .5, 0), vec3f(0, 0, .5));
 fn windAt(y: f32) -> vec3f { return u.wind * clamp(.35 + .28 * log(max(y, .3)), 0., 1.6); }
@@ -88,7 +95,7 @@ export class DustSim {
     const count = n[0] * n[1] * n[2]
     const own = <T extends { destroy(): void }>(x: T) => (this.owned.push(x), x)
     const f2 = halfFormat(device, 2)
-    this.u = own(buffer(device, 'dust sim', 112, GPUBufferUsage.UNIFORM))
+    this.u = own(buffer(device, 'dust sim', 128, GPUBufferUsage.UNIFORM))
     this.couple = own(buffer(device, 'dust coupling', (count / 8) * 16))
     this.source = own(buffer(device, 'dust source', count * 4))
     const V = own(volume(device, 'air', n, 'rgba16float'))
@@ -459,7 +466,10 @@ fn trace(p: vec3f, s: f32) -> vec3f { // where the grains at p came from (s > 0)
     }
   }
   let add = f32(S[g.x + n.x * (g.y + n.y * g.z)]) / 65536. / (u.h * u.h * u.h);
-  d *= exp(-u.dt * vec2f(u.fallout, u.cooling));
+  // Warmth is released in proportion to the dust and fades at a known rate, so the two together tell its age.
+  let age = log(max(d.x, 1e-6) / max(d.y, 1e-6)) / u.cooling;
+  let out = u.fallout + u.clearing * smoothstep(u.old, 1.6 * u.old, age) * saturate(1. - u.veil / max(d.x, 1e-6));
+  d *= exp(-u.dt * (out + vec2f(0, u.cooling)));
   d += add;
   d = select(d, vec2f(0), d < vec2f(1e-5));
   textureStore(O, g, vec4f(min(d, vec2f(50)), 0, 0));
@@ -489,7 +499,8 @@ fn trace(p: vec3f, s: f32) -> vec3f { // where the grains at p came from (s > 0)
     const d = this.domain
     const data = new Float32Array([
       ...d.min, d.cell, ...n, dt, ...(d.wind ?? [0, 0, 0]), this.time,
-      t.solidDrag, t.emitDrag, t.weight, t.warmth, t.cooling, t.swirl, t.stir, t.settle, t.fallout, t.ground, 0, 0,
+      t.solidDrag, t.emitDrag, t.weight, t.warmth, t.cooling, t.swirl, t.stir, t.settle, t.fallout, t.ground, 0, t.clearing,
+      t.old, t.veil, 0, 0,
     ])
     new Uint32Array(data.buffer)[22] = this.inputs.bodies
     // Several steps may be encoded before one submit, so the time travels with the commands.

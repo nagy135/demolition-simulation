@@ -117,6 +117,13 @@ if (real) {
   for (let i = 1; i < built.com.length / 4; i++) bodies.push({ rest: [built.com[i * 4], built.com[i * 4 + 1], built.com[i * 4 + 2]], radius: built.com[i * 4 + 3] })
 }
 console.log('bodies', bodies.length, 'triangles', meshes.map(m => m.indices.length / 3).join(' + '), 'vertices', meshes.map(m => m.vertices.byteLength / 32).join(' + '))
+if (query.has('place')) {
+  const props = await import('../props')
+  const place = props[query.get('place') as 'suburb'](query.get('place') === 'suburb' ? { clear: { x: 8, z: 7 } } : { clear: { x: 12, z: 12 } })
+  meshes = [place.mesh]
+  bounds = [[0, 10, 0], 45]
+  bodies.length = 1
+}
 const load = () => { renderer.setMeshes(meshes); renderer.setBounds(...bounds) }
 load()
 
@@ -147,6 +154,26 @@ for (let i = 0; i < count; i++) {
 const posesBuffer = buffer(device, 'poses', poses), restBuffer = buffer(device, 'rest', rest)
 const chips: Chips = { poses: buffer(device, 'chips', chipData), look: buffer(device, 'looks', chipLook), count }
 
+/** Milliseconds a fixed piece of work takes right now: tells how busy others keep the GPU. */
+const yard = (() => {
+  const module = device.createShaderModule({ code: `@group(0) @binding(0) var<storage, read_write> o: array<f32>;
+    @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) { var x = f32(id.x) * 1e-6; for (var i = 0; i < 600; i++) { x = fract(sin(x * 12.9898 + 78.233) * 1.37); } o[id.x] = x; }` })
+  const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'main' } })
+  const out = buffer(device, 'yard', 4 << 18), set = device.createQuerySet({ type: 'timestamp', count: 2 }), resolve = device.createBuffer({ size: 256, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC })
+  const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: out } }] })
+  return async () => {
+    const read = device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), enc = device.createCommandEncoder()
+    const pass = enc.beginComputePass({ timestampWrites: { querySet: set, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } })
+    pass.setPipeline(pipeline); pass.setBindGroup(0, group); pass.dispatchWorkgroups(4096); pass.end()
+    enc.resolveQuerySet(set, 0, 2, resolve, 0); enc.copyBufferToBuffer(resolve, 0, read, 0, 16)
+    device.queue.submit([enc.finish()])
+    await read.mapAsync(GPUMapMode.READ)
+    const [a, b] = new BigUint64Array(read.getMappedRange())
+    read.destroy()
+    return Number(b - a) / 1e6
+  }
+})()
+
 interface Options extends Partial<Camera> { look?: Look; flashes?: Flash[]; chips?: boolean; runs?: number }
 async function shoot(o: Options = {}) {
   if (o.look) await renderer.setLook(o.look)
@@ -162,6 +189,7 @@ async function shoot(o: Options = {}) {
     renderer.draw(enc, context.getCurrentTexture().createView(), canvas.width, canvas.height, { camera, poses: posesBuffer, rest: restBuffer, time: 0, flashes: o.flashes ?? [], chips: o.chips === false ? undefined : chips })
     device.queue.submit([enc.finish()])
     under.push(device.queue.onSubmittedWorkDone())
+    if (o.runs && i % 4 === 3) best.yard = Math.min(best.yard ?? 1e9, await yard())
     if (under.length > 3) await under.shift()
   }
   await Promise.all(under)
@@ -176,7 +204,7 @@ Object.assign(window, { trial: async (name: string, patch: (c: string) => string
   Object.assign(window, { patch })
   renderer = await Renderer.create(device, format)
   load()
-  return name + ': ' + (await shoot({ runs: 40, ...o }) as string).replace(/.*(solids [\d.]+).*(total [\d.]+)/, '$1 $2')
+  return `${name}: ` + ((await shoot({ runs: 40, ...o })) as string).match(/(solids|light|total|yard) [\d.]+/g)!.join(" ")
 } })
 await shoot()
 document.title = 'ready'

@@ -147,21 +147,23 @@ export class DustVolumePainter implements DustPainter {
   let size = vec3f(textureDimensions(L));
   let uvw = (vec3f(g) + .5) / size;
   let p = v.min + uvw * v.dims * v.cell;
-  let l = textureLoad(L, g, 0);
-  // Shadow of solids, averaged over about the size of this cell.
+  // Scattering softens the edge between lit and dark dust over about this distance; so does the shadow of solids.
+  var l = vec4f(0);
   var lit = 0.;
   for (var i = 0; i < 8; i++) {
-    let o = (vec3f(vec3i(i & 1, (i >> 1) & 1, i >> 2)) - .5) * v.cell * 1.2;
+    let k = vec3f(vec3i(i & 1, (i >> 1) & 1, i >> 2)) - .5;
+    l += textureSampleLevel(L, lin, uvw + 1.7 * k / size, 0.) / 8.;
+    let o = k * v.cell * 1.2;
     let s = u.shadow * vec4f(p + o, 1);
     let uv = s.xy * vec2f(.5, -.5) + .5;
     let ok = all(uv > vec2f(0)) && all(uv < vec2f(1));
     lit += select(1., textureSampleCompareLevel(S, cmp, uv, s.z - .0004), ok) / 8.;
   }
   // Light that has been scattered many times gets around corners and deep into the cloud.
-  let deep = .65 * pow(l.a, .4) + .35 * pow(l.r, .12);
-  var c = u.sunColor * .0796 * 1.25 * deep * (.25 + .75 * lit);
+  let deep = .5 * pow(l.a, .35) + .5 * pow(max(l.r, 1e-6), .07);
+  var c = u.sunColor * .0796 * 1.15 * deep * (.3 + .7 * lit);
   c += u.sky * l.g * .8;
-  c += u.ground * l.b * .5 * (.35 + .65 * l.g);
+  c += u.ground * l.b * .8 * (.35 + .65 * l.g);
   for (var i = 0; i < i32(u.flashes); i++) {
     let d = u.flash[i].xyz - p;
     let r = length(d);
@@ -211,7 +213,11 @@ fn coarse(w: Where) -> Where { return Where(TURN * w.a / 3.7, TURN * w.b / 3.7, 
 fn cut(d: vec2f, n: f32) -> vec2f {
   let q = clamp(.42 + 2.6 * n * u.carve, .06, .94);
   let soft = mix(.4, u.soft, smoothstep(0., .5, d.y));
-  return vec2f(d.x / max(d.y, .02) * smoothstep(-.5 * soft, .5 * soft + .1, d.y - q), q - .5 * soft - d.y);
+  let inner = d.x / max(d.y, .02);
+  let x = inner * smoothstep(-.5 * soft, .5 * soft + .1, d.y - q);
+  // Dust that is thin everywhere has no billows left; it hangs in the air as a veil.
+  let dense = smoothstep(.055, .22, inner / v.scale);
+  return vec2f(mix(d.x * clamp(1. - 4. * n, .3, 1.7), x, dense), (q - .5 * soft - d.y) * dense);
 }
 
 struct Dust { x: f32, away: f32, n: f32, wide: f32, w: Where } // extinction, distance to the edge, detail, its large part, and where it was read
@@ -310,7 +316,8 @@ fn dust(at: vec3f, uvw: vec3f, s: vec2f, lod: f32) -> Dust {
       lod = log2(max(max(t * u.pixel, (ds - base) * .3) * 128. / u.tile, .05)); // below 0 the pattern is magnified
       o = dust(u.eye + dir * t, uvw, s, lod);
       if (o.x > 0.) {
-        if (last == 0. && o.x * base > .1) { // walked into a billow: find its surface
+        let edge = mix(last, o.x, .2);
+        if ((o.x - last) * stride > .25 && stride > .3 * base) { // walked into a billow: find its surface
           var a = t - stride;
           for (var k = 0; k < 4; k++) {
             let m = .5 * (a + t);
@@ -318,7 +325,7 @@ fn dust(at: vec3f, uvw: vec3f, s: vec2f, lod: f32) -> Dust {
             let q = (p - v.min) / size;
             let sm = textureSampleLevel(D, lin, q, 0.).xy * vec2f(v.scale, 1);
             let om = dust(p, q, sm, lod);
-            if (om.x > 0.) { t = m; o = om; s = sm; uvw = q; } else { a = m; }
+            if (om.x > edge) { t = m; o = om; s = sm; uvw = q; } else { a = m; }
           }
         }
         break;
@@ -342,8 +349,8 @@ fn dust(at: vec3f, uvw: vec3f, s: vec2f, lod: f32) -> Dust {
     let shade = (near * max(1.4 * r, .5 * v.cell) + next * 1.6 * v.cell) * u.relief;
     let sun = .75 * exp(-shade) + .25 * exp(-.25 * shade);
     // Less of the sky reaches the creases between the billows.
-    let open = mix(1.1, .38, smoothstep(-.08, .16, o.n));
-    let glow = l.rgb * open * (.55 + .45 * exp(-.3 * shade)) + u.sunColor * phase * l.a * sun * 1.8;
+    let open = mix(1.12, .44, smoothstep(-.08, .16, o.n));
+    let glow = l.rgb * open * (.65 + .35 * exp(-.3 * shade)) + u.sunColor * phase * l.a * sun * 1.5;
     let k = exp(-tau);
     light += clear * (1. - k) * u.albedo * glow;
     clear *= k;

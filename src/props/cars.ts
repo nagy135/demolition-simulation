@@ -9,6 +9,7 @@ export const CHROME = paint(MAT.METAL, 0xc4c6c8)
 const TYRE = paint(MAT.RUBBER, 0xf4f2f0)
 /** Glass seen from afar or in front of something solid. */
 export const PANE = paint(MAT.METAL, 0x2e363b)
+const RIM = paint(MAT.METAL, 0x8d9193)
 const LAMP = paint(MAT.METAL, 0xe2e6e8)
 const BLACK = paint(MAT.RUBBER, 0xffffff)
 const RED = paint(MAT.METAL, 0xa01a18)
@@ -44,7 +45,7 @@ export function glazed(g: Geo, ps: Vec3[]) {
   g.poly(GLASS, ps.map((p): Vec3 => [p[0] + n[0] * 0.007, p[1] + n[1] * 0.007, p[2] + n[2] * 0.007]))
 }
 
-function wheel(g: Geo, x: number, y: number, z: number, side: number, r: number, w: number, fine: boolean) {
+function wheel(g: Geo, x: number, y: number, z: number, side: number, r: number, w: number, fine: boolean, kind = 0) {
   const n = fine ? 16 : 9
   const a: Vec3 = [x, y, z], b: Vec3 = [x, y, z - side * w]
   const rim = r * 0.66, out = z + side * 0.006
@@ -54,14 +55,13 @@ function wheel(g: Geo, x: number, y: number, z: number, side: number, r: number,
     disc(TYRE, r, 0); disc(CHROME, rim * 0.8, 0.012)
     return
   }
-  g.tube(DARK, [x, y, z - side * 0.03], [x, y, out], rim, rim, n)
-  g.tube(CHROME, [x, y, z], [x, y, out + side * 0.012], rim * 0.26, rim * 0.2, 8)
-  for (let i = 0; i < 5; i++) {
-    const t = (i / 5) * 6.283 + x, c = Math.cos(t), s = Math.sin(t), q = 0.035
-    const P = (d: number, e: number): [number, number, number] => [x + c * d - s * e, y + s * d + c * e, out + side * 0.01]
-    const A = P(rim * 0.2, -q), B = P(rim * 0.98, -q * 0.8), C = P(rim * 0.98, q * 0.8), D = P(rim * 0.2, q)
-    if (side > 0) g.quad(CHROME, ...A, ...B, ...C, ...D)
-    else g.quad(CHROME, ...D, ...C, ...B, ...A)
+  g.tube(RIM, [x, y, z - side * 0.03], [x, y, out], rim, rim, n)
+  g.tube(CHROME, [x, y, z], [x, y, out + side * 0.01], rim * 0.2, rim * 0.16, 7)
+  // openings between the spokes
+  const holes = kind & 1 ? 10 : 5, wide = kind & 1 ? 0.2 : 0.36
+  for (let i = 0; i < holes; i++) {
+    const t = ((i + 0.5) / holes) * 6.2832 + x, P = (q: number, d: number): Vec3 => [x + Math.cos(t + q * side) * rim * d, y + Math.sin(t + q * side) * rim * d, out + side * 0.005]
+    g.poly(BLACK, [P(-wide * 0.55, 0.36), P(-wide, 0.86), P(0, 0.93), P(wide, 0.86), P(wide * 0.55, 0.36)])
   }
 }
 
@@ -148,13 +148,13 @@ export function car(g: Geo, r: Rand, kind: string, colour: number, detail: numbe
     for (const x of tall ? [x1 - 1.5] : [x1 - 1.55, x1 - 2.45]) for (const z of [-0.38, 0.38]) g.box(seat, x, 0.6, z - 0.25, x + 0.16, cow[2] + 0.34, z + 0.25, F.NOBOTTOM, 0.4)
     if (tall) g.box(under, x1 - 1.75, 0.5, -half + 0.1, x1 - 1.7, 1.85, half - 0.1, F.ALL, 0.4)
   }
-  for (const w of c.wheels) for (const s of [1, -1]) wheel(g, c.L / 2 - w, c.r, s * (half - 0.03), s, c.r, 0.21, fine)
+  for (const w of c.wheels) for (const s of [1, -1]) wheel(g, c.L / 2 - w, c.r, s * (half - 0.03), s, c.r, 0.21, fine, g.rnd)
   const front = c.L / 2, back = -front, hy = at(0.1).belt - 0.05, ty = at(c.L - 0.12).belt - 0.05
   // lamps, grille, plates
   for (const s of [1, -1]) {
     g.at(front - 0.115, hy, s * half * 0.68, -s * 0.42, () => {
-      g.box(LAMP, -0.12, -0.07, -0.17, 0.045, 0.055, 0.17)
-      if (fine) g.box(DARK, -0.12, -0.085, -0.185, 0.038, 0.068, 0.185)
+      g.box(LAMP, -0.12, -0.075, -0.17, 0.06, 0.06, 0.17)
+      if (fine) for (const q of [-0.08, 0.075]) g.tube(PANE, [0.05, -0.008, q], [0.064, -0.008, q], 0.045, 0.045, 10)
     })
     g.at(back + 0.09, ty - (tall ? 0.1 : 0), s * half * 0.8, s * 0.35, () => g.box(RED, -0.04, tall ? -0.2 : -0.1, -0.12, 0.1, tall ? 0.2 : 0.07, 0.1))
     // mirrors
@@ -170,10 +170,12 @@ export function car(g: Geo, r: Rand, kind: string, colour: number, detail: numbe
       const doors = c.s.filter(q => q[4] === 'p').map(q => q[0] + 0.05)
       const gaps = [c.s.find(q => q[4] === 'w')![0] + 0.3, ...doors]
       for (const d of gaps) {
-        const q = at(d), y0 = Math.max(c.clear + 0.1, c.wheels.some(w => Math.abs(d - w) < R) ? c.r + R : 0), y1 = q.belt - 0.03, X = front - d
-        if (y0 < y1) for (const [a, b, wa, wb] of [[y0, q.belt * 0.58, y0 < q.belt * 0.4 ? 0.975 : 1, 1], [q.belt * 0.58, q.belt - 0.06, 1, 0.985]]) {
+        const q = at(d), y0 = Math.max(c.clear + 0.1, c.wheels.some(w => Math.abs(d - w) < R) ? c.r + R : 0), X = front - d
+        const e = Math.min(d, c.L - d), plan = 1 - 0.025 * Math.max(0, 1 - e / 1.6), ym = q.belt * 0.58, yt = q.belt - 0.06
+        const side = (y: number) => half * plan * (y < ym ? 0.965 + (0.035 * (y - c.clear)) / (ym - c.clear) : 1 - (0.015 * (y - ym)) / (yt - ym)) + 0.005
+        for (const [a, b] of [[y0, ym], [Math.max(y0, ym), yt]]) {
           if (a >= b) continue
-          const A = half * wa + 0.004, B = half * wb + 0.004
+          const A = side(a), B = side(b)
           if (s > 0) g.quad(seal, X - 0.006, a, A, X + 0.006, a, A, X + 0.006, b, B, X - 0.006, b, B)
           else g.quad(seal, X + 0.006, a, -A, X - 0.006, a, -A, X - 0.006, b, -B, X + 0.006, b, -B)
         }

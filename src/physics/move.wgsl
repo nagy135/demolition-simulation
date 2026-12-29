@@ -38,7 +38,12 @@ fn finish(@builtin(global_invocation_id) g: vec3u) {
   let r = stat[i].i0.w;
   v *= P.damp / (1.0 + P.h * 0.0012 * length(v) / max(r, 0.05));
   w *= P.damp * (1.0 - 0.25 * P.h);
-  v *= min(1.0, 90.0 / max(length(v), 1e-6));
+  // squeezed splinters must not leave like bullets: nothing here can throw things faster than this, sideways or up
+  let side = length(v.xz);
+  let e = P.eject;
+  if (side > e) { v = vec3f(v.x, v.y, v.z) * vec3f((e + (side - e) * 0.6) / side, 1.0, (e + (side - e) * 0.6) / side); }
+  if (v.y > e * 0.5) { v.y = e * 0.5 + (v.y - e * 0.5) * 0.6; }
+  v *= min(1.0, 60.0 / max(length(v), 1e-6));
   w *= min(1.0, 40.0 / max(length(w), 1e-6));
   kin[i].v = vec4f(v, 0);
   kin[i].w = vec4f(w, 0);

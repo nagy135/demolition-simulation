@@ -42,6 +42,8 @@ export interface SolverOptions {
   define?: Record<string, number>
   /** nothing can break before this moment; until then joints are graded for the loads they carry */
   quiet?: number
+  /** m/s sideways that debris may reach, 14 unless given */
+  eject?: number
   /** the volume in which pieces find each other */
   reach?: { min: Vec3; max: Vec3 }
 }
@@ -253,6 +255,7 @@ export class Solver implements DustInputs {
       f.set(rope.top, 24)
     }
     f[29] = rope?.cable ?? -1
+    f[30] = options.eject ?? 14
     u.set([rope?.body ?? 0xffffffff, this.stepIndex, Math.min(256, options.colliders?.length ?? 0), built.bondCount], 20)
     f[27] = 0.65
     this.device.queue.writeBuffer(this.params, slot * this.paramStride, f)

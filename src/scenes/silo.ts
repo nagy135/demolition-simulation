@@ -3,11 +3,12 @@ import { Builder, type PanelOptions } from '../build/builder'
 import { clamp } from '../math'
 import type { Demolition } from './scene'
 
-/** Slip-formed tower: R mid-plane of the wall, T its thickness, floor of the cell, top of the cell, then the head house. */
-export const SILO = { R: 7.25, T: 0.34, floor: 9, top: 56 }
+/** Slip-formed tower: R outside of the wall, T its thickness, which is more at the foot; floor and top of the cell, on
+ *  which the head house stands. */
+export const SILO = { R: 7.42, T: 0.34, foot: 0.7, floor: 8.6, top: 56 }
 
 const START = 1.5
-const MOUTH = 1.85 // half angle of the cut, radians from +x
+const MOUTH = 1.9 // half angle of the cut, radians from +x
 const DOOR = 0.4 // angle from one opening to the next
 
 /** Upper edge of the cut: highest in the middle of the falling side. */
@@ -21,7 +22,7 @@ const turnOf = (c: Vec3) => Math.atan2(c[2], c[0])
 
 function build(quality = 1) {
   const b = new Builder(11)
-  const { R, T, floor, top } = SILO
+  const { R, T, foot, floor, top } = SILO
   const g = 1 / quality
   const X: Vec3 = [1, 0, 0]
   const Y: Vec3 = [0, 1, 0]
@@ -30,9 +31,9 @@ function build(quality = 1) {
   const TAU = Math.PI * 2
 
   type Rest = Omit<PanelOptions, 'at' | 'u' | 'v' | 'size' | 'bend'>
-  /** wall around the axis; `from` is the angle of its seam, r may change with height */
-  const ring = (y0: number, h: number, r: number, t: number, from: number, o: Rest, rTop = r, waves = 0) => {
-    const U = TAU * r
+  /** wall around the axis over the angle `arc`, which starts at `from`; r is its mid-plane and may change with height */
+  const ring = (y0: number, h: number, r: number, t: number, from: number, o: Rest, rTop = r, waves = 0, arc = TAU) => {
+    const U = arc * r
     return b.panel({
       at: [0, y0, 0], u: X, v: Y, size: [U, h, t], ...o,
       bend: (u, v, w) => {
@@ -55,18 +56,19 @@ function build(quality = 1) {
       },
     })
 
-  // footing, wall with the openings cut beforehand, shaft
-  ring(-0.5, 0.5, R, T + 0.5, Math.PI, { stuff: 'shell', grain: [1.2, 1], fixed: () => true })
+  // footing, foot of the wall with the openings cut beforehand, shaft
+  const rf = R - foot / 2
+  ring(-0.5, 0.5, rf, foot + 0.5, Math.PI, { stuff: 'shell', grain: [1.2, 1], fixed: () => true })
+  const wall = { stuff: 'shell' as const, rebar: true, detail: 0.28 }
+  const h0 = 11.5
+  const side = MOUTH + 0.12
   const holes: [number, number, number, number][] = []
   for (let i = -4; i <= 4; i++) {
-    const u = (Math.PI - i * DOOR) * R
-    holes.push([u - 0.75, 0, u + 0.75, 2.1 + 2.2 * (1 - Math.abs(i) / 4.6)])
+    const u = (side - i * DOOR) * rf
+    holes.push([u - 0.75, 0, u + 0.75, 2.1 + 2.2 * (1 - Math.abs(i) / 4.8)])
   }
-  const wall = {
-    stuff: 'shell' as const, rebar: true, detail: 0.28,
-  }
-  ring(0, 11.5, R, T, Math.PI, {
-    ...wall, grain: 0.44 * g, holes,
+  ring(0, h0, rf, foot, side, {
+    ...wall, grain: 0.46 * g, holes,
     body: c => {
       const a = turnOf(c)
       if (Math.abs(a) > MOUTH || c[1] < 0.35 || c[1] > lip(a)) return
@@ -74,18 +76,19 @@ function build(quality = 1) {
       const d = a + (dice(c, 2) - 0.5) * 0.9
       return { blast: [Math.cos(d) * s, (dice(c, 3) - 0.35) * 5, Math.sin(d) * s, when(a) + dice(c, 4) * 0.02] }
     },
-  })
-  ring(11.5, top - 0.35 - 11.5, R, T, 2.5, { ...wall, grain: 0.62 * g }, R, 0.5)
+  }, rf, 0, 2 * side)
+  ring(0, h0, rf, foot, -side, { ...wall, grain: 1.05 * g }, rf, 0, TAU - 2 * side)
+  ring(h0, top - 0.35 - h0, R - T / 2, T, 2.5, { ...wall, grain: 0.62 * g }, R - T / 2, 0.5)
   // floor of the cell with its funnel
   const slab = { stuff: 'shell' as const, rebar: true, detail: 0.35 }
-  const ri = R - T / 2
+  const ri = R - foot
   const r0 = 3.2
   b.panel({
     at: [0, floor, 0], u: X, v: Y, size: [TAU * 5, ri - r0, 0.45], ...slab, grain: 0.62 * g,
     bend: (u, v, w) => [Math.cos(u / 5) * (ri - v), floor + w, -Math.sin(u / 5) * (ri - v)].map((x, i) => (i === 1 ? floor + w : x)) as Vec3,
   })
   ring(floor - 0.225 - 4, 4, 0.8, 0.2, 1, { ...slab, grain: [0.45 * g, 0.6] }, r0 + 0.2)
-  disc(top - 0.175, 0.35, R + 0.5, { ...slab, grain: 0.72 * g })
+  disc(top - 0.175, 0.35, R + 0.35, { ...slab, grain: 0.72 * g })
 
   // head house
   const L = 11
@@ -98,10 +101,10 @@ function build(quality = 1) {
       const c = (len * (i + 0.5)) / n
       return [c - 0.7, 1.1, c + 0.7, 2.8]
     })
-    const side = { stuff: 'concrete' as const, grain: 0.7 * g, rebar: true, detail: 0.35, front: { mat: MAT.PLASTER, tint: [0.8, 0.77, 0.7] as Vec3 } }
+    const face = { stuff: 'concrete' as const, grain: 0.7 * g, rebar: true, detail: 0.35, front: { mat: MAT.PLASTER, tint: [0.8, 0.77, 0.7] as Vec3 } }
     for (const s of [1, -1]) {
-      b.panel({ at: [(-s * L) / 2, y, s * (D / 2 - t / 2)], u: [s, 0, 0], v: Y, size: [L, h, t], ...side, holes: windows(L, 5) })
-      b.panel({ at: [s * (L / 2 - t / 2), y, s * (D / 2 - t)], u: [0, 0, -s], v: Y, size: [D - 2 * t, h, t], ...side, holes: windows(D - 2 * t, 4) })
+      b.panel({ at: [(-s * L) / 2, y, s * (D / 2 - t / 2)], u: [s, 0, 0], v: Y, size: [L, h, t], ...face, holes: windows(L, 5) })
+      b.panel({ at: [s * (L / 2 - t / 2), y, s * (D / 2 - t)], u: [0, 0, -s], v: Y, size: [D - 2 * t, h, t], ...face, holes: windows(D - 2 * t, 4) })
     }
     for (const x of [-2, 2]) for (const z of [-1.8, 1.8]) b.panel({ at: [x - 0.18, y, z], u: Y, v: X, size: [h, 0.36, 0.36], stuff: 'concrete', grain: [0.8, 0.8] })
     const over = y === top ? 0 : 0.35
@@ -111,7 +114,7 @@ function build(quality = 1) {
   const blasts = []
   for (let j = -5; j <= 4; j++) {
     const a = (j + 0.5) * DOOR
-    for (let y = 0.9; y < lip(a) - 0.3; y += 1.1) blasts.push({ time: when(a), pos: [Math.cos(a) * R, y, Math.sin(a) * R] as Vec3, charge: 0.9 })
+    for (let y = 0.9; y < lip(a) - 0.3; y += 1.1) blasts.push({ time: when(a), pos: [Math.cos(a) * rf, y, Math.sin(a) * rf] as Vec3, charge: 0.9 })
   }
   void Z
   return { built: b.finish(), blasts }
@@ -129,5 +132,5 @@ export const siloScene: Demolition = {
   dust: { min: [-72, 0, -88], cells: [224, 96, 176], cell: 1 },
   place: { kind: 'industry', clear: { x: 16, z: 16 } },
   build,
-  solver: () => ({ quiet: START - 0.05, reach: { min: [-40, -1, -45], max: [115, 72, 45] } }),
+  solver: () => ({ quiet: START - 0.05, settle: 400, eject: 45, reach: { min: [-40, -1, -45], max: [115, 72, 45] } }),
 }

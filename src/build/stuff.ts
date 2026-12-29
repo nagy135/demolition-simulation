@@ -23,7 +23,7 @@ export interface Stuff {
 }
 
 export const STUFF: Stuff[] = [
-  { name: 'concrete', mat: MAT.CONCRETE, density: 2400, ft: 5e6, fs: 7e6, fc: 45e6, joint: 4e6, yield: 2.6e6, stretch: 0.1, dust: 1, soft: 1, kind: 0, tint: [0.8, 0.79, 0.77] },
+  { name: 'concrete', mat: MAT.CONCRETE, density: 2400, ft: 5e6, fs: 7e6, fc: 45e6, joint: 4e6, yield: 2.2e6, stretch: 0.05, dust: 1, soft: 1, kind: 0, tint: [0.8, 0.79, 0.77] },
   { name: 'partition', mat: MAT.PLASTER, density: 900, ft: 0.7e6, fs: 0.9e6, fc: 6e6, joint: 0.35e6, yield: 0, stretch: -1, dust: 2, soft: 0.15, kind: 0, tint: [0.92, 0.9, 0.86] },
   { name: 'brick', mat: MAT.BRICK, density: 1800, ft: 0.45e6, fs: 0.8e6, fc: 14e6, joint: 0.35e6, yield: 0, stretch: 0, dust: 0.7, soft: 0.6, kind: 0, tint: [0.62, 0.3, 0.22] },
   { name: 'glass', mat: MAT.GLASS, density: 2500, ft: 6e6, fs: 6e6, fc: 100e6, joint: 1.2e6, yield: 0, stretch: -1, dust: 0, soft: 0.1, kind: 1, tint: [0.75, 0.85, 0.85] },
@@ -33,7 +33,9 @@ export const STUFF: Stuff[] = [
   { name: 'steel', mat: MAT.STEEL, density: 7800, ft: 300e6, fs: 200e6, fc: 300e6, joint: 5e6, yield: 200e6, stretch: 0.3, dust: 0, soft: 1, kind: 2, tint: [0.5, 0.48, 0.46] },
   { name: 'shell', mat: MAT.CONCRETE, density: 2400, ft: 6e6, fs: 8e6, fc: 50e6, joint: 6e6, yield: 3.2e6, stretch: 0.09, dust: 0.9, soft: 1, kind: 0, tint: [0.8, 0.79, 0.77] },
   { name: 'cloth', mat: MAT.FABRIC, density: 180, ft: 3e6, fs: 3e6, fc: 3e6, joint: 0.004e6, yield: 0, stretch: 0, dust: 0.1, soft: 0.05, kind: 2, tint: [0.7, 0.66, 0.6] },
+  { name: 'window', mat: MAT.GLASS, density: 480, ft: 8e6, fs: 8e6, fc: 60e6, joint: 0.25e6, yield: 0, stretch: -1, dust: 0, soft: 0.05, kind: 1, tint: [0.75, 0.85, 0.85] },
+  { name: 'sheet', mat: MAT.METAL, density: 220, ft: 40e6, fs: 30e6, fc: 60e6, joint: 0.8e6, yield: 0.5e6, stretch: 0.06, dust: 0, soft: 0.2, kind: 2, tint: [0.8, 0.8, 0.8] },
 ]
 
-export type StuffName = 'concrete' | 'partition' | 'brick' | 'glass' | 'wood' | 'metal' | 'tile' | 'steel' | 'shell' | 'cloth'
+export type StuffName = 'concrete' | 'partition' | 'brick' | 'glass' | 'wood' | 'metal' | 'tile' | 'steel' | 'shell' | 'cloth' | 'window' | 'sheet'
 export const stuffId = (n: StuffName) => STUFF.findIndex(s => s.name === n)
