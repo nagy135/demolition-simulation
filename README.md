@@ -2,6 +2,8 @@
 
 Buildings brought down in the browser: a hotel imploded floor by floor, a concrete silo felled like a tree, a cooling tower folding in on itself, and a brick house that meets a wrecking ball. Every scene is simulated once on your graphics card, then plays like a film you can walk around in: orbit, zoom, slow it down, or drag the timeline back and forth.
 
+![The hotel, the silo, the cooling tower and the house, each halfway down](docs/scenes.jpg)
+
 ```sh
 npm start
 ```
@@ -29,7 +31,7 @@ While a scene is being computed you already see it happen in slow motion; when t
 - **Solver.** Rigid bodies with vertex block descent on the GPU, 240 steps per second, tens of thousands of pieces, contacts between corners and faces with friction, so that rubble piles up instead of sinking into itself.
 - **Splinters.** Every crack throws small debris that bounces off the pieces and comes to rest on them.
 - **Dust.** An air simulation pushed around by the falling pieces carries the dust that cracks, charges and impacts release. It is stored sparsely and drawn by marching rays through it, with the sun's shadow in the cloud (`src/dust`). What the cloud reaches stays covered in grey: streets, roofs and cars (`fallout` in each scene).
-- **Picture.** Physically based materials, sun shadows, ambient occlusion and image-based light (`src/render`). Each picture depends only on the moment and the camera, so nothing flickers or needs to settle.
+- **Picture.** Physically based materials, sun shadows, ambient occlusion and image-based light (`src/render`). Each picture depends only on the moment and the camera, so nothing flickers or needs to settle. Where the graphics card can't keep up, moving pictures get a little coarser; paused ones are always sharp.
 - **Sound.** Synthesised from what the simulation reports: charges, breaking, glass, rubble, each delayed by its distance (`src/ui/sound.ts`).
 
 No game engine and no runtime dependencies; textures and skies are CC0, see [CREDITS](src/render/CREDITS.md).
