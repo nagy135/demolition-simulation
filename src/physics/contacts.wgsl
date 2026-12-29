@@ -1,0 +1,185 @@
+@group(0) @binding(4) var<storage, read> kin: array<Kin>;
+@group(0) @binding(5) var<storage, read> bondD: array<BondD>;
+@group(0) @binding(6) var<storage, read> adj: array<vec2u>;
+@group(0) @binding(7) var<storage, read_write> slots: array<Slot>;
+@group(0) @binding(8) var<storage, read> points: array<vec4f>;
+@group(0) @binding(9) var<storage, read> planes: array<vec4f>;
+@group(0) @binding(10) var<storage, read_write> grid: array<atomic<u32>>;
+@group(0) @binding(11) var<uniform> statics: array<vec4f, 512>;
+@group(0) @binding(12) var<storage, read_write> nodes: array<Node>;
+@group(0) @binding(13) var<storage, read_write> near: array<u32>;
+struct Node { p: vec3f, next: u32, v: vec3f, r: f32 }
+const NEAR = 48u;
+const HOLD = 4.0; // substeps for which a list of neighbours is good
+
+fn cellOf(p: vec3f) -> vec3i { return clamp(vec3i(floor((p - P.gridMin) / P.cell)), vec3i(0), vec3i(P.gridDims) - 1); }
+fn cellId(c: vec3i) -> u32 { return u32(c.x) + P.gridDims.x * (u32(c.y) + P.gridDims.y * u32(c.z)); }
+
+@compute @workgroup_size(256)
+fn clearGrid(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) w: vec3u) {
+  let i = g.x + g.y * w.x * 256u;
+  if (i < P.gridDims.x * P.gridDims.y * P.gridDims.z) { atomicStore(&grid[i], NONE); }
+}
+
+@compute @workgroup_size(64)
+fn fillGrid(@builtin(global_invocation_id) g: vec3u) {
+  let i = g.x;
+  if (i >= P.count || i == 0u) { return; }
+  let p = dyn[i].x.xyz;
+  nodes[i] = Node(p, atomicExchange(&grid[cellId(cellOf(p))], i), kin[i].v.xyz, stat[i].i0.w);
+}
+
+/// Everybody a body could touch during the next few substeps. Neighbours that are still bonded don't collide.
+@compute @workgroup_size(32)
+fn gather(@builtin(global_invocation_id) g: vec3u) {
+  let i = g.x;
+  if (i >= P.count || i == 0u) { return; }
+  let S = stat[i];
+  let base = i * NEAR;
+  var n = 0u;
+  if (dyn[i].x.w > 0.0) {
+    var held: array<u32, 32>;
+    var nh = 0u;
+    for (var e = S.b.x; e < S.b.y && nh < 32u; e++) {
+      if (bondD[adj[e].x >> 1u].l.w < 1.5) { held[nh] = adj[e].y; nh++; }
+    }
+    let me = nodes[i];
+    let span = vec3f(me.r + P.reach + 0.1);
+    let lo = cellOf(me.p - span);
+    let hi = cellOf(me.p + span);
+    for (var cz = lo.z; cz <= hi.z; cz++) {
+    for (var cy = lo.y; cy <= hi.y; cy++) {
+    for (var cx = lo.x; cx <= hi.x; cx++) {
+      var j = atomicLoad(&grid[cellId(vec3i(cx, cy, cz))]);
+      while (j != NONE) {
+        let o = j;
+        let N = nodes[o];
+        j = N.next;
+        let d = me.p - N.p;
+        let rr = me.r + N.r + 0.03 + min(length(me.v - N.v), 40.0) * P.h * HOLD;
+        if (dot(d, d) > rr * rr || o == i || n >= NEAR - 1u) { continue; }
+        var skip = false;
+        for (var h = 0u; h < nh; h++) { if (held[h] == o) { skip = true; break; } }
+        if (skip) { continue; }
+        near[base + 1u + n] = o;
+        n++;
+      }
+    }}}
+  }
+  near[base] = n;
+}
+
+struct Cand { gap: f32, q: u32, n: vec4f, loc: vec3f }
+var<private> cand: array<Cand, 64>;
+
+fn offer(k: u32, c: Cand) {
+  let a = k * 2u;
+  if (c.gap < cand[a].gap) {
+    cand[a + 1u] = cand[a];
+    cand[a] = c;
+  } else if (c.gap < cand[a + 1u].gap) { cand[a + 1u] = c; }
+}
+
+@compute @workgroup_size(32)
+fn narrow(@builtin(global_invocation_id) g: vec3u) {
+  let i = g.x;
+  if (i >= P.count || i == 0u) { return; }
+  let D = dyn[i];
+  let S = stat[i];
+  let np = min(S.r.y - S.r.x, 32u);
+  if (D.x.w <= 0.0 || CONTACTS == 0.0) {
+    for (var s = S.r.x * 2u; s < S.r.y * 2u; s++) { slots[s].r.w = -1.0; }
+    return;
+  }
+  for (var k = 0u; k < np * 2u; k++) { cand[k] = Cand(1e9, NONE, vec4f(0), vec3f(0)); }
+  let X = D.x.xyz;
+  let ri = S.i0.w;
+  let v = kin[i].v.xyz;
+  let w = kin[i].w.xyz;
+  let M = qmat(D.q);
+
+  if (X.y - ri < 0.03 - min(v.y, 0.0) * P.h) {
+    for (var k = 0u; k < np; k++) {
+      let r = M * points[S.r.x + k].xyz;
+      let y = X.y + r.y;
+      let sp = v.y + cross(w, r).y;
+      if (y < 0.01 + max(-sp, 0.0) * P.h * 1.1) { offer(k, Cand(y, 0u, vec4f(0, 1, 0, 0), X + r)); }
+    }
+  }
+  for (var b = 0u; b < P.statics; b++) {
+    let c = statics[b * 2u];
+    let h = statics[b * 2u + 1u].xyz;
+    let d = X - c.xyz;
+    let cs = cos(c.w);
+    let sn = sin(c.w);
+    let l = vec3f(cs * d.x - sn * d.z, d.y, sn * d.x + cs * d.z);
+    if (any(abs(l) > h + ri + 0.3)) { continue; }
+    for (var k = 0u; k < np; k++) {
+      let r = M * points[S.r.x + k].xyz;
+      let q = l + vec3f(cs * r.x - sn * r.z, r.y, sn * r.x + cs * r.z);
+      let e = abs(q) - h;
+      var n: vec3f;
+      var gap: f32;
+      if (e.x > e.y && e.x > e.z) { n = vec3f(sign(q.x), 0, 0); gap = e.x; }
+      else if (e.y > e.z) { n = vec3f(0, sign(q.y), 0); gap = e.y; }
+      else { n = vec3f(0, 0, sign(q.z)); gap = e.z; }
+      if (gap > 0.15) { continue; }
+      let nw = vec3f(cs * n.x + sn * n.z, n.y, -sn * n.x + cs * n.z);
+      let sp = -dot(v + cross(w, r), nw);
+      if (gap < 0.01 + max(sp, 0.0) * P.h * 1.1) { offer(k, Cand(gap, 0u, vec4f(nw, dot(nw, X + r) - gap), X + r)); }
+    }
+  }
+
+  let first = i * NEAR;
+  let n = near[first];
+  for (var e = 1u; e <= n; e++) {
+    let o = near[first + e];
+    let d = X - dyn[o].x.xyz;
+    let rr = ri + stat[o].i0.w + 0.12;
+    if (dot(d, d) < rr * rr) { collide(i, o, np, X, D.q, v, w, S.r.x, ri); }
+  }
+
+  for (var k = 0u; k < np; k++) {
+    let base = (S.r.x + k) * 2u;
+    let o0 = slots[base];
+    let o1 = slots[base + 1u];
+    for (var e = 0u; e < 2u; e++) {
+      let c = cand[k * 2u + e];
+      if (c.q == NONE) { slots[base + e].r.w = -1.0; continue; }
+      var l = vec3f(0);
+      if (idOf(o0.r.w) == c.q && dot(o0.n.xyz, c.n.xyz) > 0.95) { l = o0.l.xyz; }
+      else if (idOf(o1.r.w) == c.q && dot(o1.n.xyz, c.n.xyz) > 0.95) { l = o1.l.xyz; }
+      slots[base + e] = Slot(c.n, vec4f(c.loc, f32(c.q)), vec4f(l * 0.95, min(c.gap, 0.0)));
+    }
+  }
+}
+
+fn collide(i: u32, o: u32, np: u32, X: vec3f, q: vec4f, v: vec3f, w: vec3f, first: u32, ri: f32) {
+  let O = dyn[o];
+  let T = stat[o].r;
+  let c = irot(O.q, X - O.x.xyz);
+  for (var f = T.z; f < T.w; f++) {
+    let pl = planes[f];
+    if (dot(pl.xyz, c) - pl.w > ri + 0.12) { return; }
+  }
+  let qr = qmul(conj(O.q), q);
+  let vl = irot(O.q, v - kin[o].v.xyz);
+  let wl = irot(O.q, w);
+  let wo = irot(O.q, kin[o].w.xyz);
+  for (var k = 0u; k < np; k++) {
+    let r = rot(qr, points[first + k].xyz);
+    let l = c + r;
+    let u = vl + cross(wl, r) - cross(wo, l);
+    // The face the point is nearest to leaving through, judged a moment ago when it was further out, so that fast
+    // points are sent back where they came from.
+    var best = -1e9;
+    var pl = vec4f(0);
+    for (var f = T.z; f < T.w; f++) {
+      let p = planes[f];
+      let s = dot(p.xyz, l - u * P.h * 1.5) - p.w;
+      if (s > best) { best = s; pl = p; }
+    }
+    let gap = dot(pl.xyz, l) - pl.w;
+    if (gap < 0.01 + clamp(-dot(u, pl.xyz) * P.h * 1.1, 0.0, 0.12)) { offer(k, Cand(gap, o, pl, l)); }
+  }
+}

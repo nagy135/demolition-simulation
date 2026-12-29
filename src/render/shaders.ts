@@ -1,0 +1,735 @@
+import { FLAG, MAT } from '../contracts'
+
+const constants = Object.entries(MAT).map(([k, v]) => `const ${k} = ${v}u;`).join('\n')
+
+const frame = /* wgsl */ `
+${constants}
+const PI = 3.14159265;
+struct Pose { pos: vec3f, coat: f32, q: vec4f }
+struct Frame {
+  viewProj: mat4x4f,
+  invViewProj: mat4x4f,
+  shadow: array<mat4x4f, 3>,   // near the camera, whole scene, surroundings
+  shadowSize: array<vec4f, 3>, // metres per texel, metres of depth, on, texels
+  eye: vec3f, time: f32,
+  sunDir: vec3f, haze: f32,
+  sunColor: vec3f, turn: f32,
+  ground: vec3f, exposure: f32,
+  size: vec2f, tan: vec2f,
+  fwd: vec3f, flashes: f32,
+  skyRows: f32, dust: f32, pad0: f32, pad1: f32,
+  sh: array<vec4f, 9>,
+  flash: array<vec4f, 16>,
+  openLo: vec3f, openCell: f32, openDims: vec3f, pad2: f32,
+  right: vec3f, pad3: f32, up: vec3f, pad4: f32,
+}
+fn qrot(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
+fn qinv(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(-q.xyz, v); return v + q.w * t + cross(-q.xyz, t); }
+fn hash1(n: u32) -> f32 { var x = n * 747796405u + 2891336453u; x = ((x >> ((x >> 28u) + 4u)) ^ x) * 277803737u; return f32((x >> 22u) ^ x) / 4294967296.0; }
+fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
+`
+
+const sky = /* wgsl */ `
+fn turned(d: vec3f) -> vec3f {
+  let c = cos(F.turn); let s = sin(F.turn);
+  return vec3f(c * d.x + s * d.z, d.y, -s * d.x + c * d.z);
+}
+fn skyUv(d0: vec3f) -> vec2f {
+  let d = turned(d0);
+  return vec2f(atan2(d.x, -d.z) / (2.0 * PI) + 0.5, acos(clamp(d.y, -1.0, 1.0)) / PI);
+}
+fn envAt(d: vec3f, rough: f32) -> vec3f { return textureSampleLevel(env, clampU, skyUv(d), rough * 5.0).rgb * F.exposure; }
+fn hazeAt(d: vec3f) -> vec3f {
+  let h = envAt(normalize(vec3f(d.x, max(d.y, 0.0) + 0.09, d.z)), 0.3);
+  let m = max(dot(d, F.sunDir), 0.0);
+  return h * 0.9 + F.sunColor * (0.05 + 0.04 * pow(m, 12.0));
+}
+`
+
+/** Everything solid. One pass writes what each of the four samples of a pixel shows (`fsNote`), window panes are
+ *  blended into a picture of their own (`fsPane`), and a last pass lights every surface seen in a pixel once (`fsLight`). */
+export const solid = /* wgsl */ `
+${frame}
+override CHIP = false;
+
+@group(0) @binding(0) var<uniform> F: Frame;
+@group(0) @binding(1) var<storage, read> poses: array<Pose>;
+@group(0) @binding(2) var<storage, read> rests: array<vec4f>;
+@group(0) @binding(3) var colors: texture_2d_array<f32>;
+@group(0) @binding(4) var normals: texture_2d_array<f32>;
+@group(0) @binding(5) var noise: texture_3d<f32>;
+@group(0) @binding(6) var env: texture_2d<f32>;
+@group(0) @binding(7) var map0: texture_depth_2d;
+@group(0) @binding(8) var map1: texture_depth_2d;
+@group(0) @binding(9) var map2: texture_depth_2d;
+@group(0) @binding(10) var wrap: sampler;
+@group(0) @binding(11) var clampU: sampler;
+@group(0) @binding(12) var compare: sampler_comparison;
+@group(0) @binding(13) var point: sampler;
+@group(0) @binding(14) var dustLight: texture_3d<f32>;
+struct DustBox { lo: vec3f, cell: f32, dims: vec3f, scale: f32 }
+@group(0) @binding(15) var<uniform> D: DustBox;
+@group(0) @binding(16) var skyDetail: texture_2d<f32>;
+@group(0) @binding(17) var skyBase: texture_2d<f32>;
+@group(0) @binding(18) var<storage, read> chipPoses: array<ChipPose>;
+@group(0) @binding(19) var<storage, read> chipLook: array<u32>;
+@group(0) @binding(20) var openness: texture_3d<f32>;
+struct ChipPose { pos: vec3f, size: f32, q: vec4f }
+@group(1) @binding(0) var notes: texture_multisampled_2d<u32>;
+@group(1) @binding(1) var tints: texture_multisampled_2d<f32>;
+@group(1) @binding(2) var depths: texture_depth_multisampled_2d;
+@group(1) @binding(3) var panes: texture_2d<f32>;
+@group(1) @binding(4) var nearZ: texture_2d<f32>;
+@group(1) @binding(5) var ao: texture_2d<f32>;
+${sky}
+
+struct V {
+  @builtin(position) clip: vec4f,
+  @location(0) world: vec3f,
+  @location(1) n: vec3f,             // rest space, its length carries the ambient occlusion
+  @location(2) tint: vec3f,
+  @location(3) @interpolate(flat, either) body: u32,
+  @location(4) @interpolate(flat, either) surface: u32,
+}
+
+@vertex fn vs(@location(0) p: vec3f, @location(1) body: u32, @location(2) n: vec4f, @location(3) s: vec4u, @location(4) tint: vec4f) -> V {
+  var o: V;
+  var w = p;
+  if (body != 0u) { let P = poses[body]; w = P.pos + qrot(P.q, p); }
+  o.world = w;
+  o.clip = F.viewProj * vec4f(w, 1);
+  o.n = n.xyz * max(f32(s.z) / 255.0, 0.02);
+  o.tint = tint.rgb;
+  o.body = body;
+  o.surface = s.x | (s.y << 8u) | (s.w << 24u);
+  return o;
+}
+
+const ICO = array<vec3f, 12>(
+  vec3f(-.526, .851, 0), vec3f(.526, .851, 0), vec3f(-.526, -.851, 0), vec3f(.526, -.851, 0),
+  vec3f(0, -.526, .851), vec3f(0, .526, .851), vec3f(0, -.526, -.851), vec3f(0, .526, -.851),
+  vec3f(.851, 0, -.526), vec3f(.851, 0, .526), vec3f(-.851, 0, -.526), vec3f(-.851, 0, .526));
+fn chipShape(i: u32, look: u32) -> vec3f {
+  let k = (look >> 24u) & 15u;
+  let flat3 = vec3f(1.0, 0.45 + 0.5 * hash1(k * 7u + 1u), 0.55 + 0.4 * hash1(k * 7u + 2u));
+  return ICO[i] * (0.4 + 0.75 * hash1(k * 31u + i + 99u)) * flat3 * 0.55;
+}
+@vertex fn vsChip(@builtin(vertex_index) i: u32, @builtin(instance_index) c: u32) -> V {
+  var o: V;
+  let P = chipPoses[c];
+  let look = chipLook[c];
+  o.world = P.pos + qrot(P.q, chipShape(i, look) * P.size);
+  o.clip = F.viewProj * vec4f(o.world, 1);
+  // smaller than a fraction of a pixel: not drawn
+  if (P.size * F.size.y < o.clip.w * F.tan.y * 0.8) { o.clip = vec4f(0, 0, 0, 0); }
+  o.n = vec3f(0, 1, 0);
+  o.tint = vec3f(1);
+  o.body = c;
+  o.surface = (look & 0xffu) | (${FLAG.BROKEN}u << 8u) | (look & 0xff000000u);
+  return o;
+}
+
+struct Mat { layer: u32, scale: f32, base: vec3f, bump: f32, rough: vec2f, metal: f32, vary: f32 }
+// layer, 1/metres, colour, relief, roughness = x + y * scan, metal, blotches
+fn material(m: u32, broken: bool) -> Mat {
+  switch (m) {
+    case CONCRETE: { return Mat(0, 1.0 / 2.2, vec3f(.40, .385, .355), 1.0, vec2f(.25, .75), 0, 1.0); }
+    case PLASTER: { return Mat(1, 1.0 / 2.0, vec3f(.80, .79, .77), .8, vec2f(.45, .55), 0, .6); }
+    case BRICK: { return Mat(4, 1.0 / 1.1, vec3f(.36, .135, .075), 1.0, vec2f(.6, .4), 0, .5); }
+    case BRICKWORK: { return Mat(5, 1.0 / 3.0, vec3f(.27, .135, .085), 1.0, vec2f(.4, .6), 0, .7); }
+    case GLASS: { return Mat(1, .15, vec3f(.03, .04, .04), .02, vec2f(.03, 0), 0, 0); }
+    case METAL: { return Mat(1, .7, vec3f(.80, .80, .80), .12, vec2f(.32, .25), 0, .25); }
+    case STEEL: { return Mat(6, 1.0 / 1.1, vec3f(.17, .085, .05), 1.0, vec2f(.35, .6), .35, .8); }
+    case WOOD: { return Mat(7, 1.0 / 1.9, vec3f(.46, .30, .165), 1.0, vec2f(.3, .7), 0, .6); }
+    case ROOF_TILE: { return Mat(8, 1.0 / 2.5, vec3f(.33, .125, .065), 1.2, vec2f(.4, .6), 0, .8); }
+    case ASPHALT: { return Mat(9, 1.0 / 4.0, vec3f(.125, .123, .12), 1.0, vec2f(.5, .5), 0, 1.0); }
+    case PAVING: { return Mat(10, 1.0 / 1.8, vec3f(.36, .34, .31), 1.0, vec2f(.5, .5), 0, .8); }
+    case GRASS: { return Mat(11, 1.0 / 2.0, vec3f(.085, .115, .03), 1.3, vec2f(.6, .4), 0, 1.3); }
+    case DIRT: { return Mat(12, 1.0 / 2.0, vec3f(.25, .19, .13), 1.3, vec2f(.6, .4), 0, 1.0); }
+    case FOLIAGE: { return Mat(4, 1.3, vec3f(.135, .235, .06), .3, vec2f(.5, .2), 0, .5); }
+    case BARK: { return Mat(13, 1.0, vec3f(.25, .19, .13), 1.2, vec2f(.6, .4), 0, .5); }
+    case FABRIC: { return Mat(4, 2.0, vec3f(.75, .75, .75), .5, vec2f(.9, .1), 0, .3); }
+    case RUBBER: { return Mat(4, 2.0, vec3f(.055, .055, .056), .3, vec2f(.65, .2), 0, .3); }
+    case GLOW: { return Mat(1, 1.0, vec3f(.5, .5, .5), 0, vec2f(.4, 0), 0, 0); }
+    case ROAD_PAINT: { return Mat(9, 1.0 / 4.0, vec3f(.72, .72, .69), .7, vec2f(.4, .5), 0, .8); }
+    default: { return Mat(4, 1.0 / 1.2, vec3f(.48, .455, .41), 1.0, vec2f(.6, .4), 0, .7); }
+  }
+}
+// mean linear colour of each scan, so that the material's own colour decides
+fn mean(layer: u32) -> vec3f { switch (layer) { /*MEAN*/ default: { return vec3f(.2); } } }
+
+struct Scan { col: vec3f, bump: vec3f, rough: f32 }
+fn plane(layer: u32, uv: vec2f, dx: vec2f, dy: vec2f, U: vec3f, W: vec3f) -> Scan {
+  let c = textureSampleGrad(colors, wrap, vec2f(uv.x, -uv.y), layer, dx, dy).rgb;
+  let n = textureSampleGrad(normals, wrap, vec2f(uv.x, -uv.y), layer, dx, dy).rgb;
+  let t = (n.xy * 2.0 - 1.0);
+  return Scan(c, (t.x * U + t.y * W) / sqrt(max(1.0 - dot(t, t), 0.15)), n.z);
+}
+/** Scan mapped along the three axes of rest space, or along the slope for things laid in rows. */
+fn scan(layer: u32, p: vec3f, n: vec3f, dx: vec3f, dy: vec3f, rows: bool) -> Scan {
+  if (rows && abs(n.y) < 0.95) {
+    let U = normalize(vec3f(n.z, 0, -n.x));
+    let W = cross(n, U);
+    return plane(layer, vec2f(dot(p, U), dot(p, W)), vec2f(dot(dx, U), -dot(dx, W)), vec2f(dot(dy, U), -dot(dy, W)), U, W);
+  }
+  var w = pow(abs(n), vec3f(8));
+  w = max(w / (w.x + w.y + w.z) - 0.06, vec3f(0));
+  w /= w.x + w.y + w.z;
+  let s = select(vec3f(-1), vec3f(1), n >= vec3f(0));
+  var o = Scan(vec3f(0), vec3f(0), 0);
+  if (w.x > 0) {
+    let a = plane(layer, vec2f(-p.z * s.x, p.y), vec2f(-dx.z * s.x, -dx.y), vec2f(-dy.z * s.x, -dy.y), vec3f(0, 0, -s.x), vec3f(0, 1, 0));
+    o.col += a.col * w.x; o.bump += a.bump * w.x; o.rough += a.rough * w.x;
+  }
+  if (w.y > 0) {
+    let a = plane(layer, vec2f(p.x, -p.z * s.y), vec2f(dx.x, dx.z * s.y), vec2f(dy.x, dy.z * s.y), vec3f(1, 0, 0), vec3f(0, 0, -s.y));
+    o.col += a.col * w.y; o.bump += a.bump * w.y; o.rough += a.rough * w.y;
+  }
+  if (w.z > 0) {
+    let a = plane(layer, vec2f(p.x * s.z, p.y), vec2f(dx.x * s.z, -dx.y), vec2f(dy.x * s.z, -dy.y), vec3f(s.z, 0, 0), vec3f(0, 1, 0));
+    o.col += a.col * w.z; o.bump += a.bump * w.z; o.rough += a.rough * w.z;
+  }
+  return o;
+}
+
+fn lit(map: texture_depth_2d, i: u32, world: vec3f, n: vec3f) -> f32 {
+  let size = F.shadowSize[i];
+  let slope = 1.0 - max(dot(n, F.sunDir), 0.0);
+  let p = (F.shadow[i] * vec4f(world + n * size.x * (0.8 + 1.8 * slope), 1)).xyz;
+  let uv = p.xy * vec2f(0.5, -0.5) + 0.5;
+  // how far away the things are that take the light
+  let e = 1.0 / size.w;
+  var sum = 0.0; var count = 0.0;
+  /*SEARCH*/
+  if (count == 0.0) { return 1.0; }
+  if (count == 36.0) { return 0.0; }
+  let r = clamp((p.z - sum / count) * size.y * 0.0047 / size.x, 1.6, 8.0) * e;
+  var s = 0.0;
+  /*DISC*/
+  return s / 16.0;
+}
+fn inside(i: u32, world: vec3f) -> bool {
+  let p = (F.shadow[i] * vec4f(world, 1)).xyz;
+  return F.shadowSize[i].z > 0.0 && max(abs(p.x), abs(p.y)) < 0.985 && p.z > 0.0 && p.z < 1.0;
+}
+fn sunlight(world: vec3f, n: vec3f) -> f32 {
+  if (inside(0u, world)) { return lit(map0, 0u, world, n); }
+  if (inside(1u, world)) { return lit(map1, 1u, world, n); }
+  if (inside(2u, world)) { return lit(map2, 2u, world, n); }
+  return 1.0;
+}
+/** Dust between this point and the sun (x) and the sky (y). */
+fn throughDust(world: vec3f) -> vec2f {
+  if (F.dust == 0.0) { return vec2f(1); }
+  let size = D.dims * D.cell;
+  let q = (world - D.lo) / size;
+  let e = 0.5 / D.dims;
+  if (all(q >= vec3f(0)) && all(q <= vec3f(1))) { return textureSampleLevel(dustLight, clampU, clamp(q, e, 1.0 - e), 0.0).rg; }
+  // outside the box the cloud can still stand in the way of the sun
+  let d = F.sunDir / size;
+  let a = (vec3f(0) - q) / d; let b = (vec3f(1) - q) / d;
+  let t0 = min(a, b); let t1 = max(a, b);
+  let t = max(max(t0.x, t0.y), t0.z);
+  if (t < 0.0 || t > min(min(t1.x, t1.y), t1.z)) { return vec2f(1); }
+  return vec2f(textureSampleLevel(dustLight, clampU, clamp(q + d * t, e, 1.0 - e), 0.0).r, 1.0);
+}
+
+/** Mean openness to the sky (w) and where it lies (xyz). */
+fn openAt(world: vec3f, n: vec3f) -> vec4f {
+  let p = (world + n * F.openCell * 1.1 - F.openLo) / F.openCell;
+  let q = p / vec3f(textureDimensions(openness));
+  if (any(p.xz < vec2f(0.5)) || any(p.xz > F.openDims.xz - 0.5) || p.y > F.openDims.y - 0.5) { return vec4f(0, 0.5, 0, 1); }
+  let e = min(min(p.x, p.z), min(F.openDims.x - p.x, F.openDims.z - p.z));
+  let t = textureSampleLevel(openness, clampU, vec3f(q.x, max(q.y, 0.5 / vec3f(textureDimensions(openness)).y), q.z), 0.0);
+  return mix(vec4f(0, 0.5, 0, 1), vec4f(t.xyz * 2.0 - 1.0, t.w), saturate((e - 0.5) / 6.0));
+}
+fn openTo(o: vec4f, n: vec3f) -> f32 { return mix(0.075, 1.0, smoothstep(0.0, 1.0, saturate(o.w + 1.9 * dot(o.xz, n.xz)))); }
+
+fn irradiance(n0: vec3f) -> vec3f {
+  let n = turned(n0);
+  let s = &F.sh;
+  return max(vec3f(0), (*s)[0].rgb + (*s)[1].rgb * n.y + (*s)[2].rgb * n.z + (*s)[3].rgb * n.x + (*s)[4].rgb * n.x * n.y
+    + (*s)[5].rgb * n.y * n.z + (*s)[6].rgb * (3.0 * n.z * n.z - 1.0) + (*s)[7].rgb * n.x * n.z + (*s)[8].rgb * (n.x * n.x - n.y * n.y)) * F.exposure;
+}
+fn envBrdf(f0: vec3f, rough: f32, nv: f32) -> vec3f {
+  let r = rough * vec4f(-1, -.0275, -.572, .022) + vec4f(1, .0425, 1.04, -.04);
+  let a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+  let ab = vec2f(-1.04, 1.04) * a + r.zw;
+  return f0 * ab.x + ab.y;
+}
+fn ggx(n: vec3f, v: vec3f, l: vec3f, a2: f32, f0: vec3f) -> vec3f {
+  let h = normalize(v + l);
+  let nh = saturate(dot(n, h)); let nl = saturate(dot(n, l)); let nv = max(dot(n, v), 1e-3);
+  let d = nh * nh * (a2 - 1.0) + 1.0;
+  let vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2) + 1e-5);
+  return (f0 + (1.0 - f0) * pow(1.0 - saturate(dot(v, h)), 5.0)) * min(a2 / (PI * d * d) * vis, 60.0);
+}
+
+/** A place on a surface. */
+struct Hit {
+  world: vec3f, rn: vec3f, tint: vec3f, vao: f32,
+  body: u32, m: u32, broken: bool, thin: bool, chip: bool, clear: bool, rand: f32,
+  wx: vec3f, wy: vec3f, // how the place moves from pixel to pixel
+}
+/** Light leaving it towards the camera, and how much of what lies behind comes through. */
+fn light(i: Hit) -> vec4f {
+  let m = i.m; let broken = i.broken; let thin = i.thin; let rand = i.rand; let rn = i.rn; let vao = i.vao;
+  var pos = vec3f(0); var q = vec4f(0, 0, 0, 1); var coat = 0.0; var offset = vec3f(0);
+  if (i.chip) {
+    let P = chipPoses[i.body];
+    pos = P.pos; q = P.q; coat = 0.35;
+    offset = vec3f(rand * 17.0, rand * 5.0, rand * 29.0);
+  } else {
+    let P = poses[i.body];
+    coat = P.coat;
+    if (i.body != 0u) { pos = P.pos; q = P.q; offset = rests[i.body].xyz; }
+  }
+  let p = qinv(q, i.world - pos) + offset;
+  let dx = qinv(q, i.wx); let dy = qinv(q, i.wy);
+  let toEye = F.eye - i.world;
+  let dist = length(toEye);
+  let v = toEye / dist;
+  let ng = qrot(q, rn);
+  let foot = log2(max(max(length(dx), length(dy)), 1e-4) * 64.0);
+
+  // the surface itself
+  let streak = textureSampleLevel(noise, wrap, p * vec3f(.42, .035, .42), foot - 1.2).b;
+  var mat = material(m, broken);
+  let blotch = 0.5 * (textureSampleLevel(noise, wrap, p * .043, foot - 4.5).rg + textureSampleLevel(noise, wrap, vec3f(p.x * .8 + p.z * .6, p.y, p.z * .8 - p.x * .6) * .0117, foot - 6.4).ba);
+  let fine = textureSampleLevel(noise, wrap, p * .31 + blotch.x * 0.1, foot - 1.7).rgb;
+  var albedo: vec3f; var rough: f32; var bump: vec3f; var metal = mat.metal;
+  var hole = 1.0;
+  if (m == GLASS) {
+    albedo = mat.base; rough = mat.rough.x; metal = 0;
+    // panes are never quite flat nor quite parallel
+    bump = (vec3f(rand, fract(rand * 7.3), fract(rand * 13.7)) - 0.5) * 0.014 + (fine - 0.5) * 0.01;
+    if (broken) { rough = 0.35; albedo = vec3f(.25, .42, .37); }
+  } else if (broken && (m == CONCRETE || m == PLASTER || m == MORTAR)) {
+    let a = scan(2u, p / 1.2, rn, dx / 1.2, dy / 1.2, false);
+    let b = scan(3u, p / 1.3 + 0.37, rn, dx / 1.3, dy / 1.3, false);
+    let stones = b.col / mean(3u);
+    albedo = vec3f(.42, .40, .365) * mix(vec3f(1), a.col / mean(2u), 0.7) * mix(vec3f(1), stones, 0.65);
+    if (m != CONCRETE) { albedo *= 1.15; }
+    bump = a.bump * 1.7 + b.bump * 0.9 + (fine - 0.5) * 0.5;
+    rough = 0.93;
+  } else {
+    var at = p; 
+    if (m == BRICK || m == FABRIC) { at += rand * vec3f(7.1, 3.3, 9.7); }
+    let s = scan(mat.layer, at * mat.scale, rn, dx * mat.scale, dy * mat.scale, m == BRICKWORK || m == ROOF_TILE);
+    var c = s.col / mean(mat.layer);
+    if (m == GRASS || m == DIRT || m == ASPHALT || m == ROAD_PAINT) {
+      // a second, larger copy hides the repetition
+      let k = mat.scale * 0.37;
+      let c2 = textureSampleGrad(colors, wrap, vec2f(at.z * .8 + at.x * .6, at.z * .6 - at.x * .8) * k + 0.4, mat.layer, vec2f(dx.z * .8 + dx.x * .6, dx.z * .6 - dx.x * .8) * k, vec2f(dy.z * .8 + dy.x * .6, dy.z * .6 - dy.x * .8) * k).rgb;
+      c = mix(c, c2 / mean(mat.layer), 0.45);
+    }
+    if (m == METAL || m == PLASTER || m == GLOW) { c = mix(vec3f(luma(c)), c, 0.3); }
+    if (m == METAL || m == GLOW || m == FOLIAGE || m == RUBBER || m == FABRIC) { c = mix(vec3f(1), c, 0.35); }
+    albedo = mat.base * c;
+    rough = mat.rough.x + mat.rough.y * s.rough;
+    bump = s.bump * mat.bump;
+    if (broken) { bump = bump * 1.5 + (fine - 0.5) * 0.9; rough = 0.95; albedo *= 1.15; }
+    if (m == BRICK) { albedo *= mix(vec3f(.62, .58, .6), vec3f(1.25, 1.3, 1.3), rand) ; }
+    if (m == FOLIAGE) {
+      albedo *= mix(vec3f(.7, .8, .7), vec3f(1.45, 1.2, 1.1), rand);
+      if (!thin) {
+        // closed canopies
+        let far = textureSampleLevel(noise, wrap, p * .055, foot - 4.1).rgb;
+        let crowns = textureSampleLevel(noise, wrap, p * .19, foot - 2.4).rgb;
+        bump = (crowns - 0.5) * 2.2 + (far - 0.5) * 1.2;
+        albedo *= saturate(0.25 + 1.1 * crowns.g) * mix(vec3f(1), vec3f(1.25, 1.05, .8), far.b);
+      }
+    }
+  }
+  albedo *= i.tint * i.tint * (i.tint * 0.305306011 + 0.682171111) + i.tint * 0.012522878;
+  // weather: wide blotches, and streaks down the walls
+  if (mat.vary > 0.0) {
+    let wall = 1.0 - abs(rn.y);
+    var k = (blotch.x - 0.5) * 0.55 + (fine.g - 0.5) * 0.22;
+    if (!broken) { k += (streak - 0.55) * 0.5 * wall; }
+    albedo *= max(1.0 + k * mat.vary, 0.3);
+    if (m == GRASS) { albedo = mix(albedo, albedo * vec3f(1.7, 1.25, 1.2), saturate((blotch.y - 0.5) * 3.0)); }
+  }
+  // what the demolition leaves on it
+  if (coat > 0.0) {
+    let up = saturate(ng.y * 0.6 + 0.45 + dot(bump, rn) * 0.0);
+    var k = coat * (0.45 + 0.75 * up) + (fine.r + blotch.x - 1.0) * 0.5 * coat;
+    if (m == GLASS) { k *= 0.45; }
+    k = saturate(k);
+    albedo = mix(albedo, vec3f(.38, .36, .325) * (0.8 + 0.4 * fine.b), k * 0.9);
+    rough = mix(rough, 0.96, k);
+    bump *= 1.0 - 0.45 * k;
+    metal *= 1.0 - k;
+  }
+
+  let n = qrot(q, normalize(rn + bump));
+  let a2 = saturate(pow(max(rough, 0.03), 4.0) + min(dist * 0.0002, 0.05) * f32(!i.clear));
+  let r2 = pow(a2, 0.25);
+  let f0 = mix(vec3f(0.04), albedo, metal);
+  let diffuse = albedo * (1.0 - metal);
+
+  let haze = throughDust(i.world);
+  let nl = dot(n, F.sunDir);
+  var sun = 0.0;
+  if (dot(ng, F.sunDir) > 0.0 || thin) {
+    var sn = ng;
+    if (thin && dot(ng, F.sunDir) < 0.0) { sn = -ng; }
+    sun = sunlight(i.world, sn) * haze.x;
+  }
+  var direct = F.sunColor * sun * max(nl, 0.0) * (diffuse / PI + ggx(n, v, F.sunDir, a2, f0));
+  if (thin) { direct += F.sunColor * sun * max(-nl, 0.0) * diffuse * vec3f(1.3, 1.3, .6) * 0.6 / PI; }
+  for (var k = 0u; k < u32(F.flashes); k++) {
+    let l = F.flash[k].xyz - i.world;
+    let d2 = dot(l, l);
+    direct += vec3f(1, .78, .5) * F.flash[k].w * 900.0 / (d2 + 1.0) * exp(-d2 / 900.0) * (diffuse / PI) * saturate(dot(n, l) / sqrt(d2) * 0.8 + 0.2);
+  }
+  let open = openAt(i.world, ng);
+  let vis = openTo(open, ng);
+  var ambient = irradiance(n) * diffuse / PI * vis;
+  if (thin) { ambient = mix(ambient, irradiance(-n) * diffuse / PI * vis, 0.4); }
+  let nv = saturate(dot(n, v));
+  let r = reflect(-v, n);
+  let mirror = envAt(r, r2) * envBrdf(f0, r2, nv) * saturate(1.0 + dot(r, ng) * 3.0) * openTo(open, r);
+  ambient = (ambient + mirror) * vao * haze.y;
+  if (m == GLOW) { direct += i.tint * 2.5; }
+
+  let T = exp(-dist * F.haze);
+  let air = hazeAt(-v) * (1.0 - T);
+  if (i.clear) {
+    // light through the pane, and the sky in it from both faces
+    let fres = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
+    let both = 2.0 * fres / (1.0 + fres);
+    var glow = envAt(r, r2) * both * haze.y + F.sunColor * sun * max(nl, 0.0) * ggx(n, v, F.sunDir, max(a2, 0.0004), vec3f(0.04));
+    var through = (1.0 - both) * 0.72;
+    let dirt = saturate(coat * 0.6 + 0.03 + select(0.0, 0.35, broken));
+    glow += (direct + ambient) * dirt;
+    through *= 1.0 - dirt;
+    return vec4f(glow * T + air, through * T);
+  }
+  return vec4f((direct + ambient) * T + air, 0);
+}
+
+struct Spray { @location(0) what: vec4u, @location(1) tint: vec4f, @location(2) pane: vec4f, @builtin(sample_mask) mask: u32 }
+struct Note { @location(0) what: vec4u, @location(1) tint: vec4f, @location(2) pane: vec4f }
+fn octa(n: vec3f) -> vec2f {
+  let p = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
+  return select((1.0 - abs(p.yx)) * select(vec2f(-1), vec2f(1), p >= vec2f(0)), p, n.z >= 0.0);
+}
+fn unocta(e: vec2f) -> vec3f {
+  let z = 1.0 - abs(e.x) - abs(e.y);
+  return normalize(vec3f(select((1.0 - abs(e.yx)) * select(vec2f(-1), vec2f(1), e >= vec2f(0)), e, z >= 0.0), z));
+}
+// what: normal 12 + 12 bits, random 8 bits, body 22 bits, material 5 bits, flags 3 bits
+fn note(i: V, front: bool) -> Note {
+  let flags = (i.surface >> 8u) & 3u;
+  let l = length(i.n);
+  var n = i.n / max(l, 1e-3);
+  if (CHIP) { n = qinv(chipPoses[i.body].q, normalize(cross(dpdy(i.world), dpdx(i.world)))); }
+  if ((flags & ${FLAG.THIN}u) != 0u && !front) { n = -n; }
+  let e = vec2u(round((octa(n) * 0.5 + 0.5) * 4094.0));
+  let r = i.surface >> 24u;
+  return Note(
+    vec4u(e.x | ((r >> 4u) << 12u), e.y | ((r & 15u) << 12u), i.body & 0xffffu, (i.body >> 16u) | ((i.surface & 31u) << 6u) | (flags << 11u) | (select(0u, 1u, CHIP) << 13u)),
+    vec4f(i.tint, min(l, 1.0)), vec4f(0));
+}
+@fragment fn fsNote(i: V, @builtin(front_facing) front: bool) -> Note { return note(i, front); }
+/** Large cards that stand for many leaves: leaves and gaps are cut out of them. */
+@fragment fn fsSpray(i: V, @builtin(front_facing) front: bool) -> Spray {
+  let k = textureSample(noise, wrap, i.world * 0.62).r + 0.35 * (textureSample(noise, wrap, i.world * 1.9).g - 0.5);
+  let a = saturate((k - 0.47) / max(fwidth(k), 0.02) + 0.5);
+  let m = u32(a * 4.0 + 0.5);
+  if (m == 0u) { discard; }
+  let n = note(i, front);
+  return Spray(n.what, n.tint, n.pane, select(select(select(1u, 9u, m > 1u), 11u, m > 2u), 15u, m > 3u));
+}
+@fragment fn fsPane(i: V) -> Note {
+  let l = length(i.n);
+  let r = light(Hit(i.world, i.n / max(l, 1e-3), i.tint, min(l, 1.0), i.body, GLASS, ((i.surface >> 8u) & ${FLAG.BROKEN}u) != 0u, false, false, true, f32(i.surface >> 24u) / 255.0, dpdx(i.world), dpdy(i.world)));
+  return Note(vec4u(0), vec4f(0), r);
+}
+
+struct SkyV { @builtin(position) clip: vec4f }
+@vertex fn vsSky(@builtin(vertex_index) i: u32) -> SkyV { return SkyV(vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0, 1)); }
+fn rayAt(px: vec2f) -> vec3f {
+  let ndc = (px / F.size * 2.0 - 1.0) * vec2f(1, -1);
+  return F.fwd + F.right * (ndc.x * F.tan.x) + F.up * (ndc.y * F.tan.y);
+}
+fn skyAt(ray: vec3f) -> vec3f {
+  let d = normalize(ray);
+  let uv = skyUv(d) * vec2f(1, 1.0 / F.skyRows);
+  let e = 0.5 / vec2f(textureDimensions(skyBase));
+  let at = vec2f(uv.x, min(uv.y, 1.0 - 4.0 * e.y));
+  let detail = exp2((textureSampleLevel(skyDetail, clampU, at, 0.0).rgb - 0.5) * 4.0);
+  var c = textureSampleLevel(skyBase, clampU, at, 0.0).rgb * detail * F.exposure;
+  let s = 1.0 - dot(d, F.sunDir);
+  c += F.sunColor * (400.0 * smoothstep(1.35e-5, 0.9e-5, s));
+  let low = hazeAt(d);
+  c = mix(c, low, 1.0 - smoothstep(-0.01, 0.10, d.y) * (1.0 - exp(-max(d.y, 0.0) / max(F.haze * 900.0, 0.01))) );
+  c = mix(c, F.ground * 0.6 + low * 0.35, smoothstep(-0.02, -0.35, d.y));
+  return c;
+}
+/** Occlusion of the half size picture, taken from the neighbours at the same distance. */
+fn occlusionAt(px: vec2f, z: f32) -> f32 {
+  let h = (px - 1.0) * 0.5;
+  let b = vec2i(floor(h)); let f = h - floor(h);
+  let top = vec2i(textureDimensions(nearZ)) - 1;
+  var s = 0.0; var w = 0.0;
+  for (var k = 0; k < 4; k++) {
+    let o = vec2i(k & 1, k >> 1);
+    let q = clamp(b + o, vec2i(0), top);
+    let bi = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1);
+    let g = (bi + 0.02) / (abs(textureLoad(nearZ, q, 0).r - z) / z + 0.002);
+    s += textureLoad(ao, q, 0).r * g; w += g;
+  }
+  let a = s / w;
+  // light that bounces between pale surfaces fills the corners a little
+  return max(a, ((a * 0.484 - 1.276) * a + 1.792) * a);
+}
+fn hitAt(what: vec4u, tint: vec4f, depth: f32, px: vec2f) -> Hit {
+  let ray = rayAt(px);
+  let z = 0.1 / depth;
+  let rn = unocta(vec2f(what.xy & vec2u(4095u)) / 4094.0 * 2.0 - 1.0);
+  let body = what.z | ((what.w & 63u) << 16u);
+  let chip = (what.w & 8192u) != 0u;
+  var n = rn;
+  if (chip) { n = qrot(chipPoses[body].q, rn); } else if (body != 0u) { n = qrot(poses[body].q, rn); }
+  // the next pixel's ray meets the same plane there
+  let nr = dot(n, ray);
+  let soft = select(nr, select(-0.02, 0.02, nr > 0.0), abs(nr) < 0.02);
+  let sx = F.right * (2.0 * F.tan.x / F.size.x); let sy = F.up * (-2.0 * F.tan.y / F.size.y);
+  let wx = z * (sx - ray * dot(n, sx) / soft); let wy = z * (sy - ray * dot(n, sy) / soft);
+  let r = ((what.x >> 12u) << 4u) | (what.y >> 12u);
+  return Hit(F.eye + ray * z, rn, tint.rgb, tint.a * occlusionAt(px, z), body, (what.w >> 6u) & 31u, (what.w & 2048u) != 0u, (what.w & 4096u) != 0u, chip, false, f32(r) / 255.0, wx, wy);
+}
+fn alike(a: vec4u, b: vec4u) -> bool {
+  if (all(a == b)) { return true; }
+  if ((a.w & 0x7c0u) != (b.w & 0x7c0u)) { return false; }
+  let n = dot(unocta(vec2f(a.xy & vec2u(4095u)) / 4094.0 * 2.0 - 1.0), unocta(vec2f(b.xy & vec2u(4095u)) / 4094.0 * 2.0 - 1.0));
+  if ((a.w & 4096u) != 0u) { return n > 0.5; }
+  return a.z == b.z && a.w == b.w && n > 0.97;
+}
+const AT = array<vec2f, 4>(vec2f(.375, .125), vec2f(.875, .375), vec2f(.125, .625), vec2f(.625, .875));
+@fragment fn fsLight(i: SkyV) -> @location(0) vec4f {
+  let p = vec2i(i.clip.xy);
+  var what: array<vec4u, 4>; var depth: array<f32, 4>; var done = 0u;
+  for (var k = 0u; k < 4u; k++) { depth[k] = textureLoad(depths, p, k); what[k] = textureLoad(notes, p, k); }
+  var sum = vec3f(0); var weight = 0.0; var nearest = 0.0;
+  for (var k = 0u; k < 4u; k++) {
+    if ((done & (1u << k)) != 0u) { continue; }
+    var count = 1.0;
+    var at = AT[k];
+    for (var j = k + 1u; j < 4u; j++) {
+      if ((done & (1u << j)) != 0u) { continue; }
+      if ((depth[k] == 0.0) != (depth[j] == 0.0)) { continue; }
+      if (depth[k] == 0.0 || alike(what[k], what[j])) { done |= 1u << j; count += 1.0; }
+    }
+    var c: vec3f;
+    if (depth[k] == 0.0) { c = skyAt(rayAt(vec2f(p) + 0.5)); }
+    else { c = light(hitAt(what[k], textureLoad(tints, p, k), depth[k], vec2f(p) + at)).rgb; nearest = max(nearest, depth[k]); }
+    // bright samples count less, otherwise edges against the sky stay jagged
+    let w = count / (1.0 + luma(c));
+    sum += c * w; weight += w;
+  }
+  let pane = textureLoad(panes, p, 0);
+  var col = sum / weight * pane.a + pane.rgb;
+  if (F.flashes > 0.0) {
+    let ray = normalize(rayAt(i.clip.xy));
+    let z = 0.1 / max(nearest, 1e-7);
+    for (var k = 0u; k < u32(F.flashes); k++) {
+      let e = F.flash[k].xyz - F.eye;
+      let t = dot(e, ray);
+      if (t < 0.0 || t * dot(ray, F.fwd) > z + 1.0) { continue; }
+      let d2 = dot(e, e) - t * t;
+      col += vec3f(1, .72, .4) * F.flash[k].w * (30.0 * exp(-d2 * 3.0) + 1.5 * exp(-d2 * 0.25));
+    }
+  }
+  return vec4f(col, 1);
+}
+`
+
+export const depthOnly = /* wgsl */ `
+struct Pose { pos: vec3f, coat: f32, q: vec4f }
+struct ChipPose { pos: vec3f, size: f32, q: vec4f }
+@group(0) @binding(0) var<uniform> M: mat4x4f;
+@group(0) @binding(1) var<storage, read> poses: array<Pose>;
+@group(0) @binding(2) var<storage, read> chipPoses: array<ChipPose>;
+fn qrot(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
+@vertex fn vs(@location(0) p: vec3f, @location(1) body: u32) -> @builtin(position) vec4f {
+  if (body == 0u) { return M * vec4f(p, 1); }
+  let P = poses[body];
+  return M * vec4f(P.pos + qrot(P.q, p), 1);
+}
+// a chip's shadow is a box about its size
+@vertex fn vsChip(@builtin(vertex_index) i: u32, @builtin(instance_index) c: u32) -> @builtin(position) vec4f {
+  let P = chipPoses[c];
+  let k = vec3f(f32(i & 1u), f32((i >> 1u) & 1u), f32(i >> 2u)) - 0.5;
+  if (P.size < 0.06) { return vec4f(0, 0, 0, 0); }
+  return M * vec4f(P.pos + qrot(P.q, k * P.size * vec3f(.8, .5, .6)), 1);
+}
+`
+
+/** Ambient occlusion at half size (GTAO after Jimenez et al.), then a blur that keeps to the surface. */
+export const gtao = /* wgsl */ `
+${frame}
+@group(0) @binding(0) var<uniform> F: Frame;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var dstDepth: texture_storage_2d<r32float, write>;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba8unorm, write>;
+@group(0) @binding(4) var ao: texture_2d<f32>;
+
+// metres in front of the camera at half size
+@compute @workgroup_size(8, 8) fn shrink(@builtin(global_invocation_id) id: vec3u) {
+  let top = vec2i(textureDimensions(src)) - 1;
+  let p = vec2i(id.xy) * 2;
+  var d = 0.0;
+  for (var k = 0; k < 4; k++) { d = max(d, textureLoad(src, min(p + vec2i(k & 1, k >> 1), top), 0).r); }
+  textureStore(dstDepth, id.xy, vec4f(select(1e6, 0.1 / max(d, 1e-9), d > 0.0)));
+}
+
+fn at(p: vec2i, z: f32, size: vec2f) -> vec3f { return vec3f(((vec2f(p) + 0.5) / size * 2.0 - 1.0) * vec2f(F.tan.x, -F.tan.y), 1.0) * z; }
+
+const RADIUS = 2.2;
+@compute @workgroup_size(8, 8) fn occlude(@builtin(global_invocation_id) id: vec3u) {
+  let dims = vec2i(textureDimensions(src));
+  let size = vec2f(dims);
+  let p = vec2i(id.xy);
+  if (any(p >= dims)) { return; }
+  let z = textureLoad(src, p, 0).r;
+  if (z > 3000.0) { textureStore(dst, p, vec4f(1)); return; }
+  let top = dims - 1;
+  let P = at(p, z, size);
+  let zl = textureLoad(src, max(p - vec2i(1, 0), vec2i(0)), 0).r; let zr = textureLoad(src, min(p + vec2i(1, 0), top), 0).r;
+  let zt = textureLoad(src, max(p - vec2i(0, 1), vec2i(0)), 0).r; let zb = textureLoad(src, min(p + vec2i(0, 1), top), 0).r;
+  let ex = select(P - at(p - vec2i(1, 0), zl, size), at(p + vec2i(1, 0), zr, size) - P, abs(zr - z) < abs(zl - z));
+  let ey = select(P - at(p - vec2i(0, 1), zt, size), at(p + vec2i(0, 1), zb, size) - P, abs(zb - z) < abs(zt - z));
+  var n = normalize(cross(ex, ey));
+  let v = normalize(-P);
+  if (dot(n, v) < 0.0) { n = -n; }
+  let pixels = min(RADIUS / z * size.y / (2.0 * F.tan.y), size.y * 0.16);
+  let cell = u32((p.x & 3) * 4 + (p.y & 3));
+  let turn = (f32((cell * 7u + 3u) % 16u) + 0.5) / 16.0;
+  let jitter = (f32((cell * 11u + 5u) % 16u) + 0.5) / 16.0;
+  var seen = 0.0;
+  const SLICES = 3u; const STEPS = 5u;
+  for (var s = 0u; s < SLICES; s++) {
+    let phi = (f32(s) + turn) / f32(SLICES) * PI;
+    let dir = vec3f(cos(phi), sin(phi), 0);
+    let od = dir - dot(dir, v) * v;
+    let axis = normalize(cross(od, v));
+    let pn = n - axis * dot(n, axis);
+    let l = length(pn);
+    let cosN = saturate(dot(pn, v) / l);
+    let g = sign(dot(od, pn)) * acos(cosN);
+    let low = vec2f(cos(g + PI / 2.0), cos(g - PI / 2.0));
+    var h = low;
+    for (var k = 0u; k < STEPS; k++) {
+      let t = (f32(k) + jitter) / f32(STEPS);
+      let o = vec2f(dir.x, -dir.y) * max(t * t * pixels, f32(k) + 1.0);
+      let a = clamp(p + vec2i(round(o)), vec2i(0), top); let b = clamp(p - vec2i(round(o)), vec2i(0), top);
+      let da = at(a, textureLoad(src, a, 0).r, size) - P; let db = at(b, textureLoad(src, b, 0).r, size) - P;
+      let la = length(da); let lb = length(db);
+      h.x = max(h.x, mix(low.x, dot(da / la, v), saturate(2.0 - 2.0 * la / RADIUS)));
+      h.y = max(h.y, mix(low.y, dot(db / lb, v), saturate(2.0 - 2.0 * lb / RADIUS)));
+    }
+    let h0 = -acos(clamp(h.y, -1.0, 1.0)); let h1 = acos(clamp(h.x, -1.0, 1.0));
+    let a0 = (cosN + 2.0 * h0 * sin(g) - cos(2.0 * h0 - g)) / 4.0;
+    let a1 = (cosN + 2.0 * h1 * sin(g) - cos(2.0 * h1 - g)) / 4.0;
+    seen += l * (a0 + a1);
+  }
+  textureStore(dst, p, vec4f(saturate(seen / f32(SLICES))));
+}
+@group(0) @binding(5) var near: texture_2d<f32>;
+@compute @workgroup_size(8, 8) fn blur(@builtin(global_invocation_id) id: vec3u) {
+  let dims = vec2i(textureDimensions(ao));
+  let p = vec2i(id.xy);
+  if (any(p >= dims)) { return; }
+  let z = textureLoad(near, p, 0).r;
+  // slope of the surface, so that a tilted wall counts as one surface
+  let gx = textureLoad(near, min(p + vec2i(1, 0), dims - 1), 0).r - z; let hx = z - textureLoad(near, max(p - vec2i(1, 0), vec2i(0)), 0).r;
+  let gy = textureLoad(near, min(p + vec2i(0, 1), dims - 1), 0).r - z; let hy = z - textureLoad(near, max(p - vec2i(0, 1), vec2i(0)), 0).r;
+  let slope = vec2f(select(hx, gx, abs(gx) < abs(hx)), select(hy, gy, abs(gy) < abs(hy)));
+  var s = 0.0; var w = 0.0;
+  for (var y = -2; y < 2; y++) { for (var x = -2; x < 2; x++) {
+    let q = clamp(p + vec2i(x, y), vec2i(0), dims - 1);
+    let e = textureLoad(near, q, 0).r - z - dot(slope, vec2f(f32(x), f32(y)));
+    let k = exp(-abs(e) / (0.004 * z + 0.02));
+    s += textureLoad(ao, q, 0).r * k; w += k;
+  } }
+  textureStore(dst, p, vec4f(s / max(w, 1e-4)));
+}
+`
+
+/** Nearest depth of every pixel. */
+export const nearest = /* wgsl */ `
+@group(0) @binding(0) var samples: texture_depth_multisampled_2d;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0, 1); }
+@fragment fn fs(@builtin(position) c: vec4f) -> @location(0) f32 {
+  let p = vec2i(c.xy);
+  return max(max(textureLoad(samples, p, 0), textureLoad(samples, p, 1)), max(textureLoad(samples, p, 2), textureLoad(samples, p, 3)));
+}
+`
+
+export const bloom = /* wgsl */ `
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var add: texture_2d<f32>;
+@group(0) @binding(2) var s: sampler;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba16float, write>;
+override FIRST = false;
+@compute @workgroup_size(8, 8) fn down(@builtin(global_invocation_id) id: vec3u) {
+  let size = vec2f(textureDimensions(dst));
+  let uv = (vec2f(id.xy) + 0.5) / size; let e = 0.5 / size;
+  var c = vec3f(0); var w = 0.0;
+  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
+    let q = textureSampleLevel(src, s, uv + vec2f(f32(x), f32(y)) * e * 1.5, 0.0).rgb;
+    var k = f32((2 - abs(x)) * (2 - abs(y)));
+    if (FIRST) { k /= 1.0 + max(q.r, max(q.g, q.b)); }
+    c += min(q, vec3f(60)) * k; w += k;
+  } }
+  textureStore(dst, id.xy, vec4f(c / w, 1));
+}
+@compute @workgroup_size(8, 8) fn up(@builtin(global_invocation_id) id: vec3u) {
+  let size = vec2f(textureDimensions(dst));
+  let uv = (vec2f(id.xy) + 0.5) / size; let e = 1.0 / vec2f(textureDimensions(add));
+  var c = vec3f(0);
+  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
+    c += textureSampleLevel(add, s, uv + vec2f(f32(x), f32(y)) * e, 0.0).rgb * f32((2 - abs(x)) * (2 - abs(y))) / 16.0;
+  } }
+  textureStore(dst, id.xy, vec4f(mix(textureSampleLevel(src, s, uv, 0.0).rgb, c, 0.6), 1));
+}
+`
+
+export const finish = /* wgsl */ `
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var glow: texture_2d<f32>;
+@group(0) @binding(2) var s: sampler;
+struct V { @builtin(position) clip: vec4f, @location(0) uv: vec2f }
+@vertex fn vs(@builtin(vertex_index) i: u32) -> V {
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+  return V(vec4f(p * 2.0 - 1.0, 0, 1), vec2f(p.x, 1.0 - p.y));
+}
+fn curve(x: vec3f) -> vec3f {
+  let x2 = x * x; let x4 = x2 * x2;
+  return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+}
+// AgX after Troy Sobotka, fitted by Benjamin Wrensch
+fn agx(c: vec3f) -> vec3f {
+  let a = mat3x3f(.842479062253094, .0423282422610123, .0423756549057051, .0784335999999992, .878468636469772, .0784336, .0792237451477643, .0791661274605434, .879142973793104);
+  let b = mat3x3f(1.19687900512017, -.0528968517574562, -.0529716355144438, -.0980208811401368, 1.15190312990417, -.0980434501171241, -.0990297440797205, -.0989611768448433, 1.15107367264116);
+  let v = clamp(log2(max(a * c, vec3f(1e-10))), vec3f(-12.47393), vec3f(4.026069));
+  var o = curve((v + 12.47393) / 16.5);
+  // a little contrast and colour, as a camera's picture profile adds
+  let l = dot(o, vec3f(.2126, .7152, .0722));
+  o = pow(max(o, vec3f(0)), vec3f(1.2)) * 1.07;
+  o = l + (o - dot(o, vec3f(.2126, .7152, .0722))) * 1.15 + (dot(o, vec3f(.2126, .7152, .0722)) - l);
+  return b * o;
+}
+@fragment fn fs(i: V) -> @location(0) vec4f {
+  var c = textureLoad(src, vec2i(i.clip.xy), 0).rgb;
+  c = mix(c, textureSampleLevel(glow, s, i.uv, 0.0).rgb, 0.045);
+  let e = i.uv - 0.5;
+  c *= 1.0 - 0.35 * dot(e, e);
+  let o = saturate(agx(c));
+  let g = fract(52.9829189 * fract(dot(i.clip.xy, vec2f(.06711056, .00583715)))) - 0.5;
+  return vec4f(o + g / 255.0, 1);
+}
+`

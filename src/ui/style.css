@@ -1,0 +1,345 @@
+/* Flat labels, like the engraved laminate plates on switchgear: dark face, white core, inverted for what is on.
+   Pink is surveyors' marking paint, the one colour that sky, concrete, brick and grass never have. */
+.ui {
+  --face: #2a3238;
+  --edge: #4d5961;
+  --core: #f3f5f4;
+  --dim: #aeb9bf;
+  --mark: #ff5c8d;
+  --gap: 0.5rem;
+  --inset: 1rem;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(var(--inset), env(safe-area-inset-top)) max(var(--inset), env(safe-area-inset-right))
+    max(var(--inset), env(safe-area-inset-bottom)) max(var(--inset), env(safe-area-inset-left));
+  font: 700 0.9375rem/1.2 'DIN Alternate', Bahnschrift, 'Roboto Condensed', 'Arial Narrow', sans-serif;
+  color: var(--core);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.ui *,
+.ui *::before {
+  box-sizing: border-box;
+}
+.ui [hidden] {
+  display: none !important;
+}
+.ui.off {
+  visibility: hidden;
+}
+.ui-still * {
+  cursor: none !important;
+}
+.ui .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.ui button {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.25rem;
+  padding: 0 0.8rem;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.ui button:hover {
+  background: var(--edge);
+}
+.ui :is(.views, .speeds) button[aria-pressed='true'] {
+  background: var(--core);
+  color: var(--face);
+}
+.ui :is(button, .line):focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+  z-index: 1;
+}
+.ui .icon {
+  width: 2.5rem;
+  padding: 0;
+}
+.ui svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.ui svg.solid {
+  fill: currentColor;
+  stroke: none;
+}
+
+.ui :is(.scenes, .views, .speeds, .tools, .player) {
+  display: flex;
+  pointer-events: auto;
+  background: var(--face);
+  border-radius: 3px;
+}
+.ui :is(.scenes, .views, .speeds, .tools) button {
+  border-radius: 3px;
+}
+
+.ui .scenes {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ui .scene {
+  height: 3.25rem;
+  flex: none;
+  justify-content: flex-start;
+  gap: 0.7rem;
+  padding: 0 0.95rem 0 0.5rem;
+}
+.ui .scene:not(:has(img)) {
+  padding-left: 0.95rem;
+}
+.ui .scene img {
+  width: 4rem;
+  height: 2.5rem;
+  object-fit: cover;
+  border-radius: 2px;
+  opacity: 0.6;
+}
+.ui .scene:not([aria-current='true'], :hover) {
+  color: var(--dim);
+}
+.ui .scene:is([aria-current='true'], :hover) img {
+  opacity: 1;
+}
+.ui .scene[aria-current='true'] img {
+  outline: 2px solid var(--core);
+}
+.ui .words {
+  display: grid;
+  gap: 0.1rem;
+}
+.ui .name {
+  font-size: 1.0625rem;
+}
+.ui .blurb {
+  display: none;
+  font: 500 0.8125rem/1.2 'Avenir Next', 'Segoe UI', Roboto, sans-serif;
+  color: var(--dim);
+  max-width: 27rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui [aria-current='true'] .blurb {
+  display: block;
+}
+
+.ui .deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--gap);
+}
+.ui .views {
+  justify-self: start;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ui .speeds button {
+  min-width: 2.75rem;
+  padding: 0 0.6rem;
+}
+.ui .player {
+  grid-column: 1 / -1;
+  align-items: center;
+  height: 3.25rem;
+}
+.ui .play {
+  width: 3.25rem;
+  height: 100%;
+  border-radius: 3px;
+}
+.ui .play svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.ui .clock {
+  min-width: 8.6rem;
+  padding: 0 1rem;
+  text-align: right;
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+.ui .total {
+  color: var(--dim);
+}
+
+.ui .line {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  margin: 0 0.25rem;
+  cursor: ew-resize;
+  touch-action: none;
+  border-radius: 2px;
+}
+.ui .line > * {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+}
+.ui canvas {
+  top: 0.375rem;
+  width: 100%;
+  height: calc(100% - 0.75rem);
+  color: var(--dim);
+}
+.ui :is(.rail, .ready, .played) {
+  top: calc(50% - 1.5px);
+  width: 100%;
+  height: 3px;
+  background: var(--edge);
+  transform-origin: 0 0;
+}
+.ui .ready {
+  background: var(--core);
+  transform: scaleX(0);
+}
+.ui .played {
+  background: var(--mark);
+  transform: scaleX(0);
+}
+.ui .head {
+  top: 0;
+  width: 0;
+  height: 100%;
+}
+.ui .head::before {
+  content: '';
+  position: absolute;
+  inset: 0.25rem auto 0.25rem -1.5px;
+  width: 3px;
+  background: var(--mark);
+  box-shadow: 0 0 0 1.5px var(--face);
+}
+.ui .line:hover .head::before,
+.ui .line.held .head::before {
+  inset: 0 auto 0 -1.5px;
+}
+.ui .note {
+  top: calc(50% + 0.35rem);
+  font: 500 0.8125rem/1.1 'Avenir Next', 'Segoe UI', Roboto, sans-serif;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ui.failed .deck {
+  display: none;
+}
+.ui .fail {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(26rem, 100% - 2rem);
+  padding: 1.25rem 1.375rem 1.375rem;
+  pointer-events: auto;
+  background: var(--face);
+  border-radius: 3px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.ui .fail p {
+  margin: 0 0 1.125rem;
+  font: 500 1rem/1.5 'Avenir Next', 'Segoe UI', Roboto, sans-serif;
+}
+.ui .fail button {
+  width: max-content;
+  border-radius: 3px;
+  background: var(--core);
+  color: var(--face);
+}
+
+@media (max-width: 1100px) {
+  .ui [aria-current='true'] .blurb {
+    display: none;
+  }
+}
+@media (max-width: 720px), (max-height: 480px) {
+  .ui {
+    --inset: 0.625rem;
+    --gap: 0.375rem;
+  }
+  .ui .scene {
+    height: 2.75rem;
+    gap: 0.5rem;
+  }
+  .ui .scene img {
+    width: 2.75rem;
+    height: 2rem;
+  }
+  .ui .name {
+    font-size: 1rem;
+  }
+}
+@media (max-width: 720px) {
+  .ui .deck {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ui .views {
+    grid-column: 1 / -1;
+  }
+  .ui .speeds {
+    justify-self: start;
+  }
+  .ui :is(.views, .speeds, .tools) button {
+    height: 2.75rem;
+    min-width: 2.75rem;
+  }
+  .ui .player {
+    position: relative;
+    height: 4.5rem;
+  }
+  .ui .line {
+    margin-right: 0.875rem;
+  }
+  .ui .line > * {
+    margin-top: 0.625rem;
+  }
+  .ui canvas {
+    height: calc(100% - 1.75rem);
+    top: 0.625rem;
+  }
+  .ui .head {
+    height: calc(100% - 0.75rem);
+  }
+  .ui .clock {
+    position: absolute;
+    right: 0.875rem;
+    top: 0.4375rem;
+    padding: 0;
+    font-size: 0.875rem;
+    pointer-events: none;
+  }
+}
+@media (min-width: 2200px) and (min-height: 1200px) {
+  .ui {
+    zoom: 1.25;
+  }
+}

@@ -1,0 +1,136 @@
+import type { PlayerState } from './contracts'
+import { openGPU } from './gpu'
+import { Renderer } from './render/renderer'
+import { SCENES } from './scenes'
+import type { Demolition } from './scenes/scene'
+import { Show } from './show'
+import { Orbit } from './ui/orbit'
+import { Sound } from './ui/sound'
+import { UI } from './ui/ui'
+
+const canvas = document.createElement('canvas')
+canvas.id = 'view'
+document.body.prepend(canvas)
+const orbit = new Orbit(canvas)
+const sound = new Sound()
+const state: PlayerState = { duration: 1, ready: 0, time: 0, playing: true, speed: 1, sound: sound.enabled }
+
+let device: GPUDevice
+let renderer: Renderer
+let scene: Demolition
+let show: Show | null = null
+let stop = new AbortController()
+let busy = false // a frame is being simulated
+let live = true // following the simulation as it goes
+let dirty = true
+
+const actions = {
+  scene(id: string) { if (id !== scene?.id) void open(id) },
+  seek(t: number) { live = false; state.time = t; dirty = true },
+  play(on: boolean) { state.playing = on },
+  speed(x: number) { state.speed = x },
+  view(name: string) { orbit.set(scene.views[name], 1.6) },
+  sound(on: boolean) { state.sound = sound.enabled = on },
+}
+const ui = new UI(document.body, SCENES.map(({ id, name, blurb }) => ({ id, name, blurb, preview: `./previews/${id}.jpg` })), [], actions)
+
+async function open(id: string) {
+  stop.abort()
+  stop = new AbortController()
+  const mine = stop
+  scene = SCENES.find(s => s.id === id) ?? SCENES[0]
+  history.replaceState(null, '', '#' + scene.id)
+  ui.setScene(scene.id)
+  const views = Object.keys(scene.views)
+  ui.setViews(views, views[0])
+  ui.setTrack(null)
+  sound.setTrack(null)
+  while (busy) await new Promise(r => setTimeout(r, 5))
+  show?.destroy()
+  show = null
+  await device.queue.onSubmittedWorkDone()
+  orbit.set(scene.views[views[0]])
+  live = true
+  Object.assign(state, { duration: scene.seconds, ready: 0, time: 0, playing: true, busy: 'Putting up the building' })
+  const next = await Show.load(device, renderer, scene, mine.signal, s => (state.busy = s))
+  if (!next || mine.signal.aborted) return next?.destroy()
+  show = next
+  state.busy = undefined
+  ui.setTrack(show.track)
+  sound.setTrack(show.track)
+}
+
+async function simulate() {
+  const s = show
+  if (!s || busy || s.done >= s.frames) return
+  busy = true
+  try {
+    await s.advance()
+    if (s === show) {
+      state.ready = s.done >= s.frames ? scene.seconds : (s.done - 1) / 30
+      dirty = true
+      // once everything is known the film starts over, at full speed
+      if (s.done >= s.frames && live) { live = false; state.time = 0; state.playing = true }
+    }
+  } finally { busy = false }
+}
+
+let last = 0
+let underway = 0
+let seen = -1
+function tick(now: number) {
+  requestAnimationFrame(tick)
+  const dt = Math.min(0.1, (now - last) / 1000)
+  last = now
+  orbit.update(dt)
+  void simulate()
+  const s = show
+  if (s) {
+    if (live) state.time = state.ready
+    else if (state.playing) {
+      const end = state.ready
+      state.time += dt * state.speed
+      if (state.time >= end) state.time = end < scene.seconds ? end : 0
+    }
+  }
+  sound.update(state.time, state.playing && !live && !!s, state.speed, orbit.camera.eye, orbit.camera.target)
+  ui.update(state)
+  if (!s || !s.done || underway > 1) return
+  const ratio = Math.min(2, devicePixelRatio)
+  const w = Math.round(canvas.clientWidth * ratio)
+  const h = Math.round(canvas.clientHeight * ratio)
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; dirty = true }
+  if (orbit.touched !== seen) { seen = orbit.touched; dirty = true }
+  picture()
+}
+
+function picture() {
+  const s = show!
+  dirty = false
+  const enc = device.createCommandEncoder()
+  s.seek(enc, state.time, renderer.sunDir)
+  renderer.draw(enc, context.getCurrentTexture().createView(), canvas.width, canvas.height, {
+    camera: orbit.camera, poses: s.poses, rest: s.rest, time: state.time, dust: s.dust, flashes: s.flashes(state.time),
+  })
+  device.queue.submit([enc.finish()])
+  underway++
+  void device.queue.onSubmittedWorkDone().then(() => underway--)
+}
+
+const context = canvas.getContext('webgpu')!
+try {
+  device = await openGPU()
+  const format = navigator.gpu.getPreferredCanvasFormat()
+  context.configure({ device, format, alphaMode: 'opaque' })
+  void device.lost.then(i => { if (i.reason !== 'destroyed') ui.fail('The graphics card stopped answering. Reload the page to try again.') })
+  state.busy = 'Loading textures and sky'
+  ui.update(state)
+  renderer = await Renderer.create(device, format)
+  Object.assign(window, { demo: { state, orbit, actions, device, renderer, scenes: SCENES, get show() { return show }, get dirty() { return dirty }, draw: (t: number) => { live = false; state.playing = false; state.time = t; picture(); return device.queue.onSubmittedWorkDone() } } })
+  addEventListener('hashchange', () => actions.scene(location.hash.slice(1)))
+  requestAnimationFrame(tick)
+  await open(location.hash.slice(1))
+} catch (e) {
+  console.error(e)
+  ui.fail(e instanceof Error ? e.message : String(e))
+}
