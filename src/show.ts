@@ -35,6 +35,7 @@ export class Show {
   private recorder: DustRecorder
   private painter: DustVolumePainter
   private raw: { peak: number }
+  private tonnes: number
   private gone = false
 
   static async load(device: GPUDevice, renderer: Renderer, scene: Demolition, stop: AbortSignal, say: (s: string) => void): Promise<Show | null> {
@@ -74,19 +75,28 @@ export class Show {
     const n = this.frames
     this.track = { blasts: model.blasts, rumble: new Float32Array(n), crack: new Float32Array(n), glass: new Float32Array(n), center: this.ears.track.center }
     this.raw = { peak: 1 }
+    this.tonnes = built.mass.reduce((a, b) => a + b, 0) / 1000
   }
 
-  /** Simulates and records one more frame. Resolves when it is done. */
+  /** Simulates and records one more frame. Resolves when it is done. The work comes in portions, so that the picture
+   *  can still follow the hand in between. */
   async advance(): Promise<void> {
-    const { device, done } = this
-    const enc = device.createCommandEncoder()
-    if (done) {
-      this.solver.frame(enc)
-      this.chips.step(enc)
-    }
-    else this.solver.pack(enc)
-    this.tape.record(enc, this.solver.tape, done)
-    const heard = this.ears.listen(enc, this.solver.stats, done)
+    const { device, done, solver } = this
+    const PART = 2
+    let enc = device.createCommandEncoder()
+    if (done)
+      for (let k = 0; k < solver.substeps; k += PART) {
+        solver.frame(enc, k, k + PART)
+        if (k + PART >= solver.substeps) break
+        device.queue.submit([enc.finish()])
+        await device.queue.onSubmittedWorkDone()
+        if (this.gone) return
+        enc = device.createCommandEncoder()
+      }
+    else solver.pack(enc)
+    if (done) this.chips.step(enc)
+    this.tape.record(enc, solver.tape, done)
+    const heard = this.ears.listen(enc, solver.stats, done)
     this.sim.step(enc, 1 / FPS)
     this.recorder.record(enc, done)
     device.queue.submit([enc.finish()])
@@ -100,9 +110,9 @@ export class Show {
   private level(frame: number) {
     const t = this.ears.track
     const curve = (x: number, full: number) => Math.min(1.2, (x / full) ** 0.45)
-    this.track.rumble[frame] = curve(t.rumble[frame], 60000)
-    this.track.crack[frame] = curve(t.crack[frame], 150)
-    this.track.glass[frame] = curve(t.glass[frame], 40)
+    this.track.rumble[frame] = curve(t.rumble[frame], 1.2 * this.tonnes)
+    this.track.crack[frame] = curve(t.crack[frame], 0.38 * this.tonnes ** 0.667)
+    this.track.glass[frame] = curve(t.glass[frame], 2 + 0.02 * this.tonnes ** 0.667)
     this.raw.peak = Math.max(this.raw.peak, t.rumble[frame])
   }
   get loudest() { return { ...this.raw, crack: Math.max(...this.ears.track.crack), glass: Math.max(...this.ears.track.glass), broken: this.ears.broken } }
@@ -124,6 +134,20 @@ export class Show {
       if (t >= 0 && t < 0.09) out.push({ pos: b.pos, strength: Math.exp(-t / 0.018) * Math.min(1.5, b.charge) })
     }
     return out.sort((a, b) => b.strength - a.strength).slice(0, 16)
+  }
+
+  /** How far the ground moves the camera at a moment: the shaking of the heap, a little later further away. */
+  shake(time: number, eye: Vec3): Vec3 {
+    const r = this.track.rumble
+    const c = this.track.center
+    const at = (time - Math.hypot(...eye) / 900) * FPS
+    let sum = 0
+    for (let k = -3; k <= 3; k++) sum += r[Math.min(Math.max(Math.round(at) + k, 0), Math.max(0, this.done - 1))] / 7
+    const f = Math.max(0, Math.min(Math.round(at), this.done - 1)) * 3
+    const far = Math.hypot(eye[0] - c[f], eye[1] - c[f + 1], eye[2] - c[f + 2])
+    const a = 0.004 * Math.max(0, sum - 0.25) * Math.min(1.5, 70 / Math.max(20, far))
+    const wave = (p: number) => Math.sin(time * 47 + p) * 0.5 + Math.sin(time * 71 + p * 2.3) * 0.32 + Math.sin(time * 29 + p * 1.7) * 0.4
+    return [a * wave(0), a * wave(2.1), a * 0.6 * wave(4.4)]
   }
 
   /** for tests */

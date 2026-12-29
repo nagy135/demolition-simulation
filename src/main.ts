@@ -1,4 +1,4 @@
-import type { PlayerState } from './contracts'
+import type { PlayerState, Vec3 } from './contracts'
 import { openGPU } from './gpu'
 import { Renderer } from './render/renderer'
 import { SCENES } from './scenes'
@@ -57,6 +57,7 @@ async function open(id: string) {
   while (busy) await new Promise(r => setTimeout(r, 5))
   show?.destroy()
   show = null
+  shown = ''
   await device.queue.onSubmittedWorkDone()
   orbit.set(scene.views[views[0]])
   live = true
@@ -103,19 +104,31 @@ function tick(now: number) {
   sound.update(state.time, state.playing && !live && !!s, state.speed, orbit.camera.eye, orbit.camera.target)
   ui.update(state)
   if (!s || !s.done || underway > 1) return
+  // while the rest is still being computed every second picture will do
+  if (s.done < s.frames && !debug.hold && now - drawn < 30) return
   const ratio = Math.min(2, devicePixelRatio)
   const w = Math.round(canvas.clientWidth * ratio)
   const h = Math.round(canvas.clientHeight * ratio)
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
-  picture()
+  // the same picture twice would only cost power
+  const { eye, target, fov } = orbit.camera
+  const key = [state.time, state.dust, w, h, s.done === 1, fov, ...eye, ...target].join()
+  if (key !== shown) { picture(); drawn = now }
+  shown = key
 }
+let shown = ''
+let drawn = 0
 
 function picture() {
   const s = show!
   const enc = device.createCommandEncoder()
+  const { eye, target, fov } = orbit.camera
+  const q = s.shake(state.time, eye)
+  const far = Math.hypot(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2])
+  const camera = { eye, target: target.map((x, i) => x + q[i] * far) as Vec3, fov }
   s.seek(enc, state.time, renderer.sunDir)
   renderer.draw(enc, context.getCurrentTexture().createView(), canvas.width, canvas.height, {
-    camera: orbit.camera, poses: s.poses, rest: s.rest, time: state.time, dust: state.dust ? s.dust : undefined, chips: s.chips, flashes: s.flashes(state.time),
+    camera, poses: s.poses, rest: s.rest, time: state.time, dust: state.dust ? s.dust : undefined, chips: s.chips, flashes: s.flashes(state.time),
   })
   device.queue.submit([enc.finish()])
   underway++

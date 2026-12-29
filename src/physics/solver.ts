@@ -382,27 +382,30 @@ export class Solver implements DustInputs {
     }
   }
 
-  /** One recorded frame. */
-  frame(enc: GPUCommandEncoder) {
-    this.lead()
+  /** One recorded frame, or a part of its substeps so that pictures can be drawn in between. */
+  frame(enc: GPUCommandEncoder, from = 0, to = this.substeps) {
     const h = 1 / FPS / this.substeps
-    enc.clearBuffer(this.emitters, 0, 16)
-    enc.clearBuffer(this.buffers.stats)
-    // a building at rest needs no work: it stands exactly as it was drawn until the first charge
-    if (this.time + 1 / FPS < (this.options.quiet ?? 0) && !this.options.rope) {
-      this.time += 1 / FPS
+    if (!from) {
+      this.lead()
+      enc.clearBuffer(this.emitters, 0, 16)
+      enc.clearBuffer(this.buffers.stats)
+      // a building at rest needs no work: it stands exactly as it was drawn until the first charge
+      this.resting = this.time + 1 / FPS < (this.options.quiet ?? 0) && !this.options.rope
+      if (this.resting) this.time += 1 / FPS
+    }
+    if (this.resting) {
+      if (to < this.substeps) return
       this.writeParams(this.substeps - 1, h, true, 1)
-      this.pack(enc)
-      return
-    }
-    for (let k = 0; k < this.substeps; k++) {
-      this.time += h
-      this.writeParams(k, h, true, 1)
-      this.substep(enc, k, true)
-      this.stepIndex++
-    }
-    this.pack(enc)
+    } else
+      for (let k = from; k < to; k++) {
+        this.time += h
+        this.writeParams(k, h, true, 1)
+        this.substep(enc, k, true)
+        this.stepIndex++
+      }
+    if (to >= this.substeps) this.pack(enc)
   }
+  private resting = false
 
   pack(enc: GPUCommandEncoder) {
     const p = enc.beginComputePass()

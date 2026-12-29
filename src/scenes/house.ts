@@ -27,7 +27,7 @@ const BAR = 7
 const GIVE = 1.7
 const ROPE = DROP - BAR
 /** slewing angle of the boom from +x towards +z at certain moments, degrees; it eases from one to the next */
-const SLEW: P2[] = [[0, 60], [2.6, 52], [3.4, 52], [6.7, 72.4], [7, 72.4], [11.7, 40.8], [13, 40.8], [16.4, 66], [16.7, 66], [21.4, 26], [24, 30]]
+const SLEW: P2[] = [[0, 60], [2.6, 52], [3.4, 52], [6.7, 72.4], [7, 72.4], [11.7, 40.8], [13, 40.8], [16.5, 62], [16.7, 62], [22, 26], [26, 30]]
 
 function slew(t: number) {
   let k = 0
@@ -313,7 +313,8 @@ function opening(b: House, wall: Wall, u0: number, v0: number, u1: number, v1: n
   for (let i = 0; i < n; i++) {
     const a = u0 + i * w + f, e = u0 + (i + 1) * w
     if (i) jamb(a - f, true, f, base)
-    b.panel({ at: mad(mad(mad(wall.O, wall.A, a), Y, base), wall.W, -0.125), u: wall.A, v: Y, size: [e - a, v1 - f - base, 0.012], stuff: 'glass', grain: 0.26, detail: 1 })
+    const h = v1 - f - base, rows = h > 1.5 ? 2 : 1
+    for (let j = 0; j < rows; j++) b.window(mad(mad(mad(wall.O, wall.A, (a + e) / 2), Y, base + (h * (j + 0.5)) / rows), wall.W, -0.1225), [(e - a) / 2, h / rows / 2, 0.024], WHITE, [wall.A, Y, wall.W])
   }
 }
 
@@ -347,7 +348,7 @@ function boards(b: House, x0: number, x1: number, z0: number, z1: number, y: num
   }
 }
 
-function timber(b: House, skip = 0) {
+function timber(b: House) {
   const wood = { tint: TIMBER }
   for (const x of RAFTER)
     for (const s of [1, -1]) {
@@ -358,13 +359,13 @@ function timber(b: House, skip = 0) {
         b.box(x - 0.04, x + 0.04, JOIST, FLOOR - 0.025, Math.min(a, e), Math.max(a, e), 'wood', { tint, rand }, g)
       }
     }
-  if (!(skip & 128)) boards(b, -5.26, 5.26, -4.26, 4.26, FLOOR - 0.025, [STAIR, STACK], [0.9, 0.78, 0.6])
-  if (!(skip & 128)) boards(b, -5.26, 5.26, -2.2, 2.2, TOP + 0.16, [STACK], [0.8, 0.74, 0.66])
+  boards(b, -5.26, 5.26, -4.26, 4.26, FLOOR - 0.025, [STAIR, STACK], [0.9, 0.78, 0.6])
+  boards(b, -5.26, 5.26, -2.2, 2.2, TOP + 0.16, [STACK], [0.8, 0.74, 0.66])
 
   // ceilings, one per room
   const xs: P2[] = [[-5.26, WEST - 0.05], [WEST + 0.05, EAST - 0.05], [EAST + 0.05, 5.26]]
   const zs: P2[] = [[0.06, 4.26], [-4.26, -0.06]]
-  if (!(skip & 64)) for (const y of [JOIST, TOP])
+  for (const y of [JOIST, TOP])
     for (const [x0, x1] of xs)
       for (const [z0, z1] of zs) {
         const holes: Rect[] = []
@@ -385,7 +386,6 @@ function timber(b: House, skip = 0) {
   for (const d of middle) b.long(d[0] - 0.15 - 5.26, d[2] + 0.15 - 5.26, Y0 + d[3], Y0 + d[3] + 0.1625, -0.06, 0.06, 'concrete', { mat: MAT.PLASTER, tint: WHITE }, 0.8)
 
   const wall = (at: Vec3, u: Vec3, L: number, y0: number, y1: number, doors: P2[], T = 0.1) => {
-    if (skip & 32) return
     const n = cross(u, Y)
     const look = (s: number) => ({ tint: paper(add([at[0], y0 + 0.5, at[2]], add(mul(u, L / 2), mul(n, s * 0.3)))).tint })
     b.panel({ at: [at[0], y0, at[2]], u, v: Y, size: [L, y1 - y0, T], stuff: 'partition', grain: 0.36, detail: 0.2, holes: doors.map(([a, w]): Rect => [a, 0, a + w, 2.08]), front: look(1), back: look(-1) })
@@ -724,9 +724,15 @@ function tilted(b: Builder, id: number, up: Vec3, draw: (w: MeshWriter, body: nu
  *  given what it needs to go through one the way the real thing does. */
 const BALL = 16000
 
-function crane(b: Builder) {
+function crane(b: House) {
   const base = ghost(b, [SITE[0], 0, SITE[2]])
   craneBase(b.mesh, base)
+  // rubble comes to rest against the tracks
+  for (const z of [-1.7, 0, 1.7])
+    for (let k = 0; k < 5; k++) {
+      const x = SITE[0] - 2.7 + k * 1.08, h = z ? 1.12 : 1.3, w = z ? 0.38 : 0.95
+      if (z || (k > 0 && k < 4)) b.prism([[x, 0], [x + 1.08, 0], [x + 1.08, h], [x, h]], [0, 0, SITE[2] + z], X, Y, Z, -w, w, 'steel', -4, undefined, true)
+    }
   const upper = ghost(b, [SITE[0], CRANE.slewHeight, SITE[2]])
   craneUpper(b.mesh, upper)
 
@@ -771,15 +777,15 @@ function crane(b: Builder) {
   return { base, upper, ball, cable }
 }
 
-function build(skip = 0): Model {
+function build(): Model {
   const b = new House(11)
   // the slab the house stands on stays
   b.panel({ at: [-HX, Y0 / 2, HZ], u: X, v: [0, 0, -1], size: [HX * 2, HZ * 2, Y0], stuff: 'concrete', grain: 0.95, detail: 0.3, fixed: () => true, front: { mat: MAT.WOOD, tint: [0.8, 0.68, 0.52] }, back: {}, edge: { mat: MAT.CONCRETE, tint: [0.85, 0.83, 0.8] } })
   shell(b)
-  if (!(skip & 8)) timber(b, skip)
-  if (!(skip & 4)) roof(b)
-  if (!(skip & 16)) chimney(b)
-  if (!(skip & 2)) furniture(b)
+  timber(b)
+  roof(b)
+  chimney(b)
+  furniture(b)
   const marks = crane(b)
   const built = b.finish()
   // the piece next to the ball only holds the bar, nothing can touch it
@@ -793,7 +799,7 @@ export const houseScene: Demolition = {
   id: 'house',
   name: 'Wrecking Ball',
   blurb: 'A brick house, a crane and six tonnes of steel on a rope',
-  seconds: 24,
+  seconds: 26,
   look: { sky: 'day' },
   views: {
     Street: { eye: [-19, 1.75, 20.5], target: [-6, 5.6, 0], fov: 0.88 },
@@ -805,7 +811,7 @@ export const houseScene: Demolition = {
   },
   dust: { min: [-30, -0.3, -25], cells: [224, 88, 184], cell: 0.27, albedo: [0.72, 0.6, 0.5] },
   place: { kind: 'suburb', clear: { x: 24, z: 17 } },
-  build: q => build(q === 1 ? 0 : q),
+  build: () => build(),
   solver: ({ marks }) => ({
     quiet: 1.6,
     calm: 1.2,
