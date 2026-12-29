@@ -6,7 +6,7 @@ Buildings brought down in the browser: a hotel imploded floor by floor, a concre
 npm start
 ```
 
-This installs what is needed and opens the page. It needs [Node.js](https://nodejs.org) 20 or newer and a current Chrome or Edge (WebGPU) on a computer with a decent graphics card; it was built and tested on an Apple M5 Pro.
+This installs what is needed and opens the page. It needs [Node.js](https://nodejs.org) 20.19 or newer and a current Chrome or Edge (WebGPU) on a computer with a decent graphics card; it was built and tested on an Apple M5 Pro.
 
 ## Controls
 
@@ -28,7 +28,7 @@ While a scene is being computed you already see it happen in slow motion; when t
 - **Structure.** Before the clock starts, the solver finds the load in every joint of the standing building. Charges remove a few columns; everything after that follows from weight, strength and momentum. Nothing is keyframed (`src/physics`).
 - **Solver.** Rigid bodies with vertex block descent on the GPU, 240 steps per second, tens of thousands of pieces, contacts between corners and faces with friction, so that rubble piles up instead of sinking into itself.
 - **Splinters.** Every crack throws small debris that bounces off the pieces and comes to rest on them.
-- **Dust.** An air simulation pushed around by the falling pieces carries the dust that cracks, charges and impacts release. It is stored sparsely and drawn by marching rays through it, with the sun's shadow in the cloud (`src/dust`).
+- **Dust.** An air simulation pushed around by the falling pieces carries the dust that cracks, charges and impacts release. It is stored sparsely and drawn by marching rays through it, with the sun's shadow in the cloud (`src/dust`). What the cloud reaches stays covered in grey: streets, roofs and cars (`fallout` in each scene).
 - **Picture.** Physically based materials, sun shadows, ambient occlusion and image-based light (`src/render`). Each picture depends only on the moment and the camera, so nothing flickers or needs to settle.
 - **Sound.** Synthesised from what the simulation reports: charges, breaking, glass, rubble, each delayed by its distance (`src/ui/sound.ts`).
 
