@@ -142,15 +142,19 @@ function tick(now: number) {
 let shown = ''
 let drawn = 0
 
-/** A film must run smoothly: where the graphics card can't keep up, the pictures get a little coarser and stay so. */
+/** A film must run smoothly: where the graphics card can't keep up, the pictures get a little coarser. If all is well
+ *  for a while, for instance because another program is done, they get finer again, but not over and over. */
 let sharp = 1
 let pace = 16
 let counted = 0
+let tries = 3
 function keepPace(gap: number) {
   if (gap > 250) return // the page was asleep
   pace += (gap - pace) * 0.06
-  if (++counted < 50 || pace < 19 || sharp < 0.6) return
-  sharp *= 0.88
+  counted++
+  if (counted > 50 && pace > 19 && sharp > 0.6) sharp *= 0.88
+  else if (counted > 240 && pace < 17.3 && sharp < 1 && tries) { sharp = Math.min(1, sharp / 0.88); tries-- }
+  else return
   pace = 16
   counted = 0
 }

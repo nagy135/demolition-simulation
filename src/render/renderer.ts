@@ -60,6 +60,8 @@ export class Renderer {
   private radius = 80
   private spread = 200 // reach of the surroundings
   private surroundingsDirty = true
+  private opened = -1 // moment for which the openness was last computed
+  private last = -1
   private targets?: Targets
   private data = new Float32Array(236)
   private uniforms: GPUBuffer
@@ -157,6 +159,7 @@ export class Renderer {
     this.indices = device.createBuffer({ label: 'indices', size: Math.max(16, all.byteLength), usage: GPUBufferUsage.INDEX | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST })
     device.queue.writeBuffer(this.indices, 0, all)
     this.openness.setMeshes(meshes, this.center, this.radius)
+    this.opened = -1
     this.surroundingsDirty = true
   }
 
@@ -294,7 +297,9 @@ export class Renderer {
       }
       pass.end()
     }
-    this.openness.run(enc, f.poses, stamp('openness'))
+    // how open the surroundings of a place are changes slowly: during a film it is enough to look 20 times a second
+    if (f.time !== this.opened && (f.time === this.last || this.opened < 0 || Math.abs(f.time - this.opened) > 0.045)) { this.openness.run(enc, f.poses, stamp('openness')); this.opened = f.time }
+    this.last = f.time
     if (this.surroundingsDirty) { shadowPass(2, false, true); shadowPass(3, false, true); this.surroundingsDirty = false }
     enc.copyTextureToTexture({ texture: this.maps[3] }, { texture: this.maps[1] }, [4096, 4096])
     shadowPass(1, true, false)

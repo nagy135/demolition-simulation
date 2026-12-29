@@ -23,11 +23,14 @@ const HEAD = CRANE.slewHeight + CRANE.boomTip[1]
  *  that tears through tiles and rafters */
 const DROP = 21.3
 const BAR = 7
-/** just above the ball the rope still gives way */
-const GIVE = 1.7
+/** just above the ball the rope still gives way, or timber would lean on it and ride along on the ball */
+const GIVE = 3.2, SOFT = 2
 const ROPE = DROP - BAR
+/** rope let out before the last blow, which goes for what is left of the ground floor */
+const LOWER = 1.2
+const lower = (t: number) => { const s = clamp((t - 18.6) / 2.4, 0, 1); return LOWER * s * s * (3 - 2 * s) }
 /** slewing angle of the boom from +x towards +z at certain moments, degrees; it eases from one to the next */
-const SLEW: P2[] = [[0, 60], [2.6, 52], [3.4, 52], [6.7, 72.4], [7, 72.4], [11.7, 40.8], [13, 40.8], [16.5, 62], [16.7, 62], [22, 26], [26, 30]]
+const SLEW: P2[] = [[0, 60], [2.6, 52], [3.3, 52], [6.8, 77], [7, 77], [11.7, 40.8], [12.6, 40.8], [16.4, 63], [17.2, 63], [22.4, 29], [26, 31]]
 
 function slew(t: number) {
   let k = 0
@@ -223,7 +226,7 @@ function block(b: House, inside: (c: Vec3) => Surface, outside?: (c: Vec3) => Su
 /** Colours of the rooms: storey, front or back, west to east. */
 const PAPER: Vec3[][][] = [
   [[[0.93, 0.86, 0.66], [0.93, 0.92, 0.88], [0.8, 0.88, 0.84]], [[0.78, 0.6, 0.5], [0.86, 0.93, 0.95], [0.9, 0.88, 0.8]]],
-  [[[0.62, 0.74, 0.84], [0.95, 0.93, 0.87], [0.95, 0.78, 0.76]], [[0.72, 0.86, 0.82], [0.9, 0.88, 0.8], [0.84, 0.8, 0.6]]],
+  [[[1, 0.97, 0.86], [0.78, 0.87, 0.93], [0.95, 0.78, 0.76]], [[0.72, 0.86, 0.82], [0.9, 0.88, 0.8], [0.84, 0.8, 0.6]]],
 ]
 function paper(c: Vec3): Surface {
   const s = c[1] > JOIST + 0.1 ? 1 : 0
@@ -671,7 +674,7 @@ function furniture(b: House) {
   chair(3.4, -3.1, Y0, 0, 1, dark)
   cupboard(4.88, 5.22, Y0, 2.1, -3, -1, '-x', oak, 0, MAT.WOOD, 5)
   // bedroom behind the corner that is hit first
-  bed(-3.6, -1.9, 0.35, 2.4, up, oak, [0.55, 0.3, 0.32])
+  bed(-3.6, -1.9, 0.35, 2.4, up, oak, [0.9, 0.8, 0.74])
   cupboard(-5.22, -4.62, up, 2.05, 0.2, 1.8 - 0.15, 'x', pine, 3)
   cupboard(-1.75, -1.3, up, 0.5, 0.2, 0.62, 'z', oak, 1)
   cupboard(-2.1, -1.04, up, 0.8, 3.75, 4.22, '-z', pine, 3)
@@ -764,16 +767,19 @@ function crane(b: House) {
   tilted(b, ball, up, wreckingBall)
   const wire: Surface = { mat: MAT.STEEL, tint: [0.6, 0.58, 0.55], rand: 0.5 }
   b.mesh.tube(mul(up, 1), mul(up, BAR), 0.017, 0.017, wire, 10, ball, false)
-  const foot = R * dot(all[faces[0][0]], n0), parts = 6
-  const level = (k: number) => (k ? GIVE + ((BAR - GIVE) * (k - 1)) / (parts - 1) : foot)
+  const foot = R * dot(all[faces[0][0]], n0), parts = SOFT + 5
+  const level = (k: number) => (k < SOFT ? foot + ((GIVE - foot) * k) / SOFT : GIVE + ((BAR - GIVE) * (k - SOFT)) / (parts - SOFT))
   for (let k = 0; k < parts; k++) {
-    const corner = (i: number, j: number, l: number) => mad(mad(mad(at, up, level(l)), to[0], i * 0.07), to[2], j * 0.07)
+    // it ends in a point, or things would lie down on it
+    const half = (l: number) => (l < parts ? 0.07 : 0.004)
+    const corner = (i: number, j: number, l: number) => mad(mad(mad(at, up, level(l)), to[0], i * half(l)), to[2], j * half(l))
     const v = [corner(-1, -1, k), corner(1, -1, k), corner(1, -1, k + 1), corner(-1, -1, k + 1), corner(-1, 1, k), corner(1, 1, k), corner(1, 1, k + 1), corner(-1, 1, k + 1)]
     weigh(b.convex(v, [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 4, 7, 3]], stuffId('steel'), -3), 50)
   }
 
   const cable = ghost(b, mad(tip(0), ropeDir, ROPE / 2))
-  b.mesh.tube([0, -ROPE / 2, 0], [0, ROPE / 2, 0], 0.017, 0.017, wire, 10, cable, false)
+  // drawn around the middle of the free rope: longer than that, so that it still reaches both ends when some is let out
+  b.mesh.tube([0, -(ROPE + LOWER) / 2, 0], [0, ROPE / 2 + LOWER / 4, 0], 0.017, 0.017, wire, 10, cable, false)
   return { base, upper, ball, cable }
 }
 
@@ -788,10 +794,11 @@ function build(): Model {
   furniture(b)
   const marks = crane(b)
   const built = b.finish()
-  // the piece next to the ball only holds the bar, nothing can touch it
-  const soft = marks.ball + 1
-  for (let i = built.planeStart[soft]; i < built.planeStart[soft + 1]; i++) built.planes[i * 4 + 3] = -10
-  built.points.fill(0, built.pointStart[soft] * 4, built.pointStart[soft + 1] * 4)
+  // nothing touches the lowest parts of the bar
+  for (let soft = marks.ball + 1; soft <= marks.ball + SOFT; soft++) {
+    for (let i = built.planeStart[soft]; i < built.planeStart[soft + 1]; i++) built.planes[i * 4 + 3] = -10
+    built.points.fill(0, built.pointStart[soft] * 4, built.pointStart[soft + 1] * 4)
+  }
   return { built, blasts: [], marks }
 }
 
@@ -800,22 +807,25 @@ export const houseScene: Demolition = {
   name: 'Wrecking Ball',
   blurb: 'A brick house, a crane and six tonnes of steel on a rope',
   seconds: 26,
-  look: { sky: 'day' },
+  look: { sky: 'partly cloudy', skyTurn: 3.6 },
   views: {
-    Street: { eye: [-19, 1.75, 20.5], target: [-6, 5.6, 0], fov: 0.88 },
-    'The hit': { eye: [-13.5, 5.2, 13], target: [-5, 4.4, 2.2], fov: 0.6 },
-    'Crane cab': { eye: [-14.6, 2.8, -10.6], target: [-3, 5, 0], fov: 0.9 },
-    Above: { eye: [17, 21, 21], target: [-2, 3, -1], fov: 0.7 },
-    Garden: { eye: [9, 1.7, -17], target: [-2.5, 4.5, 0], fov: 0.85 },
-    Bedroom: { eye: [-1.3, 4.7, 0.5], target: [-5.2, 4.4, 3.4], fov: 1.15 },
+    Street: { eye: [-15.8, 1.7, 15.2], target: [-6.6, 6.6, 0], fov: 1.0 },
+    'The hit': { eye: [-13.5, 5.2, 13], target: [-5, 4.6, 2.2], fov: 0.62 },
+    'Crane cab': { eye: [-13.5, 3, -9.9], target: [-3.5, 5.6, 0.4], fov: 0.95 },
+    Above: { eye: [17, 19, 21], target: [-2.5, 3, 0], fov: 0.72 },
+    Garden: { eye: [10, 1.7, -15], target: [-2.5, 5, 0], fov: 0.95 },
+    Bedroom: { eye: [-1.25, 4.75, 0.6], target: [-5.2, 4.3, 3.4], fov: 1.15 },
   },
   dust: { min: [-30, -0.3, -25], cells: [224, 88, 184], cell: 0.27, albedo: [0.72, 0.6, 0.5] },
-  place: { kind: 'suburb', clear: { x: 24, z: 17 } },
+  place: { kind: 'suburb', clear: { x: 30, z: 17 } },
   build: () => build(),
-  solver: ({ marks }) => ({
-    quiet: 1.6,
-    calm: 1.2,
-    movers: [{ body: marks!.upper, at: t => ({ p: [SITE[0], CRANE.slewHeight, SITE[2]], q: [0, -Math.sin(slew(t) / 2), 0, Math.cos(slew(t) / 2)] }) }],
-    rope: { body: marks!.ball, top: mul(ropeDir, -BAR), length: ROPE, tip, cable: marks!.cable },
-  }),
+  solver: ({ marks }) => {
+    let now = 0
+    return {
+      quiet: 1.6,
+      calm: 1.2,
+      movers: [{ body: marks!.upper, at: t => ({ p: [SITE[0], CRANE.slewHeight, SITE[2]], q: [0, -Math.sin(slew(t) / 2), 0, Math.cos(slew(t) / 2)] }) }],
+      rope: { body: marks!.ball, top: mul(ropeDir, -BAR), tip: t => tip(now = t), get length() { return ROPE + lower(now) }, cable: marks!.cable },
+    }
+  },
 }

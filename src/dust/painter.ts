@@ -10,7 +10,7 @@ const FLASHES = 24
 /** How the cloud looks. */
 export const LOOK = {
   /** rays per picture are kept below about this; one ray serves 2 x 2 pixels or more */
-  rays: 640e3,
+  rays: 480e3,
   /** how deep the billows are cut into the edges of the cloud, about 0 .. 1.5 */
   carve: 1,
   /** width of the edges that this leaves, 0 .. 1: small is crisp */
