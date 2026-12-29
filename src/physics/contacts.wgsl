@@ -25,6 +25,7 @@ fn clearGrid(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) w
 fn fillGrid(@builtin(global_invocation_id) g: vec3u) {
   let i = g.x;
   if (i >= P.count || i == 0u) { return; }
+  if (stat[i].r.x == stat[i].r.y) { return; } // only there to be seen
   let p = dyn[i].x.xyz;
   nodes[i] = Node(p, atomicExchange(&grid[cellId(cellOf(p))], i), kin[i].v.xyz, stat[i].i0.w);
 }

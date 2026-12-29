@@ -270,7 +270,7 @@ struct Hit {
 }
 /** Light leaving it towards the camera, and how much of what lies behind comes through. */
 fn light(i: Hit) -> vec4f {
-  let m = i.m; let broken = i.broken; let thin = i.thin; let rand = i.rand; let rn = i.rn; let vao = i.vao;
+  let m = i.m; let broken = i.broken; let thin = i.thin; let rand = i.rand; let rn = i.rn; var vao = i.vao;
   var pos = vec3f(0); var q = vec4f(0, 0, 0, 1); var coat = 0.0; var offset = vec3f(0);
   if (i.chip) {
     let P = chipPoses[i.body];
@@ -388,7 +388,9 @@ fn light(i: Hit) -> vec4f {
     direct += vec3f(1, .78, .5) * F.flash[k].w * 260.0 / (d2 + 1.0) * exp(-d2 / 160.0) * (diffuse / PI) * saturate(dot(n, l) / sqrt(d2) * 0.8 + 0.2);
   }
   let open = openAt(i.world, ng);
-  let vis = openTo(open, ng);
+  var vis = openTo(open, ng);
+  // leaves pass the light on to each other
+  if (m == FOLIAGE) { vis = mix(vis, 1.0, 0.4); vao = sqrt(vao); direct += F.sunColor * diffuse * vec3f(.015, .017, .008) * haze.x; }
   var ambient = irradiance(n) * diffuse / PI * vis;
   if (thin) { ambient = mix(ambient, irradiance(-n) * diffuse / PI * vis, 0.4); }
   let nv = saturate(dot(n, v));

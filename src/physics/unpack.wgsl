@@ -25,6 +25,7 @@ fn unpack_(@builtin(global_invocation_id) g: vec3u) {
   if (i >= U.count) { return; }
   let a = open(from_[i]);
   var b = open(to_[i]);
+  if (b.pos.y < -60.0) { b = a; } // a pane is there or not
   if (dot(a.q, b.q) < 0.0) { b.q = -b.q; }
   poses[i] = Pose(mix(a.pos, b.pos, U.t), mix(a.coat, b.coat, U.t), normalize(mix(a.q, b.q, U.t)));
 }

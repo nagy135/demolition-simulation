@@ -29,6 +29,11 @@ export function patch(g: Geo, p: Paint, x0: number, z0: number, x1: number, z1: 
   }
 }
 
+/** Plain ground 6 cm below the detailed one, leaving out the site: hairline seams then show earth instead of sky. */
+export function underlay(g: Geo, p: Paint, E: number, cx: number, cz: number) {
+  for (const [a, b, c, d] of [[-E, -E, E, -cz], [-E, cz, E, E], [-E, -cz, -cx, cz], [cx, -cz, E, cz]]) patch(g, p, a, b, c, d, -0.06, 40)
+}
+
 /** Raised block with kerb, rounded corners and a pavement ring of width `ring`; the asphalt cut off by the corners is filled in. */
 export function kerbed(g: Geo, r: Rand, x0: number, z0: number, x1: number, z1: number, ring: number, fine: number, pave = PAVING, road = ASPHALT) {
   const R = Math.min(4.5, ring + 1), n = fine < 2 ? 5 : 1, y = KERB_H, k = 0.14, cell = fine === 0 ? 1.8 : fine === 1 ? 5 : 1e4
@@ -200,11 +205,14 @@ export function countryside(g: Geo, E: number, H: (x: number, z: number) => numb
   }
 }
 
+/** Sideways drift of a country road after `t` metres. */
+export const bend = (t: number, seed: number) => 45 * Math.min(1, t / 240) ** 2 * noise(t / 330, 0.5, seed)
+
 /** A country road that leaves the edge at (x, z) in direction (dx, dz) and bends away over the land, `w` wide. */
 export function road(g: Geo, H: (x: number, z: number) => number, x: number, z: number, dx: number, dz: number, w: number, seed: number, L = 1100) {
   const n = Math.round(L / 13), P: Vec3[] = []
   for (const [q, y] of [[0.5 * w + 1.4, -0.5], [0.5 * w, 0.16], [-0.5 * w, 0.16], [-0.5 * w - 1.4, -0.5]]) for (let i = 0; i <= n; i++) {
-    const t = (i / n) * L, ease = Math.min(1, t / 240), s = q * (1 - 0.2 * ease) + 45 * ease * ease * noise(t / 330, 0.5, seed), X = x + dx * t - dz * s, Z = z + dz * t + dx * s
+    const t = (i / n) * L, s = q * (1 - 0.2 * Math.min(1, t / 240)) + bend(t, seed), X = x + dx * t - dz * s, Z = z + dz * t + dx * s
     P.push([X, H(X, Z) + (i ? y : Math.min(y, 0.01)), Z])
   }
   g.rnd = 60

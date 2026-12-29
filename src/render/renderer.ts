@@ -73,8 +73,9 @@ export class Renderer {
   private constructor(private device: GPUDevice, private textures: Textures, private pipes: Awaited<ReturnType<typeof pipelines>>) {
     this.uniforms = buffer(device, 'frame', this.data.byteLength, GPUBufferUsage.UNIFORM)
     this.shadowUniforms = [0, 1, 2].map(i => buffer(device, 'shadow ' + i, 64, GPUBufferUsage.UNIFORM))
-    this.maps = [4096, 4096, 4096].map((s, i) =>
-      device.createTexture({ label: 'sun map ' + i, size: [s, s], format: 'depth16unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }))
+    // near the camera, whole scene, surroundings, and the part of the whole scene that never moves
+    this.maps = [0, 1, 2, 3].map(i =>
+      device.createTexture({ label: 'sun map ' + i, size: [4096, 4096], format: 'depth16unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST }))
     this.empty = buffer(device, 'empty', 256, GPUBufferUsage.UNIFORM)
     this.noDust = device.createTexture({ size: [1, 1, 1], dimension: '3d', format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING })
     this.openness = new Openness(device)
@@ -271,10 +272,10 @@ export class Renderer {
     const shadowPass = (i: number, moving: boolean, still: boolean) => {
       const pass = enc.beginRenderPass({
         label: 'sun map', colorAttachments: [], timestampWrites: stamp('sun ' + i),
-        depthStencilAttachment: { view: this.maps[i].createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+        depthStencilAttachment: { view: this.maps[i].createView(), depthClearValue: 1, depthLoadOp: still ? 'clear' : 'load', depthStoreOp: 'store' },
       })
       pass.setBindGroup(0, device.createBindGroup({ layout: pipes.shadowLayout, entries: [
-        { binding: 0, resource: { buffer: this.shadowUniforms[i] } },
+        { binding: 0, resource: { buffer: this.shadowUniforms[i === 3 ? 1 : i] } },
         { binding: 1, resource: { buffer: f.poses } },
         { binding: 2, resource: { buffer: chips?.poses ?? this.empty } },
       ] }))
@@ -294,8 +295,9 @@ export class Renderer {
       pass.end()
     }
     this.openness.run(enc, f.poses, stamp('openness'))
-    if (this.surroundingsDirty) { shadowPass(2, false, true); this.surroundingsDirty = false }
-    shadowPass(1, true, true)
+    if (this.surroundingsDirty) { shadowPass(2, false, true); shadowPass(3, false, true); this.surroundingsDirty = false }
+    enc.copyTextureToTexture({ texture: this.maps[3] }, { texture: this.maps[1] }, [4096, 4096])
+    shadowPass(1, true, false)
     if (nearOn) shadowPass(0, true, true)
 
     // solids

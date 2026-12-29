@@ -100,7 +100,7 @@ export class Solver implements DustInputs {
       const I = built.inertia.subarray(i * 6, i * 6 + 6)
       stat.set([I[0], I[1], I[2], built.com[i * 4 + 3], I[3], I[4], I[5], built.volume[i]], s)
       statU.set([built.pointStart[i], built.pointStart[i + 1], built.planeStart[i], built.planeStart[i + 1]], s + 8)
-      statU.set([adjCount[i], adjCount[i + 1], built.stuff[i], 0], s + 12)
+      statU.set([adjCount[i], adjCount[i + 1], built.stuff[i], built.host[i]], s + 12)
       stat.set(built.blast.subarray(i * 4, i * 4 + 4), s + 16)
       for (let p = built.pointStart[i]; p < built.pointStart[i + 1]; p++)
         for (let k = 0; k < 3; k++) stat[s + 20 + k] = Math.max(stat[s + 20 + k], Math.abs(built.points[p * 4 + k]))
@@ -384,6 +384,13 @@ export class Solver implements DustInputs {
     const h = 1 / FPS / this.substeps
     enc.clearBuffer(this.emitters, 0, 16)
     enc.clearBuffer(this.buffers.stats)
+    // a building at rest needs no work: it stands exactly as it was drawn until the first charge
+    if (this.time + 1 / FPS < (this.options.quiet ?? 0) && !this.options.rope) {
+      this.time += 1 / FPS
+      this.writeParams(this.substeps - 1, h, true, 1)
+      this.pack(enc)
+      return
+    }
     for (let k = 0; k < this.substeps; k++) {
       this.time += h
       this.writeParams(k, h, true, 1)

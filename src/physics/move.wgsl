@@ -14,7 +14,9 @@ fn predict(@builtin(global_invocation_id) g: vec3u) {
     if (P.fracture > 0.0 && b.w > P.time - P.h && b.w <= P.time) { K.v = vec4f(K.v.xyz + b.xyz, 0); }
     let v = K.v.xyz;
     let grav = vec3f(0, -P.gravity, 0);
-    let a = clamp(-(v.y - K.last.y) / (P.h * max(P.gravity, 0.1)), 0.0, 1.0);
+// Bonded pieces can only fall together if the first guess is already the fall of the last step. In a stack at
+    // rest a full guess would feed itself, so it is held back until something really moves.
+    let a = clamp(-(v.y - K.last.y) / (P.h * max(P.gravity, 0.1)), 0.0, 1.0) * mix(0.8, 1.0, smoothstep(0.02, 0.1, -v.y));
     D.y = vec4f(D.x.xyz + v * P.h + grav * P.h * P.h, 0);
     D.qy = turn(D.q, K.w.xyz * P.h);
     D.x = vec4f(D.x.xyz + v * P.h + grav * a * P.h * P.h, D.x.w);

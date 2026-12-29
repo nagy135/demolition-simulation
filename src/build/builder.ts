@@ -23,6 +23,7 @@ export interface Built {
   colorStart: Uint32Array // ranges of `order` whose bodies share no bond
   order: Uint32Array
   blast: Float32Array // 4 per body: velocity given by its charge, time of the charge (1e9 = none)
+  host: Uint32Array // for panes of glass: the frame that carries them, 0 = none
   mesh: MeshData
 }
 
@@ -37,6 +38,8 @@ interface Piece {
   volume: number
   inertia: number[]
   fixed: boolean
+  /** the piece this one is only drawn with, until that one's glass breaks */
+  host?: number
   blast?: [number, number, number, number]
 }
 
@@ -69,6 +72,8 @@ export interface PanelOptions {
   rough?: number
   rebar?: boolean
   jitter?: number
+  /** share of places where three small pieces take the place of one */
+  mixed?: number
   /** pieces attached to the ground */
   fixed?: (c: Vec3) => boolean
   /** draws extra geometry on the piece that owns a place; called per piece */
@@ -209,7 +214,10 @@ export class Builder {
     part(h[0] - f / 2, 0, f / 2, h[1] - f, h[2] * 0.9, metal)
     part(f / 2 - h[0], 0, f / 2, h[1] - f, h[2] * 0.9, metal)
     for (let k = 1; k <= bars; k++) part((2 * k * h[0]) / (bars + 1) - h[0], 0, f / 2, h[1] - f, h[2] * 0.7, metal)
-    part(0, 0, h[0] - f, h[1] - f, 0.006, { mat: MAT.GLASS, tint: [0.82, 0.9, 0.9], rand })
+    // the pane is a piece without a body of its own, so that it can vanish into shards while the frame falls on
+    const p = this.pieces[id]
+    this.pieces.push({ ...p, verts: [], faces: [], fixed: true, host: id })
+    this.mesh.box(o, [h[0] - f, h[1] - f, 0.006], { mat: MAT.GLASS, tint: [0.82, 0.9, 0.9], rand }, this.pieces.length - 1, axes)
     return id
   }
 
@@ -270,23 +278,32 @@ export class Builder {
         const nx = Math.max(1, Math.ceil(w / gu - 0.35), h < gv * 0.6 ? Math.round(w / gu + 0.4) : 0)
         const ny = Math.max(1, Math.ceil(h / gv - 0.35))
         const j = o.jitter ?? 0.42
+        // now and then a few pieces where one would be: concrete never breaks into equal parts
+        const mixed = nx > 2 && ny > 2 ? (o.mixed ?? 0.22) : 0
         const seeds: [number, number][] = []
-        for (let y = 0; y < ny; y++)
-          for (let x = 0; x < nx; x++)
-            seeds.push([
-              r[0] + ((x + 0.5 + (y % 2 ? 0.2 : -0.2) * (nx > 1 && ny > 1 ? 1 : 0) + (this.random() - 0.5) * 2 * j * (nx > 1 ? 1 : 0.35)) * w) / nx,
-              r[1] + ((y + 0.5 + (this.random() - 0.5) * 2 * j * (ny > 1 ? 1 : 0.35)) * h) / ny,
-            ])
+        const from = [0]
         for (let y = 0; y < ny; y++)
           for (let x = 0; x < nx; x++) {
-            const s = seeds[y * nx + x]
+            const u = r[0] + ((x + 0.5 + (y % 2 ? 0.2 : -0.2) * (nx > 1 && ny > 1 ? 1 : 0) + (this.random() - 0.5) * 2 * j * (nx > 1 ? 1 : 0.35)) * w) / nx
+            const v = r[1] + ((y + 0.5 + (this.random() - 0.5) * 2 * j * (ny > 1 ? 1 : 0.35)) * h) / ny
+            if (this.random() < mixed) {
+              const turn = this.random() * 6.28
+              for (let k = 0; k < 3; k++) seeds.push([u + (Math.cos(turn + k * 2.1) * 0.24 * w) / nx, v + (Math.sin(turn + k * 2.1) * 0.24 * h) / ny])
+            } else seeds.push([u, v])
+            from.push(seeds.length)
+          }
+        for (let y = 0; y < ny; y++)
+          for (let x = 0; x < nx; x++)
+          for (let me = from[y * nx + x]; me < from[y * nx + x + 1]; me++) {
+            const s = seeds[me]
             let poly: Poly = { p: [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]], tag: [-1, -2, -3, -4] }
             for (let b = Math.max(0, y - 2); b <= Math.min(ny - 1, y + 2); b++)
-              for (let a = Math.max(0, x - 2); a <= Math.min(nx - 1, x + 2); a++) {
-                if (a === x && b === y) continue
-                const q = seeds[b * nx + a]
-                poly = clip(poly, (s[0] + q[0]) / 2, (s[1] + q[1]) / 2, q[0] - s[0], q[1] - s[1], b * nx + a)
-              }
+              for (let a = Math.max(0, x - 2); a <= Math.min(nx - 1, x + 2); a++)
+                for (let i = from[b * nx + a]; i < from[b * nx + a + 1]; i++) {
+                  if (i === me) continue
+                  const q = seeds[i]
+                  poly = clip(poly, (s[0] + q[0]) / 2, (s[1] + q[1]) / 2, q[0] - s[0], q[1] - s[1], i)
+                }
             if (poly.p.length >= 3) cells.push(tidy(poly, Math.min(gu, gv) * 0.06))
           }
       }
@@ -462,6 +479,7 @@ export class Builder {
     const mass = new Float32Array(N)
     const inertia = new Float32Array(N * 6)
     const volume = new Float32Array(N)
+    const host = new Uint32Array(N)
     const stuff = new Uint8Array(N)
     const blast = new Float32Array(N * 4)
     const planeStart = new Uint32Array(N + 1)
@@ -473,7 +491,8 @@ export class Builder {
       const p = P[i]
       com.set([...p.com, p.radius], i * 4)
       mass[i] = p.fixed ? 0 : p.mass
-      volume[i] = p.volume
+      volume[i] = p.host ? 0 : p.volume
+      host[i] = p.host ?? 0
       stuff[i] = p.stuff
       inertia.set(p.inertia, i * 6)
       blast.set(p.blast ?? [0, 0, 0, 1e9], i * 4)
@@ -511,7 +530,7 @@ export class Builder {
     const bonds = this.bonds(faceData)
     const { order, colorStart } = colour(N, bonds.bodies, mass)
     return {
-      count: N, com, mass, inertia, stuff, volume, planeStart, pointStart,
+      count: N, com, mass, inertia, stuff, volume, host, planeStart, pointStart,
       planes: new Float32Array(planes), points: new Float32Array(points),
       bondCount: bonds.bodies.length / 2,
       bondBodies: new Uint32Array(bonds.bodies),

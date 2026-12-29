@@ -5,6 +5,9 @@ import { add, norm, rng } from '../math'
 import { MeshWriter, type Surface } from '../mesh'
 import { Renderer } from './renderer'
 
+// edits elsewhere in the project must not cut a measurement short
+import.meta.hot?.on('vite:beforeFullReload', () => { throw new Error('stays') })
+
 const query = new URLSearchParams(location.search)
 const device = await openGPU()
 const canvas = document.querySelector('canvas')!
@@ -156,7 +159,7 @@ const chips: Chips = { poses: buffer(device, 'chips', chipData), look: buffer(de
 /** Milliseconds a fixed piece of work takes right now: tells how busy others keep the GPU. */
 const yard = (() => {
   const module = device.createShaderModule({ code: `@group(0) @binding(0) var<storage, read_write> o: array<f32>;
-    @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) { var x = f32(id.x) * 1e-6; for (var i = 0; i < 600; i++) { x = fract(sin(x * 12.9898 + 78.233) * 1.37); } o[id.x] = x; }` })
+    @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) { var x = f32(id.x) * 1e-6; for (var i = 0; i < 6000; i++) { x = fract(sin(x * 12.9898 + 78.233) * 1.37); } o[id.x] = x; }` })
   const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'main' } })
   const out = buffer(device, 'yard', 4 << 18), set = device.createQuerySet({ type: 'timestamp', count: 2 }), resolve = device.createBuffer({ size: 256, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC })
   const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: out } }] })
@@ -182,16 +185,18 @@ async function shoot(o: Options = {}) {
   const best: Record<string, number> = {}
   // timing keeps a few pictures under way, otherwise the GPU lowers its clock
   if (o.runs) renderer.onTimings = ms => { for (const [k, v] of Object.entries(ms)) best[k] = Math.min(best[k] ?? 1e9, v) }
-  const under: Promise<unknown>[] = []
+  const under: Promise<unknown>[] = [], finished: number[] = []
   for (let i = 0; i < (o.runs ?? 1); i++) {
     const enc = device.createCommandEncoder()
     renderer.draw(enc, context.getCurrentTexture().createView(), canvas.width, canvas.height, { camera, poses: posesBuffer, rest: restBuffer, time: 0, flashes: o.flashes ?? [], chips: o.chips === false ? undefined : chips })
     device.queue.submit([enc.finish()])
-    under.push(device.queue.onSubmittedWorkDone())
-    if (o.runs && i % 4 === 3) best.yard = Math.min(best.yard ?? 1e9, await yard())
+    under.push(device.queue.onSubmittedWorkDone().then(() => finished.push(performance.now())))
     if (under.length > 3) await under.shift()
   }
   await Promise.all(under)
+  // passes of neighbouring pictures overlap, so what one costs is the time from picture to picture
+  for (let i = 5; i < finished.length; i++) best.each = Math.min(best.each ?? 1e9, (finished[i] - finished[i - 4]) / 4)
+  if (o.runs) best.yard = Math.min(await yard(), await yard())
   await new Promise(r => setTimeout(r, o.runs ? 60 : 0))
   renderer.onTimings = undefined
   await new Promise(requestAnimationFrame)

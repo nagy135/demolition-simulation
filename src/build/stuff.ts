@@ -35,7 +35,8 @@ export const STUFF: Stuff[] = [
   { name: 'cloth', mat: MAT.FABRIC, density: 180, ft: 3e6, fs: 3e6, fc: 3e6, joint: 0.004e6, yield: 0, stretch: 0, dust: 0.1, soft: 0.05, kind: 2, tint: [0.7, 0.66, 0.6] },
   { name: 'window', mat: MAT.GLASS, density: 480, ft: 8e6, fs: 8e6, fc: 60e6, joint: 0.25e6, yield: 0, stretch: -1, dust: 0, soft: 0.05, kind: 1, tint: [0.75, 0.85, 0.85] },
   { name: 'sheet', mat: MAT.METAL, density: 220, ft: 40e6, fs: 30e6, fc: 60e6, joint: 0.8e6, yield: 0.5e6, stretch: 0.06, dust: 0, soft: 0.2, kind: 2, tint: [0.8, 0.8, 0.8] },
+  { name: 'masonry', mat: MAT.BRICK, density: 1800, ft: 0.13e6, fs: 0.2e6, fc: 10e6, joint: 0.1e6, yield: 0, stretch: 0, dust: 0.7, soft: 0.6, kind: 0, tint: [0.62, 0.3, 0.22] }, // old bricks in lime mortar
 ]
 
-export type StuffName = 'concrete' | 'partition' | 'brick' | 'glass' | 'wood' | 'metal' | 'tile' | 'steel' | 'shell' | 'cloth' | 'window' | 'sheet'
+export type StuffName = 'concrete' | 'partition' | 'brick' | 'glass' | 'wood' | 'metal' | 'tile' | 'steel' | 'shell' | 'cloth' | 'window' | 'sheet' | 'masonry'
 export const stuffId = (n: StuffName) => STUFF.findIndex(s => s.name === n)

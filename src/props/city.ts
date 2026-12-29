@@ -2,7 +2,7 @@ import { rng } from '../math'
 import { F, Geo, MAT, paint, pick, shade, span, type Collider, type Rand } from './geo'
 import { building, letters, style, type Style } from './buildings'
 import { CAR_BOX, someCar, truck } from './cars'
-import { ASPHALT, KERB_H, LAWN, PAVING, countryside, kerbed, patch, relief, road, scatterTrees, siteGround, streetDetail, zebra } from './ground'
+import { ASPHALT, KERB_H, LAWN, PAVING, bend, countryside, kerbed, patch, relief, road, scatterTrees, siteGround, streetDetail, underlay, zebra } from './ground'
 import { excavator } from './machines'
 import { Forest, hedge, tuft } from './nature'
 import { bench, bicycleRack, bin, bollard, busStop, cone, hoarding, hose, jersey, lampPost, pallet, rubbleHeap, sign, siteCabin, siteFence, skip, toilet, trafficLight, wheelie } from './street'
@@ -40,8 +40,9 @@ function siteKit(g: Geo, r: Rand, cx: number, cz: number) {
 
 export function city(opts: { clear: { x: number; z: number }; seed?: number }): { mesh: ReturnType<Geo['finish']>; colliders: Collider[] } {
   const seed = opts.seed ?? 7, r = rng(seed), g = new Geo(1 << 21), forest = new Forest(rng(seed + 1))
-  const cx = opts.clear.x, cz = opts.clear.z
-  const near = Math.hypot(cx, cz) + 34
+  // a strip around the free ground takes the fence and everything that stands on the site
+  const cx = opts.clear.x + 8, cz = opts.clear.z + 5.5
+  const near = Math.hypot(cx, cz) + 28
   // streets: centre and width; the first of each side bounds the site
   const lay = (first: number, w0: number, blocks: number[], widths: number[]) => {
     const out: { c: number; w: number }[] = [{ c: first + w0 / 2, w: w0 }]
@@ -105,6 +106,7 @@ export function city(opts: { clear: { x: number; z: number }; seed?: number }): 
   for (const s of X) for (const [z0, z1, st] of czs) if (!st) along(z1 - z0, s.w, f => g.at(s.c, 0, z1, Math.PI / 2, f), Math.hypot(Math.max(0, z0, -z1), s.c))
 
   // ---- blocks
+  underlay(g, ASPHALT, E, cx + RING, cz + RING)
   for (const q of blocks) {
     const d = gap(q), fine = d < near ? 0 : d < 220 ? 1 : 2, [x0, z0, x1, z1] = q, edge = x0 <= -E || x1 >= E || z0 <= -E || z1 >= E
     const site = x0 < 0 && x1 > 0 && z0 < 0 && z1 > 0
@@ -115,6 +117,7 @@ export function city(opts: { clear: { x: number; z: number }; seed?: number }): 
     }
     if (edge) { patch(g, LAWN, x0, z0, x1, z1, 0.004 - 0.01, 45, 2, 0.12); continue }
     kerbed(g, r, x0, z0, x1, z1, RING, fine)
+    patch(g, PAVING, x0 + 1, z0 + 1, x1 - 1, z1 - 1, KERB_H - 0.03, 60)
     // the kerbed plinth as a thin solid
     if (fine === 0) g.solid(x0, -0.4, z0, x1, KERB_H, z1)
     const i: Rect = [x0 + RING, z0 + RING, x1 - RING, z1 - RING], [mx, mz] = mid(q)
@@ -132,13 +135,26 @@ export function city(opts: { clear: { x: number; z: number }; seed?: number }): 
   // ---- beyond the streets: loose suburbs, woods, hills, a few towers
   const out = [X[1], X[5], X[7]], outZ = [Z[2], Z[5], Z[7]]
   const onRoad = (x: number, z: number, d: number) => (Math.abs(z) > Math.abs(x) ? out.some(s => Math.abs(x - s.c) < d) : outZ.some(s => Math.abs(z - s.c) < d))
-  for (const s of [1, -1]) { for (const q of out) road(g, H, q.c, s * E, 0, s, q.w, seed + q.c + s); for (const q of outZ) road(g, H, s * E, q.c, s, 0, q.w, seed + q.c + s) }
-  for (let i = 0; i < 230; i++) {
-    const a = r() * 6.283, d = E * 1.0 + r() ** 1.7 * 900, x = Math.cos(a) * d * 1.25, z = Math.sin(a) * d * 1.25
-    if (Math.max(Math.abs(x), Math.abs(z)) < E - 34 || onRoad(x, z, 34)) continue
-    const big = r() < 0.16, w = big ? span(r, 18, 46) : span(r, 11, 22), dd = big ? span(r, 13, 18) : span(r, 9, 13)
+  const loose = (x: number, z: number, yaw: number, big: boolean, w: number) => {
     const st = style(r, { ground: 'flat', win: [1.5, 1.4], bay: big ? 3.4 : 3.8, kind: big ? pick(r, ['balconies', 'ribbon', 'punched'] as const) : 'punched' })
-    g.at(x, H(x, z) - 0.6, z, Math.round((a + 0.3) * 1.27) * 0.785 + span(r, -0.2, 0.2), () => building(g, r, { w, d: dd, storeys: big ? Math.floor(span(r, 6, 17)) : 2 + Math.floor(r() * 3), st, lod: 3, roof: big ? 'flat' : 'pitched' }))
+    g.at(x, H(x, z) - 0.6, z, yaw, () => building(g, r, { w, d: big ? span(r, 13, 18) : span(r, 9, 13), storeys: big ? Math.floor(span(r, 6, 17)) : 2 + Math.floor(r() * 3), st, lod: 3, roof: big ? 'flat' : 'pitched' }))
+  }
+  const exit = (x: number, z: number, dx: number, dz: number, w: number) => {
+    const id = seed + Math.round(x + z) + dx + dz
+    road(g, H, x, z, dx, dz, w, id)
+    // houses thin out along the road
+    for (const side of [1, -1]) for (let t = span(r, 12, 30); t < 560;) {
+      const W = span(r, 11, 19), s = side * (w / 2 + span(r, 13, 17)) + bend(t, id)
+      if (r() < 0.9 - t / 700) loose(x + dx * t - dz * s, z + dz * t + dx * s, Math.atan2(side * dz, -side * dx) + span(r, -0.05, 0.05), false, W)
+      if (r() < 0.25) { const q = s + side * span(r, 13, 19); forest.put(g, pick(r, ['maple', 'linden', 'oak']), x + dx * t - dz * q, z + dz * t + dx * q, H(x + dx * t - dz * q, z + dz * t + dx * q), span(r, 0.6, 1)) }
+      t += W + span(r, 9, 9 + t / 14)
+    }
+  }
+  for (const s of [1, -1]) { for (const q of out) exit(q.c, s * E, 0, s, q.w); for (const q of outZ) exit(s * E, q.c, s, 0, q.w) }
+  for (let i = 0; i < 80; i++) {
+    const a = r() * 6.283, d = E + r() ** 1.7 * 900, x = Math.cos(a) * d * 1.25, z = Math.sin(a) * d * 1.25, big = r() < 0.2
+    if (Math.max(Math.abs(x), Math.abs(z)) < E - 34 || onRoad(x, z, 84)) continue
+    loose(x, z, Math.round((a + 0.3) * 1.27) * 0.785 + span(r, -0.2, 0.2), big, big ? span(r, 18, 46) : span(r, 11, 22))
   }
   countryside(g, E, H, seed, 60)
   scatterTrees(g, r, forest, 80, E * 0.98, E * 2, H, (x, z) => Math.max(Math.abs(x), Math.abs(z)) > E - 50 && !onRoad(x, z, 14))
@@ -149,7 +165,8 @@ export function city(opts: { clear: { x: number; z: number }; seed?: number }): 
 function perimeter(g: Geo, r: Rand, forest: Forest, q: Rect) {
   const [x0, z0, x1, z1] = q, W = x1 - x0, D = z1 - z0, dp = Math.min(12.5, D * 0.3), dist = gap(q)
   const yard = r() < 0.5 ? LAWN : PAVING
-  patch(g, yard, x0, z0, x1, z1, KERB_H - 0.004 + (yard === LAWN ? 0.02 : 0), dist < 160 ? 5 : 30, 6, 0.16)
+  // yards reach a little under the pavement, or one sees through the seam
+  patch(g, yard, x0 - 0.15, z0 - 0.15, x1 + 0.15, z1 + 0.15, KERB_H - 0.006, dist < 160 ? 5 : 30, 6, 0.16)
   const base = 3 + Math.floor(r() * 3)
   const line = (L: number, make: (f: () => void) => void, corner: boolean) => make(() => {
     let x = 0, first = true
@@ -159,7 +176,7 @@ function perimeter(g: Geo, r: Rand, forest: Forest, q: Rect) {
       const c = g.world(x + w / 2, 0, -dp / 2), d = Math.hypot(c[0], c[2]), lod = lodAt(d - 12)
       const st = style(r), storeys = Math.max(2, base + Math.floor(span(r, -1, 2.3))) + (corner && first && r() < 0.3 ? 1 : 0), last = x + w >= L - 0.01
       if (r() < 0.045 && !first && !last) { x += w * 0.7; first = false; continue } // a gap: war-time lot, now parking
-      g.at(x + w / 2, KERB_H, -dp / 2 - span(r, 0, 0.12), 0, () => building(g, r, { w, d: dp, storeys, st, lod, ends: [corner && first, corner && last], roof: r() < 0.45 ? 'pitched' : 'flat' }))
+      g.at(x + w / 2, KERB_H - 0.015, -dp / 2 - span(r, 0, 0.12), 0, () => building(g, r, { w, d: dp, storeys, st, lod, ends: [corner && first, corner && last], roof: r() < 0.45 ? 'pitched' : 'flat' }))
       x += w
       first = false
     }
@@ -176,11 +193,11 @@ function perimeter(g: Geo, r: Rand, forest: Forest, q: Rect) {
 /** Apartment slabs on lawns. */
 function estate(g: Geo, r: Rand, forest: Forest, q: Rect) {
   const [x0, z0, x1, z1] = q, st = style(r, { kind: 'balconies', wall: paint(MAT.PLASTER, pick(r, [0xe6e2d6, 0xd6cfbf, 0xcbd0cf])), ground: 'flat', groundH: 3, storey: 2.85, bands: false }), W = Math.min(62, x1 - x0 - 14)
-  patch(g, LAWN, x0, z0, x1, z1, KERB_H + 0.012, 6, 8, 0.2)
+  patch(g, LAWN, x0 - 0.15, z0 - 0.15, x1 + 0.15, z1 + 0.15, KERB_H - 0.006, 6, 8, 0.2)
   const n = Math.max(1, Math.floor((z1 - z0) / 38)), storeys = 6 + Math.floor(r() * 6)
   for (let i = 0; i < n; i++) {
     const z = z0 + ((z1 - z0) * (i + 0.5)) / n, x = (x0 + x1) / 2 + span(r, -4, 4)
-    g.at(x, KERB_H, z, 0, () => building(g, r, { w: W, d: 12, storeys: storeys + Math.floor(span(r, -1, 2)), st: { ...st, seed: Math.floor(r() * 1e6) }, lod: lodAt(Math.hypot(x, z) - 20) }))
+    g.at(x, KERB_H - 0.015, z, 0, () => building(g, r, { w: W, d: 12, storeys: storeys + Math.floor(span(r, -1, 2)), st: { ...st, seed: Math.floor(r() * 1e6) }, lod: lodAt(Math.hypot(x, z) - 20) }))
     patch(g, PAVING, x0 + 1, z + 9, x1 - 1, z + 11, KERB_H + 0.03, 4, 4)
     for (let k = 0; k < 7; k++) forest.put(g, pick(r, ['birch', 'linden', 'maple', 'oak']), span(r, x0 + 3, x1 - 3), z + pick(r, [-1, 1]) * span(r, 13, 17), KERB_H, span(r, 0.8, 1.05), 0)
   }
@@ -188,16 +205,16 @@ function estate(g: Geo, r: Rand, forest: Forest, q: Rect) {
 
 function offices(g: Geo, r: Rand, forest: Forest, q: Rect) {
   const [x0, z0, x1, z1] = q, x = (x0 + x1) / 2, z = (z0 + z1) / 2
-  patch(g, PAVING, x0, z0, x1, z1, KERB_H, 8, 3, 0.1)
+  patch(g, PAVING, x0 - 0.15, z0 - 0.15, x1 + 0.15, z1 + 0.15, KERB_H - 0.006, 8, 3, 0.1)
   const glassy = r() < 0.65, st: Style = style(r, { kind: glassy ? 'curtain' : 'ribbon', wall: paint(glassy ? MAT.METAL : MAT.CONCRETE, pick(r, [0xb9c0c2, 0x8f989c, 0xd6d3ca])), frame: paint(MAT.METAL, 0x7d8488), storey: 3.6, groundH: 4.6, ground: 'flat', bands: false })
   const lod = lodAt(Math.hypot(x, z) - 20)
-  g.at(x, KERB_H, z, 0, () => building(g, r, { w: Math.min(44, x1 - x0 - 16), d: Math.min(26, z1 - z0 - 14), storeys: 9 + Math.floor(r() * 9), st, lod }))
+  g.at(x, KERB_H - 0.015, z, 0, () => building(g, r, { w: Math.min(44, x1 - x0 - 16), d: Math.min(26, z1 - z0 - 14), storeys: 9 + Math.floor(r() * 9), st, lod }))
   for (let k = 0; k < 8; k++) forest.put(g, 'maple', k % 2 ? x0 + 3 : x1 - 3, z0 + 4 + ((z1 - z0 - 8) * k) / 8, KERB_H, 0.7, 0)
 }
 
 function park(g: Geo, r: Rand, forest: Forest, q: Rect, fine: number) {
   const [x0, z0, x1, z1] = q
-  patch(g, LAWN, x0, z0, x1, z1, KERB_H + 0.01, fine < 2 ? 5 : 20, 11, 0.2)
+  patch(g, LAWN, x0 - 0.15, z0 - 0.15, x1 + 0.15, z1 + 0.15, KERB_H - 0.006, fine < 2 ? 5 : 20, 11, 0.2)
   const n = Math.round(((x1 - x0) * (z1 - z0)) / 230)
   for (let i = 0; i < n; i++) forest.put(g, pick(r, ['linden', 'oak', 'maple', 'birch', 'oak']), span(r, x0 + 4, x1 - 4), span(r, z0 + 4, z1 - 4), KERB_H, span(r, 0.75, 1.1), 0)
 }
@@ -217,7 +234,7 @@ function square(g: Geo, r: Rand, forest: Forest, q: Rect) {
   lawn(x0 + 3, xm - 2.5); lawn(xm + 2.5, x1 - 3)
   patch(g, PAVING, x0, zp, x0 + 2.9, cut + 0.1, y, 2, 3, 0.1); patch(g, PAVING, xm - 2.4, zp, xm + 2.4, cut + 0.1, y, 2, 3, 0.1); patch(g, PAVING, x1 - 2.9, zp, x1, cut + 0.1, y, 2, 3, 0.1)
   patch(g, PAVING, x0, cut + 0.1, x1, cut + 2.6, y, 2, 3, 0.1)
-  patch(g, ASPHALT, x0, cut + 2.6, x1, z1, y - 0.004, 3, 5, 0.13)
+  patch(g, ASPHALT, x0 - 0.15, cut + 2.45, x1 + 0.15, z1 + 0.15, y - 0.006, 3, 5, 0.13)
   const L = paint(MAT.ROAD_PAINT, 0xe9e8e0)
   for (const [z, d] of [[cut + 8.2, 1], [z1 - 6, -1], [(cut + z1) / 2 + 1.5, 1]]) for (let x = x0 + 5; x < x1 - 5; x += 2.6) {
     g.quad(shade(L, 0.75 + 0.2 * r()), x - 0.05, y + 0.003, z + 2.5, x + 0.05, y + 0.003, z + 2.5, x + 0.05, y + 0.003, z - 2.5, x - 0.05, y + 0.003, z - 2.5)
@@ -238,15 +255,15 @@ function square(g: Geo, r: Rand, forest: Forest, q: Rect) {
 /** Things on and around the demolition site of the hotel. */
 function site(g: Geo, r: Rand, cx: number, cz: number) {
   siteKit(g, r, cx, cz)
-  const inX = Math.max(39, cx - 9), inZ = cz - 7
-  g.at(-inX, 0, inZ - 3, 0.35, () => { excavator(g, 0xdc9f1e, 0.5); g.solid(-2.4, 0, -1.6, 2.4, 3.2, 1.6) })
-  skip(g, r, inX - 1, inZ, 0.12); skip(g, r, inX - 1.6, inZ - 3.6, 0.05, 0xb98a22, true)
+  const inX = cx - 9
+  g.at(-cx + 3.8, 0, 5, -Math.PI / 2 + 0.05, () => { excavator(g, 0xdc9f1e, 0.08); g.solid(-2.4, 0, -1.6, 2.4, 3.2, 1.6) })
+  skip(g, r, cx - 2.4, cz - 9, 1.63); skip(g, r, cx - 5.2, cz - 9.8, 1.55, 0xb98a22, true)
   siteCabin(g, r, -inX + 11, cz - 2.6, 0); siteCabin(g, r, -inX + 17.4, cz - 2.6, 0, 0, 0xc9cfd0); g.at(0, 2.61, 0, 0, () => siteCabin(g, r, -inX + 11.05, cz - 2.63, 0, 0, 0xd8dcda))
   toilet(g, r, -inX + 22.2, cz - 2.2, 0)
   for (let i = 0; i < 7; i++) pallet(g, r, inX - 11 - (i % 4) * 1.6, cz - 2.2 - (i >> 2) * 1.3, span(r, -0.2, 0.2), 0, 1 + Math.floor(r() * 7))
-  rubbleHeap(g, r, -inX + 1, -cz + 7, 5, 2.1, paint(MAT.DIRT, 0xc0b5a4), 130); rubbleHeap(g, r, inX + 1, -cz + 6.5, 4.2, 1.6, paint(MAT.DIRT, 0xb0a08c), 80)
-  hose(g, r, [[-6, cz + 1.4], [-9, cz - 1], [-16, cz - 5], [-20, cz - 7], [-27, cz - 8], [-31, cz - 10.5], [-36, cz - 10]])
-  hose(g, r, [[6, cz + 1.4], [8, cz - 2], [15, cz - 4], [22, cz - 7.5], [31, cz - 7], [34, cz - 11]], 0xd9c9a0)
+  rubbleHeap(g, r, -cx + 4.2, -cz + 7, 3.2, 1.8, paint(MAT.DIRT, 0xc0b5a4), 130); rubbleHeap(g, r, cx - 4.1, -cz + 6.5, 3, 1.4, paint(MAT.DIRT, 0xb0a08c), 80)
+  hose(g, r, [[-6, cz + 1.4], [-9, cz - 1.4], [-13, cz - 3], [-17, cz - 4.3], [-20, cz - 2.6]])
+  hose(g, r, [[6, cz + 1.4], [8, cz - 2], [13, cz - 3.6], [18, cz - 4.4], [22, cz - 3]], 0xd9c9a0)
   g.at(0, 0, 0, 0, () => { // big board at the fence
     const w = paint(MAT.PLASTER, 0xf1efe8), b = paint(MAT.PLASTER, 0x23364d), x = -cx * 0.55
     for (const s of [-2.6, 2.6]) g.box(paint(MAT.WOOD, 0xc2a988), x + s - 0.07, 0, cz + 0.02, x + s + 0.07, 5.2, cz + 0.16)

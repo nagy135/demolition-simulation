@@ -4,7 +4,7 @@ import { F, Geo, MAT, paint, pick, shade, span, type Collider, type Rand } from 
 import { house } from './buildings'
 import { truck } from './cars'
 import { parkedCar } from './city'
-import { ASPHALT, KERB_H, LAWN, PAVING, countryside, patch, relief, road, scatterTrees, siteGround, streetDetail, KERB } from './ground'
+import { ASPHALT, KERB_H, LAWN, PAVING, countryside, patch, relief, road, scatterTrees, siteGround, streetDetail, underlay, KERB } from './ground'
 import { excavator } from './machines'
 import { Forest, hedge, tuft } from './nature'
 import { bin, cone, hose, jersey, lampPost, pallet, rubbleHeap, sign, siteCabin, siteFence, skip, toilet, wheelie } from './street'
@@ -78,11 +78,12 @@ export function wire(g: Geo, a: Vec3, b: Vec3, sag: number, r = 0.011, n = 12) {
 
 export function suburb(opts: { clear: { x: number; z: number }; seed?: number }): { mesh: ReturnType<Geo['finish']>; colliders: Collider[] } {
   const seed = opts.seed ?? 11, r = rng(seed), g = new Geo(1 << 21), forest = new Forest(rng(seed + 1))
-  const cx = opts.clear.x, cz = opts.clear.z, E = 330, H = relief(E, 130, seed)
+  // a strip around the free ground takes the fence and everything that stands on the site
+  const cx = opts.clear.x + 6.5, cz = opts.clear.z + 0.8, E = 330, H = relief(E, 130, seed)
   const PV = 2, RW = 6.4 // pavement and carriageway
   // streets run along x: one past the front of the site, others behind and in front, joined by two cross streets
   const zs = [cz + PV + RW / 2 + 0.6]
-  const pitch = 78
+  const pitch = Math.max(78, 2 * (zs[0] + cz + 1.4)) // the gardens behind end short of the site
   const rows = [zs[0] - 3 * pitch, zs[0] - 2 * pitch, zs[0] - pitch, zs[0], zs[0] + pitch, zs[0] + 2 * pitch]
   const cross = [-(cx + 128), cx + 104]
   const lod = (d: number) => (d < 60 ? 0 : d < 105 ? 1 : d < 200 ? 2 : 3)
@@ -99,6 +100,7 @@ export function suburb(opts: { clear: { x: number; z: number }; seed?: number })
     patch(g, LAWN, x0, z0, -cx, z1, 0, 2, 5, 0.22); patch(g, LAWN, cx, z0, x1, z1, 0, 2, 5, 0.22); patch(g, LAWN, -cx, z0, cx, -cz, 0, 1.6, 5, 0.22)
     if (z1 > cz) patch(g, PAVING, -cx, cz, cx, z1, 0, 1.5, 5, 0.12)
   }
+  underlay(g, LAWN, E, cx, cz)
   // ---- carriageways, kerbs, pavements
   const strip = (L: number, make: (f: () => void) => void, d: number) => make(() => {
     const cell = d < 60 ? 1.6 : d < 160 ? 5 : 20
@@ -196,15 +198,15 @@ export function suburb(opts: { clear: { x: number; z: number }; seed?: number })
   // ---- the site
   siteGround(g, r, cx, cz, undefined, 0.7)
   const fence = (L: number, x: number, z: number, yaw: number, c = 0.7) => g.at(x, 0, z, yaw, () => siteFence(g, r, L, () => (r() < c ? 0x3f6f5a : null), true))
-  fence(cx - 4.5, -cx + 0.3, cz - 0.4, 0); fence(cx - 4.5, 4.2, cz - 0.4, 0); g.at(-4.2, 0, cz - 0.4, 0.95, () => siteFence(g, r, 3.5, () => null, true))
+  fence(cx - 4.5, -cx + 0.3, cz - 0.4, 0); fence(cx - 4.5, 4.2, cz - 0.4, 0); g.at(-4.2, 0, cz - 0.4, -0.3, () => siteFence(g, r, 3.5, () => null, true))
   fence(2 * cz - 1, cx - 0.4, cz - 0.4, Math.PI / 2, 0.85); fence(2 * cz - 1, -cx + 0.4, -cz + 0.4, -Math.PI / 2, 0.8)
   g.at(-cx, 0, -cz + 0.1, 0, () => boards(g, r, 2 * cx, 1.75, true, 0xc9c8c4))
-  g.at(cx - 4.2, 0, -cz + 3.4, 2.5, () => { excavator(g, 0xd8a01f, -0.4); g.solid(-2.4, 0, -1.6, 2.4, 3, 1.6) })
-  skip(g, r, cx - 4.4, cz - 2.6, 0.08, 0x2f6d8f); toilet(g, r, cx - 1.5, cz - 6, -1.5)
+  g.at(cx - 3.4, 0, -2, Math.PI / 2, () => { excavator(g, 0xd8a01f, 0.06); g.solid(-2.4, 0, -1.6, 2.4, 3, 1.6) })
+  skip(g, r, cx - 2.1, cz - 5.4, 1.6, 0x2f6d8f); toilet(g, r, cx - 1.5, cz - 1.5, -1.5)
   for (let i = 0; i < 3; i++) pallet(g, r, -cx + 2 + i * 1.5, cz - 1.9, span(r, -0.15, 0.15), 0, 1 + Math.floor(r() * 5))
-  siteCabin(g, r, -cx + 9.4, cz - 2.4, 0.03, 0, 0xd9dcda)
-  rubbleHeap(g, r, cx - 3.6, -cz + 8.6, 2.1, 1, paint(MAT.DIRT, 0xbfae98), 60)
-  hose(g, r, [[7.5, cz + 0.7], [8.4, cz - 1.4], [9.6, cz - 3.6], [8.2, cz - 5.2], [9.4, cz - 7]])
+  siteCabin(g, r, -cx + 2.1, cz - 7.2, Math.PI / 2 + 0.02, 0, 0xd9dcda)
+  rubbleHeap(g, r, cx - 3.5, -cz + 3.4, 2.1, 1, paint(MAT.DIRT, 0xbfae98), 60)
+  hose(g, r, [[cx - 5.6, cz + 0.7], [cx - 5, cz - 1.4], [cx - 4.3, cz - 4], [cx - 5.6, cz - 7], [cx - 4.8, cz - 9.6]])
   for (let i = 0; i < 2600; i++) { const e = r() < 0.5, x = e ? pick(r, [-1, 1]) * (cx - r() * 0.7) : span(r, -cx, cx), z = e ? span(r, -cz, cz) : (r() < 0.7 ? -1 : 1) * (cz - r() * 0.6); tuft(g, r, x, z, span(r, 0.08, 0.32), 0, pick(r, [0xf0f2d0, 0xfff0c0, 0xd4dfb8, 0xffe8b0]), 5) }
   for (let i = 0; i < 9; i++) cone(g, r, -9 + i * 2.3 + span(r, -0.2, 0.2), zs[0] - RW / 2 + 0.5)
   for (let i = 0; i < 3; i++) { jersey(g, r, cx + 15, zs[0] - 2.1 + i * 2.05, Math.PI / 2, true); jersey(g, r, -cx - 15, zs[0] - 2.1 + i * 2.05, Math.PI / 2, true) }

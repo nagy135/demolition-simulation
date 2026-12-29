@@ -7,10 +7,10 @@ import { dress } from './silo-paint'
 
 /** Slip-formed tower: R outside of the wall, T its thickness, which is more at the foot; floor and top of the cell, on
  *  which the head house stands. */
-export const SILO = { R: 7.42, T: 0.34, foot: 0.8, floor: 8.6, top: 56 }
+export const SILO = { R: 7.42, T: 0.4, foot: 0.8, floor: 8.6, top: 56 }
 
 const START = 1.5
-const MOUTH = 2.12 // half angle of the cut, radians from +x
+const MOUTH = 2 // half angle of the cut, radians from +x
 const DOOR = 0.4 // angle from one opening to the next
 
 /** Upper edge of the cut: highest in the middle of the falling side. */
@@ -62,7 +62,9 @@ function build(quality = 1) {
   // the steel between wall and footing has been cut, so that the back only presses and does not hold the tower back: a
   // joint like that of masonry
   const cast = { mat: MAT.CONCRETE, tint: [0.62, 0.61, 0.58] as Vec3 }
-  ring(-0.5, 0.5, rf, foot + 0.5, Math.PI, { stuff: 'brick', grain: [1.2, 1], fixed: () => true, front: cast, edge: cast })
+  // it stands clear of the ground, which would otherwise take a share of the load while the building settles
+  const base = 0.15
+  ring(base - 0.5, 0.5, rf, foot + 0.5, Math.PI, { stuff: 'brick', grain: [1.2, 1], fixed: () => true, front: cast, edge: cast })
   const wall = { stuff: 'shell' as const, rebar: true, detail: 0.28 }
   const h0 = 9.4
   const side = MOUTH + 0.12
@@ -73,20 +75,20 @@ function build(quality = 1) {
   }
   const shell = new Set<number>()
   const own = (ids: number[]) => ids.forEach(i => shell.add(i))
-  own(ring(0, h0, rf, foot, side, {
+  own(ring(base, h0 - base, rf, foot, side, {
     ...wall, grain: 0.46 * g, holes,
     body: c => {
       const a = turnOf(c)
-      if (Math.abs(a) > MOUTH || c[1] < 0.35 || c[1] > lip(a)) return
+      if (Math.abs(a) > MOUTH || c[1] < 0.45 || c[1] > lip(a)) return
       const s = 5 + 9 * dice(c, 1) ** 1.5
       const d = a + (dice(c, 2) - 0.5) * 0.9
       return { blast: [Math.cos(d) * s, (dice(c, 3) - 0.35) * 5, Math.sin(d) * s, when(a) + dice(c, 4) * 0.02] }
     },
   }, rf, 0, 2 * side))
-  own(ring(0, h0, rf, foot, -side, { ...wall, stuff: 'concrete', grain: 1.05 * g }, rf, 0, TAU - 2 * side))
+  own(ring(base, h0 - base, rf, foot, -side, { ...wall, grain: 1.05 * g }, rf, 0, TAU - 2 * side))
   own(ring(h0, top - 0.35 - h0, R - T / 2, T, 2.5, { ...wall, grain: 0.54 * g }, R - T / 2, 0.5))
   // haunch on the step from the thick wall to the thin one
-  ring(h0, 1.3, R - (T + foot) / 2, foot - T, 1.7, { ...wall, stuff: 'shell', grain: [0.9, 0.7] })
+  ring(h0, 4.2, R - (T + foot) / 2, foot - T, 1.7, { ...wall, grain: [0.62 * g, 0.95 * g] })
   // floor of the cell with its funnel
   const slab = { stuff: 'shell' as const, rebar: true, detail: 0.35 }
   const ri = R - foot

@@ -1,7 +1,7 @@
 import { MeshWriter } from '../mesh'
 import { CRANE, city, craneBase, craneUpper, industry, suburb, wreckingBall } from './index'
 
-export const make = { city: () => city({ clear: { x: 45, z: 30 } }), industry: () => industry({ clear: { x: 22, z: 20 } }), suburb: () => suburb({ clear: { x: 24, z: 15 } }) }
+export const make = { city: () => city({ clear: { x: 45, z: 26 } }), industry: () => industry({ clear: { x: 16, z: 16 } }), suburb: () => suburb({ clear: { x: 24, z: 17 } }) }
 onmessage = (e: MessageEvent<keyof typeof make>) => {
   const t = performance.now(), p = make[e.data](), ms = performance.now() - t
   const w = new MeshWriter()

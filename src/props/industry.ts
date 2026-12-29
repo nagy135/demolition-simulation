@@ -4,7 +4,7 @@ import { F, FLAG, Geo, MAT, noise, paint, pick, shade, span, type Collider, type
 import { building, hall, style } from './buildings'
 import { container, truck, DARK, PANE } from './cars'
 import { parkedCar } from './city'
-import { ASPHALT, LAWN, SOIL, countryside, patch, relief, road, scatterTrees, siteGround, streetDetail } from './ground'
+import { ASPHALT, LAWN, SOIL, countryside, patch, relief, road, scatterTrees, siteGround, streetDetail, underlay } from './ground'
 import { excavator } from './machines'
 import { Forest, tuft } from './nature'
 import { CONC, GALV, TIMBER, cone, hose, jersey, lampPost, pallet, rubbleHeap, sign, siteCabin, siteFence, skip, toilet } from './street'
@@ -170,6 +170,7 @@ export function industry(opts: { clear: { x: number; z: number }; seed?: number 
   patch(g, GRAVEL, X0, lane.z, X1, zr - RW / 2 - 9, 0, 2.6, 6, 0.24); patch(g, GRAVEL, X0, zt + 4, X1, -lane.z, 0, 3.4, 6, 0.24)
   patch(g, GRAVEL, -E, zt + 4, X0, zr - RW / 2 - 9, 0, 9, 6, 0.24); patch(g, GRAVEL, X1, zt + 4, E, zr - RW / 2 - 9, 0, 9, 6, 0.24)
   patch(g, LAWN, -E, zr - RW / 2 - 9, E, zr - RW / 2, 0, 3, 7, 0.25); patch(g, ASPHALT, -E, zr - RW / 2, E, zr + RW / 2, 0.004, 3, 2, 0.17); patch(g, LAWN, -E, zr + RW / 2, E, E, 0, 11, 7, 0.24)
+  underlay(g, GRAVEL, E, cx, cz)
   patch(g, ASPHALT, -E, zt - 52, E, zt - 45, 0.024, 8, 5, 0.18)
   patch(g, GRAVEL, -E, zt - 16, E, zt + 4, 0, 9, 8, 0.2); patch(g, LAWN, -E, -E, E, zt - 16, 0, 14, 7, 0.24)
   g.at(-E, 0.004, zr, 0, () => streetDetail(g, r, 2 * E, RW, 1)); g.at(-60, 0.004, zr, 0, () => streetDetail(g, r, 170, RW, 0, { centre: false }))

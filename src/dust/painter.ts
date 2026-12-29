@@ -163,7 +163,7 @@ export class DustVolumePainter implements DustPainter {
   }
   // Light that has been scattered many times gets around corners and deep into the cloud.
   let deep = .5 * pow(l.a, .35) + .5 * pow(max(l.r, 1e-6), .07);
-  var c = u.sunColor * .0796 * 1.15 * deep * (.3 + .7 * lit);
+  var c = u.sunColor * .0796 * 1.15 * deep * (.45 + .55 * lit);
   // The sky's blue is mostly lost among the pale grains.
   let sky = mix(u.sky, dot(u.sky, vec3f(.2126, .7152, .0722)) * vec3f(1.05, 1., .93), .65);
   c += sky * l.g * .8;
@@ -319,13 +319,17 @@ fn dust(at: vec3f, uvw: vec3f, s: vec2f, lod: f32) -> Dust {
       if (t >= end) { break; }
       // Thin dust needs few steps; its detail is averaged over them. A veil with nothing denser close by needs the fewest.
       thin = veil(s);
-      if (thin > 0.) { thin = min(thin, veil(textureSampleLevel(D, lin, uvw + dir * 1.5 * v.cell / size, 2.).xy * vec2f(v.scale, 1))); }
-      ds = max(base, mix(min(.16 / s.x, 3. * base) * (1. - s.y), min(.14 / s.x, 4. * v.cell), thin));
+      var most = s.x;
+      if (thin > 0.) {
+        let next = textureSampleLevel(D, lin, uvw + dir * 2. * v.cell / size, 2.).xy * vec2f(v.scale, 1);
+        thin = min(thin, veil(next)); most = max(most, next.x);
+      }
+      ds = max(base, mix(min(.16 / s.x, 3. * base) * (1. - s.y), min(.12 / most, 3. * v.cell), thin * thin));
       lod = log2(max(max(t * u.pixel, (ds - base) * .3) * 128. / u.tile, .05)); // below 0 the pattern is magnified
       o = dust(u.eye + dir * t, uvw, s, lod);
       if (o.x > 0.) {
         let edge = mix(last, o.x, .2);
-        if ((o.x - last) * stride > .25 && stride > .3 * base) { // walked into a billow: find its surface
+        if ((o.x - last) * min(stride, 2.6 * base) > .25 && stride > .3 * base) { // walked into a billow: find its surface
           var a = t - stride;
           for (var k = 0; k < 4; k++) {
             let m = .5 * (a + t);

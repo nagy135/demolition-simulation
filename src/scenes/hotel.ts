@@ -165,5 +165,5 @@ export const hotelScene: Demolition = {
   dust: { min: [-128, 0, -96], cells: [256, 96, 192], cell: 1 },
   place: { kind: 'city', clear: { x: 45, z: 26 } },
   build: q => build(q),
-  solver: () => ({ quiet: 1.45 }),
+  solver: () => ({ quiet: 1.47, settle: 280 }),
 }

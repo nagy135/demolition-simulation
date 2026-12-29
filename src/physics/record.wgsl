@@ -17,6 +17,11 @@ fn pack(@builtin(global_invocation_id) g: vec3u) {
     D.x = vec4f((P.rope.xyz + end) * 0.5, 0);
     D.q = normalize(vec4f(d.z, 0, -d.x, 1.0 + d.y)); // from y to d
   }
+  let host = stat[i].b.w;
+  if (host != 0u) {
+    D = dyn[host];
+    if (kin[host].extra.y > 0.5) { D.x.y = -63.0; }
+  }
   let u = vec3u(clamp((D.x.xyz + vec3f(256, 64, 256)) * 2048.0, vec3f(0), vec3f(1048575)) + 0.5);
   let coat = u32(clamp(kin[i].extra.x, 0.0, 1.0) * (0.4 + 0.5 * rand(i)) * 15.0 + 0.5);
   let a = abs(D.q);

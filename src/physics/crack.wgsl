@@ -65,7 +65,11 @@ fn crack(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) w: ve
       let pa = dyn[a].x.xyz + rot(dyn[a].q, S.ra.xyz);
       let vel = 0.5 * (kin[a].v.xyz + kin[b].v.xyz);
       let kind = M.b.z;
-      if (kind > 0.5 && kind < 1.5) { atomicAdd(&stats.glass, u32(area * 1e4) + 1u); }
+      if (kind > 0.5 && kind < 1.5) {
+        atomicAdd(&stats.glass, u32(area * 1e4) + 1u);
+        kin[a].extra.y = 1.0;
+        kin[b].extra.y = 1.0;
+      }
       else { atomicAdd(&stats.crack, u32(area * 1e3) + 1u); }
       atomicAdd(&stats.broken, 1u);
       let dust = M.b.y * area * (0.1 + 2.4 * blown);

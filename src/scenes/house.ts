@@ -19,8 +19,11 @@ const Z: Vec3 = [0, 0, 1]
 const SITE: Vec3 = [-16.5, 0, -12]
 const REACH = CRANE.boomTip[0]
 const HEAD = CRANE.slewHeight + CRANE.boomTip[1]
-const SHACKLE = 1.02
-const ROPE = 19.9
+/** from the head of the boom to the middle of the ball; the lowest part of the rope moves with the ball as a stiff bar
+ *  that tears through tiles and rafters */
+const DROP = 21.3
+const BAR = 7
+const ROPE = DROP - BAR
 /** slewing angle of the boom from +x towards +z at certain moments, degrees; it eases from one to the next */
 const SLEW: P2[] = [[0, 60], [2.6, 52], [6.2, 62], [8.4, 62], [11.4, 38], [14.8, 54], [16.6, 54], [20, 24], [24, 34]]
 
@@ -38,8 +41,7 @@ const tip = (t: number): Vec3 => [SITE[0] + REACH * Math.cos(slew(t)), HEAD, SIT
 const BACK = 11
 const ropeDir = (() => {
   const a = slew(0)
-  const L = ROPE + SHACKLE
-  return norm([-Math.sin(a) * BACK, -Math.sqrt(L * L - BACK * BACK), Math.cos(a) * BACK])
+  return norm([-Math.sin(a) * BACK, -Math.sqrt(DROP * DROP - BACK * BACK), Math.cos(a) * BACK])
 })()
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -163,7 +165,7 @@ function lay(b: House, m: Masonry) {
           poly = keep(keep(poly, u, y, 0.6, 0.8), u, y, -0.6, 0.8)
           if (poly.length < 3 || area(poly) < full * 0.25) continue
         }
-        const id = b.prism(poly, m.O, m.A, Y, m.W, m.w[0], m.w[1], 'brick', g)
+        const id = b.prism(poly, m.O, m.A, Y, m.W, m.w[0], m.w[1], 'masonry', g)
         const n = poly.length
         m.draw(id, poly, poly.map((p, i) => Math.abs(p[0] - poly[(i + 1) % n][0]) < 1e-6 && (Math.abs(p[0] - a) < 1e-6 || Math.abs(p[0] - e) < 1e-6)), m)
       }
@@ -575,7 +577,7 @@ function chimney(b: House) {
     for (const [a, c, e, d] of rects) {
       const indoors = y < TOP - 0.05
       const rand = b.r()
-      const id = b.box(a, e, y, y + H, c, d, 'brick', { mat: MAT.MORTAR, tint: MORTAR, rand }, g)
+      const id = b.box(a, e, y, y + H, c, d, 'masonry', { mat: MAT.MORTAR, tint: MORTAR, rand }, g)
       const s = { mat: indoors ? MAT.PLASTER : MAT.BRICK, tint: indoors ? paper([3, y, -2]).tint : mul(b.pick(BRICKS), b.span(0.8, 1)), rand }
       const j = indoors ? 0 : 0.005, o = 0.004
       b.deco(id, a + (a === x0 ? -o : j), e - (e === x1 ? -o : j), y + j, y + H - j, c + (c === z0 ? -o : j), d - (d === z1 ? -o : j), s)
@@ -716,7 +718,7 @@ function tilted(b: Builder, id: number, up: Vec3, draw: (w: MeshWriter, body: nu
   for (let k = 0; k < t.indexCount; k += 3) b.mesh.triangle(first + m.indices[k], first + m.indices[k + 1], first + m.indices[k + 2])
 }
 
-const BALL = 3600
+const BALL = 6000
 
 function crane(b: Builder) {
   const base = ghost(b, [SITE[0], 0, SITE[2]])
@@ -739,16 +741,28 @@ function crane(b: Builder) {
       faces.push(dot(cross(sub(all[f[1]], all[f[0]]), sub(all[f[2]], all[f[0]])), all[k]) > 0 ? f : [f[0], f[2], f[1]])
     }
   }
-  const at = mad(tip(0), ropeDir, ROPE + SHACKLE)
-  const ball = b.convex(all.map(p => mad(at, p, 0.61)), faces, stuffId('steel'), -3)
-  const piece = b.pieces[ball]
-  const k = BALL / piece.mass
-  piece.mass = BALL
-  piece.inertia = piece.inertia.map(x => x * k)
-  tilted(b, ball, mul(ropeDir, -1), wreckingBall)
+  // one face looks up along the rope, the bar stands on it
+  const up = mul(ropeDir, -1)
+  const n0 = norm(cross(sub(all[faces[0][1]], all[faces[0][0]]), sub(all[faces[0][2]], all[faces[0][0]])))
+  const frame = (n: Vec3): Vec3[] => { const t = norm(cross(n, Math.abs(n[0]) < 0.9 ? X : Z)); return [t, n, cross(t, n)] }
+  const from = frame(n0), to = frame(up)
+  const turn = (p: Vec3) => add(add(mul(to[0], dot(p, from[0])), mul(to[1], dot(p, from[1]))), mul(to[2], dot(p, from[2])))
+  const at = mad(tip(0), ropeDir, DROP), R = 0.61
+  const weigh = (id: number, kg: number) => { const p = b.pieces[id], k = kg / p.mass; p.mass = kg; p.inertia = p.inertia.map(x => x * k) }
+  const ball = b.convex(all.map(p => mad(at, turn(p), R)), faces, stuffId('steel'), -3)
+  weigh(ball, BALL)
+  tilted(b, ball, up, wreckingBall)
+  const wire: Surface = { mat: MAT.STEEL, tint: [0.6, 0.58, 0.55], rand: 0.5 }
+  b.mesh.tube(mul(up, 1), mul(up, BAR), 0.017, 0.017, wire, 10, ball, false)
+  const foot = R * dot(all[faces[0][0]], n0), parts = 6
+  for (let k = 0; k < parts; k++) {
+    const corner = (i: number, j: number, l: number) => mad(mad(mad(at, up, foot + ((BAR - foot) * l) / parts), to[0], i * 0.1), to[2], j * 0.1)
+    const v = [corner(-1, -1, k), corner(1, -1, k), corner(1, -1, k + 1), corner(-1, -1, k + 1), corner(-1, 1, k), corner(1, 1, k), corner(1, 1, k + 1), corner(-1, 1, k + 1)]
+    weigh(b.convex(v, [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 4, 7, 3]], stuffId('steel'), -3), 50)
+  }
 
   const cable = ghost(b, mad(tip(0), ropeDir, ROPE / 2))
-  b.mesh.tube([0, -ROPE / 2, 0], [0, ROPE / 2, 0], 0.017, 0.017, { mat: MAT.STEEL, tint: [0.6, 0.58, 0.55], rand: 0.5 }, 10, cable, false)
+  b.mesh.tube([0, -ROPE / 2, 0], [0, ROPE / 2, 0], 0.017, 0.017, wire, 10, cable, false)
   return { base, upper, ball, cable }
 }
 
@@ -768,11 +782,11 @@ function build(skip = 0): Model {
 export const houseScene: Demolition = {
   id: 'house',
   name: 'Wrecking Ball',
-  blurb: 'A brick house, a crane and three and a half tonnes of steel on a rope',
+  blurb: 'A brick house, a crane and six tonnes of steel on a rope',
   seconds: 24,
   look: { sky: 'day' },
   views: {
-    Street: { eye: [4, 1.75, 24], target: [-4.5, 5.6, 0], fov: 0.85 },
+    Street: { eye: [-19, 1.75, 20.5], target: [-6, 5.6, 0], fov: 0.88 },
     'The hit': { eye: [-13.5, 5.2, 13], target: [-5, 4.4, 2.2], fov: 0.6 },
     'Crane cab': { eye: [-14.6, 2.8, -10.6], target: [-3, 5, 0], fov: 0.9 },
     Above: { eye: [17, 21, 21], target: [-2, 3, -1], fov: 0.7 },
@@ -785,6 +799,6 @@ export const houseScene: Demolition = {
   solver: ({ marks }) => ({
     quiet: 1.6,
     movers: [{ body: marks!.upper, at: t => ({ p: [SITE[0], CRANE.slewHeight, SITE[2]], q: [0, -Math.sin(slew(t) / 2), 0, Math.cos(slew(t) / 2)] }) }],
-    rope: { body: marks!.ball, top: mul(ropeDir, -SHACKLE), length: ROPE, tip, cable: marks!.cable },
+    rope: { body: marks!.ball, top: mul(ropeDir, -BAR), length: ROPE, tip, cable: marks!.cable },
   }),
 }
