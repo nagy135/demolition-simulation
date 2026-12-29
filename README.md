@@ -16,6 +16,7 @@ This installs what is needed and opens the page. It needs [Node.js](https://node
 | Space | play and pause |
 | Drag the timeline, ← → | scrub, single frames |
 | 1 – 9, N, P | scenes |
+| Camera buttons | named places to watch from; *Film* cuts between them until you take over |
 | D | dust on and off, to see what happens inside the cloud |
 | M, H, F | sound, hide the controls, full screen |
 

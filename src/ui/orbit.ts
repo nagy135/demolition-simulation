@@ -92,6 +92,16 @@ export class Orbit {
     this.glide = { from, to, t: 0, seconds }
   }
 
+  /** A camera led by somebody else: `turn` radians around its target from the given place, `near` times as far away. */
+  lead(camera: Camera, turn: number, near: number) {
+    this.stop()
+    this.glide = null
+    this.p = toPose(camera)
+    this.p.yaw += turn
+    this.p.dist *= near
+    this.settle()
+  }
+
   update(dt: number) {
     dt = Math.min(dt, 0.1)
     if (!(dt > 0)) return

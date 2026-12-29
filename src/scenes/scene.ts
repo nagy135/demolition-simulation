@@ -20,7 +20,9 @@ export interface Demolition {
   look: Look
   /** the first one is where the film starts */
   views: Record<string, Camera>
-  /** what the orbiting camera turns about at first, and how far it may go out */
+  /** shots of the led camera: from which second on it stands where; otherwise every view gets its turn */
+  film?: [number, string][]
+  /** the air that carries the dust */
   dust: DustDomain
   place: { kind: 'city' | 'industry' | 'suburb'; clear: { x: number; z: number } }
   /** runs in a worker: cuts the building into pieces */

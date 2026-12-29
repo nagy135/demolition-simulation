@@ -105,11 +105,11 @@ export function tree(kind: Kind, seed: number, detail: number): Geo {
     g.sheet(m + 1, rows + 1, P, () => core, (_, j) => 0.45 + 0.45 * (j / rows), (i, j) => 0.86 + 0.2 * noise(i, j, seed2))
   }
   // leaves
-  const n = Math.round(kind.leaves / [1, 4.4, 13, 125][detail])
-  const size = kind.leaf * [1, 1.95, 3, 7][detail]
+  const n = Math.round(kind.leaves / [0.45, 2.2, 13, 125][detail])
+  const size = kind.leaf * [0.72, 1.4, 3, 7][detail]
   const green = paint(MAT.FOLIAGE, kind.colour, FLAG.THIN)
   const mid = base + crown * 0.45
-  const gauss = () => (r() + r() + r() - 1.5) * 1.15
+  const gauss = () => (r() + r() + r() - 1.5) * (detail < 2 ? 0.95 : 1.15)
   for (let i = 0; i < n; i++) {
     const c = spots[i % spots.length]
     const inner = i % 10 < 3, pull = inner && !kind.conifer ? span(r, 0.35, 0.85) : 1, my = base + crown * 0.42
@@ -156,7 +156,7 @@ export class Forest {
     return t
   }
   /** Detail follows the distance to the origin (where cameras look), less the size of the site. */
-  put(g: Geo, kind: string, x: number, z: number, y = 0, scale = 1, near = 62) {
+  put(g: Geo, kind: string, x: number, z: number, y = 0, scale = 1, near = 96) {
     const w = g.world(x, y, z), d = Math.hypot(w[0], w[2]) / this.scale
     const detail = d < near ? 0 : d < near * 2 ? 1 : d < near * 3.6 ? 2 : 3
     const s = scale * span(this.r, 0.82, 1.18), tone = span(this.r, 0.86, 1.12), warm = span(this.r, 0.94, 1.1)

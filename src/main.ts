@@ -22,6 +22,8 @@ let show: Show | null = null
 let stop = new AbortController()
 let busy = false // a frame is being simulated
 let live = true // following the simulation as it goes
+const FILM = 'Film'
+let film = 0 // since when the camera has been led from shot to shot, 0: by hand
 /** for tests and films */
 const debug = {
   hold: false, state, orbit, scenes: SCENES,
@@ -37,7 +39,10 @@ const actions = {
   seek(t: number) { live = false; state.time = t },
   play(on: boolean) { state.playing = on },
   speed(x: number) { state.speed = x },
-  view(name: string) { orbit.set(scene.views[name], 1.6) },
+  view(name: string) {
+    film = name === FILM ? performance.now() : 0
+    if (!film) orbit.set(scene.views[name], 1.6)
+  },
   dust(on: boolean) { state.dust = on },
   sound(on: boolean) { state.sound = sound.enabled = on },
 }
@@ -50,7 +55,8 @@ async function open(id: string) {
   scene = SCENES.find(s => s.id === id) ?? SCENES[0]
   history.replaceState(null, '', '#' + scene.id)
   ui.setScene(scene.id)
-  const views = Object.keys(scene.views)
+  const views = [...Object.keys(scene.views), FILM]
+  film = 0
   ui.setViews(views, views[0])
   ui.setTrack(null)
   sound.setTrack(null)
@@ -84,6 +90,17 @@ async function simulate() {
   } finally { busy = false }
 }
 
+/** The shots of a scene follow from the time alone, so that they are the same when going back and in slow motion. */
+function shoot(time: number) {
+  if (orbit.touched > film) { film = 0; return } // a hand on the picture takes over from here
+  const names = Object.keys(scene.views)
+  const shots = scene.film ?? names.map((n, i): [number, string] => [(i * scene.seconds) / names.length, n])
+  let k = 0
+  while (k + 1 < shots.length && shots[k + 1][0] <= time) k++
+  const t = time - shots[k][0]
+  orbit.lead(scene.views[shots[k][1]], (k % 2 ? -0.02 : 0.02) * t, 1 - 0.012 * t)
+}
+
 let last = 0
 let underway = 0
 function tick(now: number) {
@@ -101,6 +118,7 @@ function tick(now: number) {
       if (state.time >= end) state.time = end < scene.seconds ? end : 0
     }
   }
+  if (s && film) shoot(state.time)
   sound.update(state.time, state.playing && !live && !!s, state.speed, orbit.camera.eye, orbit.camera.target)
   ui.update(state)
   if (!s || !s.done || underway > 1) return
