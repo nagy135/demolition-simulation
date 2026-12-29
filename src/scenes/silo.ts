@@ -11,7 +11,7 @@ import { dress } from './silo-paint'
 export const SILO = { R: 7.42, T: 0.4, foot: 0.9, floor: 8.6, top: 56 }
 
 const START = 1.5
-const MOUTH = 1.95 // half angle of the cut, radians from +x
+const MOUTH = 2.4 // half angle of the cut, radians from +x
 const DOOR = 0.4 // angle from one opening to the next
 
 /** Upper edge of the cut: highest in the middle of the falling side. */
@@ -28,9 +28,9 @@ const turnOf = (c: Vec3) => Math.atan2(c[2], c[0])
  *  collide with hulls that are a little smaller than what is drawn. */
 function ease(built: Built): Built {
   const { count, stuff, planeStart, planes, pointStart, points } = built
-  const curved = stuffId('shell')
+  const curved = [stuffId('concrete'), stuffId('shell')]
   for (let i = 1; i < count; i++) {
-    if (stuff[i] !== curved) continue
+    if (!curved.includes(stuff[i])) continue
     let near = Infinity
     for (let p = planeStart[i]; p < planeStart[i + 1]; p++) near = Math.min(near, planes[p * 4 + 3])
     const k = 1 - Math.min(0.01 / Math.max(near, 0.01), 0.12)
@@ -57,7 +57,7 @@ function build(quality = 1) {
       at: [0, y0, 0], u: X, v: Y, size: [U, h, t], ...o,
       bend: (u, v, w) => {
         // uneven sizes: the net is squeezed here and stretched there
-        const e = waves * Math.sin((Math.PI * v) / h) ** 0.5
+        const e = waves * Math.max(0, Math.sin((Math.PI * v) / h)) ** 0.5
         const a = from - (u + e * 0.5 * Math.sin((u / U) * TAU * 9 + v * 0.8) * 0.6) / r
         const y = y0 + v + e * 0.5 * Math.sin((u / U) * TAU * 5 - v * 1.1)
         const q = r + (rTop - r) * (v / h) + w
@@ -87,9 +87,9 @@ function build(quality = 1) {
   const h0 = 9.4
   const side = MOUTH + 0.12
   const holes: [number, number, number, number][] = []
-  for (let i = -4; i <= 4; i++) {
+  for (let i = -5; i <= 5; i++) {
     const u = (side - i * DOOR) * rf
-    holes.push([u - 0.75, 0, u + 0.75, 2.1 + 2.6 * (1 - Math.abs(i) / 4.8)])
+    holes.push([u - 0.75, 0, u + 0.75, 2.1 + 2.6 * (1 - Math.abs(i) / 5.8)])
   }
   const shell = new Set<number>()
   const own = (ids: number[]) => ids.forEach(i => shell.add(i))
@@ -104,7 +104,10 @@ function build(quality = 1) {
     },
   }, rf, 0, 2 * side))
   own(ring(base, h0 - base, rf, foot, -side, { ...wall, grain: 1.25 * g, mixed: 0 }, rf, 0, TAU - 2 * side))
-  own(ring(h0, top - 0.35 - h0, R - T / 2, T, 2.5, { ...wall, grain: 0.54 * g }, R - T / 2, 0.5))
+  // a falling tower bends most in its lower third, so that has the tougher wall; what is above it breaks into slabs
+  const h1 = 30
+  own(ring(h0, h1 - h0, R - T / 2, T, 2.5, { ...wall, grain: 0.54 * g }, R - T / 2, 0.5))
+  own(ring(h1, top - 0.35 - h1, R - T / 2, T, 2.5, { ...wall, stuff: 'concrete', grain: 0.54 * g }, R - T / 2, 0.5))
   // haunch on the step from the thick wall to the thin one
   ring(h0, 4.2, R - (T + foot) / 2, foot - T, 1.7, { ...wall, grain: [0.62 * g, 0.95 * g], mixed: 0 })
   // floor of the cell with its funnel
@@ -216,7 +219,7 @@ function build(quality = 1) {
   }
 
   const blasts = []
-  for (let j = -5; j <= 4; j++) {
+  for (let j = -6; j <= 5; j++) {
     const a = (j + 0.5) * DOOR
     for (let y = 0.9; y < lip(a) - 0.3; y += 1.1) blasts.push({ time: when(a), pos: [Math.cos(a) * rf, y, Math.sin(a) * rf] as Vec3, charge: 0.9 })
   }
@@ -227,13 +230,21 @@ export const siloScene: Demolition = {
   id: 'silo',
   name: 'Silo Tower',
   blurb: 'A 65 m concrete silo, cut at the foot and laid down along its lane',
-  seconds: 18,
-  look: { sky: 'day' },
+  seconds: 16,
+  look: { sky: 'late afternoon', skyTurn: 2.2 },
   views: {
-    Lane: { eye: [62, 1.8, 66], target: [16, 26, 0], fov: 0.95 },
+    Lane: { eye: [100, 9, 43], target: [24, 25, 0], fov: 0.92 },
+    Impact: { eye: [106, 2.2, 17], target: [22, 27, -1], fov: 0.95 },
+    Drone: { eye: [-34, 88, 92], target: [32, 12, 0], fov: 0.78 },
+    Telephoto: { eye: [66, 44, 245], target: [30, 32, 0], fov: 0.36 },
+    Charges: { eye: [31, 1.8, 17.5], target: [0, 8, 0], fov: 0.8 },
+    Behind: { eye: [-50, 11, -30], target: [18, 27, 0], fov: 0.95 },
+    Neighbour: { eye: [47, 33, -36], target: [36, 13, 4], fov: 1.15 },
   },
   dust: { min: [-72, 0, -88], cells: [224, 96, 176], cell: 1 },
   place: { kind: 'industry', clear: { x: 16, z: 16 } },
   build,
-  solver: () => ({ quiet: START - 0.05, settle: 400, eject: 45, reach: { min: [-40, -1, -45], max: [115, 72, 45] } }),
+  // softer joints than usual: load finds its way through a wall this tall within a few sweeps, and the foot holds;
+  // SIDE lets the tower tip over at its true speed
+  solver: () => ({ quiet: START - 0.05, settle: 400, eject: 28, calm: 0.03, define: { E: 0.5, KB: 6, SIDE: 0.95 }, reach: { min: [-40, -1, -45], max: [115, 72, 45] } }),
 }
