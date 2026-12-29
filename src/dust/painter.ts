@@ -162,7 +162,9 @@ export class DustVolumePainter implements DustPainter {
   // Light that has been scattered many times gets around corners and deep into the cloud.
   let deep = .5 * pow(l.a, .35) + .5 * pow(max(l.r, 1e-6), .07);
   var c = u.sunColor * .0796 * 1.15 * deep * (.3 + .7 * lit);
-  c += u.sky * l.g * .8;
+  // The sky's blue is mostly lost among the pale grains.
+  let sky = mix(u.sky, dot(u.sky, vec3f(.2126, .7152, .0722)) * vec3f(1.05, 1., .93), .65);
+  c += sky * l.g * .8;
   c += u.ground * l.b * .8 * (.35 + .65 * l.g);
   for (var i = 0; i < i32(u.flashes); i++) {
     let d = u.flash[i].xyz - p;

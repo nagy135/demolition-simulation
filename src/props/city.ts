@@ -15,7 +15,7 @@ const mid = (q: Rect): [number, number] => [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2
 const gap = (q: Rect) => Math.hypot(Math.max(0, q[0], -q[2]), Math.max(0, q[1], -q[3]))
 /** Distance that matters for detail: people watch from around the site and from the square in front of it (+z). */
 export const focus = (x: number, z: number) => Math.min(Math.hypot(x, z), 34 + Math.hypot(Math.max(0, Math.abs(x) - 40), z - 105))
-const lodAt = (d: number) => (d < 84 ? 0 : d < 135 ? 1 : d < 220 ? 2 : 3)
+const lodAt = (d: number) => (d < 78 ? 0 : d < 125 ? 1 : d < 220 ? 2 : 3)
 
 export function parkedCar(g: Geo, r: Rand, x: number, z: number, yaw: number, y = 0, solid = true) {
   const w = g.world(x, y, z), d = focus(w[0], w[2])
@@ -130,14 +130,14 @@ export function city(opts: { clear: { x: number; z: number }; seed?: number }): 
   street(g, r, forest, cx, cz)
 
   // ---- beyond the streets: loose suburbs, woods, hills, a few towers
-  for (let i = 0; i < 330; i++) {
+  for (let i = 0; i < 230; i++) {
     const a = r() * 6.283, d = E * 1.0 + r() ** 1.7 * 900, x = Math.cos(a) * d * 1.25, z = Math.sin(a) * d * 1.25
     if (Math.max(Math.abs(x), Math.abs(z)) < E - 34) continue
     const big = r() < 0.16, w = big ? span(r, 18, 46) : span(r, 11, 22), dd = big ? span(r, 13, 18) : span(r, 9, 13)
     const st = style(r, { ground: 'flat', win: [1.5, 1.4], bay: big ? 3.4 : 3.8, kind: big ? pick(r, ['balconies', 'ribbon', 'punched'] as const) : 'punched' })
     g.at(x, H(x, z) - 0.6, z, Math.round((a + 0.3) * 1.27) * 0.785 + span(r, -0.2, 0.2), () => building(g, r, { w, d: dd, storeys: big ? Math.floor(span(r, 6, 17)) : 2 + Math.floor(r() * 3), st, lod: 3, roof: big ? 'flat' : 'pitched' }))
   }
-  countryside(g, E, H, seed)
+  countryside(g, E, H, seed, 60)
   scatterTrees(g, r, forest, 80, E * 0.98, E * 2, H, (x, z) => Math.max(Math.abs(x), Math.abs(z)) > E - 50)
   return { mesh: g.finish(), colliders: g.colliders }
 }

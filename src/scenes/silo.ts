@@ -2,6 +2,7 @@ import { MAT, type Vec3 } from '../contracts'
 import { Builder, type PanelOptions } from '../build/builder'
 import { clamp } from '../math'
 import type { Demolition } from './scene'
+import { dress } from './silo-paint'
 
 /** Slip-formed tower: R outside of the wall, T its thickness, which is more at the foot; floor and top of the cell, on
  *  which the head house stands. */
@@ -67,7 +68,9 @@ function build(quality = 1) {
     const u = (side - i * DOOR) * rf
     holes.push([u - 0.75, 0, u + 0.75, 2.1 + 2.2 * (1 - Math.abs(i) / 4.8)])
   }
-  ring(0, h0, rf, foot, side, {
+  const shell = new Set<number>()
+  const own = (ids: number[]) => ids.forEach(i => shell.add(i))
+  own(ring(0, h0, rf, foot, side, {
     ...wall, grain: 0.46 * g, holes,
     body: c => {
       const a = turnOf(c)
@@ -76,9 +79,9 @@ function build(quality = 1) {
       const d = a + (dice(c, 2) - 0.5) * 0.9
       return { blast: [Math.cos(d) * s, (dice(c, 3) - 0.35) * 5, Math.sin(d) * s, when(a) + dice(c, 4) * 0.02] }
     },
-  }, rf, 0, 2 * side)
-  ring(0, h0, rf, foot, -side, { ...wall, grain: 1.05 * g }, rf, 0, TAU - 2 * side)
-  ring(h0, top - 0.35 - h0, R - T / 2, T, 2.5, { ...wall, grain: 0.62 * g }, R - T / 2, 0.5)
+  }, rf, 0, 2 * side))
+  own(ring(0, h0, rf, foot, -side, { ...wall, stuff: 'concrete', grain: 1.05 * g }, rf, 0, TAU - 2 * side))
+  own(ring(h0, top - 0.35 - h0, R - T / 2, T, 2.5, { ...wall, grain: 0.62 * g }, R - T / 2, 0.5))
   // floor of the cell with its funnel
   const slab = { stuff: 'shell' as const, rebar: true, detail: 0.35 }
   const ri = R - foot
@@ -101,14 +104,14 @@ function build(quality = 1) {
       const c = (len * (i + 0.5)) / n
       return [c - 0.7, 1.1, c + 0.7, 2.8]
     })
-    const face = { stuff: 'concrete' as const, grain: 0.7 * g, rebar: true, detail: 0.35, front: { mat: MAT.PLASTER, tint: [0.8, 0.77, 0.7] as Vec3 } }
+    const face = { stuff: 'shell' as const, grain: 0.7 * g, rebar: true, detail: 0.35, front: { mat: MAT.PLASTER, tint: [0.8, 0.77, 0.7] as Vec3 } }
     for (const s of [1, -1]) {
       b.panel({ at: [(-s * L) / 2, y, s * (D / 2 - t / 2)], u: [s, 0, 0], v: Y, size: [L, h, t], ...face, holes: windows(L, 5) })
       b.panel({ at: [s * (L / 2 - t / 2), y, s * (D / 2 - t)], u: [0, 0, -s], v: Y, size: [D - 2 * t, h, t], ...face, holes: windows(D - 2 * t, 4) })
     }
-    for (const x of [-2, 2]) for (const z of [-1.8, 1.8]) b.panel({ at: [x - 0.18, y, z], u: Y, v: X, size: [h, 0.36, 0.36], stuff: 'concrete', grain: [0.8, 0.8] })
+    for (const x of [-2, 2]) for (const z of [-1.8, 1.8]) b.panel({ at: [x - 0.18, y, z], u: Y, v: X, size: [h, 0.36, 0.36], stuff: 'shell', grain: [0.8, 0.8] })
     const over = y === top ? 0 : 0.35
-    b.panel({ at: [-L / 2 - over, y + h + 0.125, D / 2 + over], u: X, v: back, size: [L + 2 * over, D + 2 * over, 0.25], stuff: 'concrete', grain: 0.8 * g, rebar: true, detail: 0.4 })
+    b.panel({ at: [-L / 2 - over, y + h + 0.125, D / 2 + over], u: X, v: back, size: [L + 2 * over, D + 2 * over, 0.25], stuff: 'shell', grain: 0.8 * g, rebar: true, detail: 0.4 })
   }
 
   const blasts = []
@@ -117,7 +120,7 @@ function build(quality = 1) {
     for (let y = 0.9; y < lip(a) - 0.3; y += 1.1) blasts.push({ time: when(a), pos: [Math.cos(a) * rf, y, Math.sin(a) * rf] as Vec3, charge: 0.9 })
   }
   void Z
-  return { built: b.finish(), blasts }
+  return { built: dress(b.finish(), shell, R, top - 0.35), blasts }
 }
 
 export const siloScene: Demolition = {

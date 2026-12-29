@@ -152,7 +152,7 @@ export function car(g: Geo, r: Rand, kind: string, colour: number, detail: numbe
   const front = c.L / 2, back = -front, hy = at(0.1).belt - 0.05, ty = at(c.L - 0.12).belt - 0.05
   // lamps, grille, plates
   for (const s of [1, -1]) {
-    g.at(front - 0.115, hy, s * half * 0.68, -s * 0.42, () => {
+    g.at(front - 0.04, hy, s * half * 0.69, -s * 0.36, () => {
       g.box(LAMP, -0.12, -0.075, -0.17, 0.06, 0.06, 0.17)
       if (fine) for (const q of [-0.08, 0.075]) g.tube(PANE, [0.05, -0.008, q], [0.064, -0.008, q], 0.045, 0.045, 10)
     })
@@ -172,7 +172,7 @@ export function car(g: Geo, r: Rand, kind: string, colour: number, detail: numbe
       for (const d of gaps) {
         const q = at(d), y0 = Math.max(c.clear + 0.1, c.wheels.some(w => Math.abs(d - w) < R) ? c.r + R : 0), X = front - d
         const e = Math.min(d, c.L - d), plan = 1 - 0.025 * Math.max(0, 1 - e / 1.6), ym = q.belt * 0.58, yt = q.belt - 0.06
-        const side = (y: number) => half * plan * (y < ym ? 0.965 + (0.035 * (y - c.clear)) / (ym - c.clear) : 1 - (0.015 * (y - ym)) / (yt - ym)) + 0.005
+        const side = (y: number) => half * plan * (y < ym ? 0.965 + (0.035 * (y - c.clear)) / (ym - c.clear) : 1 - (0.015 * (y - ym)) / (yt - ym)) + 0.011
         for (const [a, b] of [[y0, ym], [Math.max(y0, ym), yt]]) {
           if (a >= b) continue
           const A = side(a), B = side(b)

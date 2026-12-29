@@ -307,7 +307,7 @@ export class Renderer {
       f.dust?.view.light ?? this.noDust.createView(), { buffer: f.dust?.view.uniforms ?? this.empty, size: 32 },
       sky.detail.createView(), sky.base.createView(),
       { buffer: chips?.poses ?? this.empty }, { buffer: chips?.look ?? this.empty },
-      this.openness.texture.createView(),
+      this.openness.texture.createView(), pipes.cloudy,
     ]
     const main = enc.beginRenderPass({
       label: 'solids', timestampWrites: stamp('solids'),
@@ -424,7 +424,7 @@ async function pipelines(device: GPUDevice, format: GPUTextureFormat, textures: 
     { visibility: FR, texture: { viewDimension: '3d' } }, { visibility: FR, buffer: {} },
     { visibility: FR, texture: {} }, { visibility: FR, texture: {} },
     { visibility: VF, buffer: storage }, { visibility: VS, buffer: storage },
-    { visibility: FR, texture: { viewDimension: '3d' } },
+    { visibility: FR, texture: { viewDimension: '3d' } }, { visibility: FR, sampler: {} },
   ]
   const solidLayout = device.createBindGroupLayout({ entries: layouts.map((l, binding) => ({ binding, ...l })) })
   const notesLayout = device.createBindGroupLayout({ entries: ([
@@ -487,6 +487,7 @@ async function pipelines(device: GPUDevice, format: GPUTextureFormat, textures: 
     ico: index([0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1]),
     cube: index([0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]),
     wrap: device.createSampler({ ...linear, addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat', maxAnisotropy: (globalThis as unknown as { aniso?: number }).aniso ?? 4 }),
+    cloudy: device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' }),
     clampU: device.createSampler({ ...linear, addressModeU: 'repeat' }),
     clamp: device.createSampler(linear),
     compare: device.createSampler({ magFilter: 'linear', minFilter: 'linear', compare: 'less-equal' }),

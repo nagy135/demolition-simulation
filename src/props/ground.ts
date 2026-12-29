@@ -140,12 +140,12 @@ export function relief(E: number, hills: number, seed: number) {
 }
 
 /** Fields, woods and hills from the square |x|, |z| = E out to the horizon. Woods are raised out of the land itself. */
-export function countryside(g: Geo, E: number, H: (x: number, z: number) => number, seed: number) {
+export function countryside(g: Geo, E: number, H: (x: number, z: number) => number, seed: number, N = 90) {
   const rings: number[] = [E]
-  while (rings.at(-1)! < 7000) rings.push(rings.at(-1)! * 1.055 + 6)
-  const N = 60, S = 4 * N, M = rings.length
+  while (rings.at(-1)! < 7000) rings.push(rings.at(-1)! * (1 + 3.4 / N) + 360 / N)
+  const S = 4 * N, M = rings.length
   const field = [paint(MAT.GRASS, 0xf4f2dc), paint(MAT.GRASS, 0xfff0c0), paint(MAT.PLASTER, 0xa8986c), paint(MAT.GRASS, 0xd8dfc0), paint(MAT.DIRT, 0xd0c0a8), paint(MAT.GRASS, 0xf6eec8), paint(MAT.GRASS, 0xe2e8cc)]
-  const trees = paint(MAT.FOLIAGE, 0x8b9a78)
+  const trees = paint(MAT.GRASS, 0x93a68c)
   const kind = (x: number, z: number) => {
     // long parcels, turned from region to region
     const q = Math.floor(noise(x / 620, z / 620, seed) * 2 + 2), a = q * 0.7 + 0.2, u = x * Math.cos(a) + z * Math.sin(a), v = z * Math.cos(a) - x * Math.sin(a)

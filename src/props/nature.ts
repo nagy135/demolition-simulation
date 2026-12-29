@@ -97,7 +97,7 @@ export function tree(kind: Kind, seed: number, detail: number): Geo {
   spots.push({ p: [tip[0], tip[1] + 0.1, tip[2]], s: 0.35 }, { p: tip, s: 0.4 })
   // from afar a dark core closes the crown, the leaves only roughen it
   if (detail > 1 && !kind.conifer) {
-    const m = detail === 2 ? 9 : 6, rows = detail === 2 ? 5 : 4, seed2 = Math.floor(r() * 1e4), P: Vec3[] = [], core = paint(MAT.FOLIAGE, kind.colour)
+    const m = detail === 2 ? 9 : 6, rows = detail === 2 ? 5 : 4, seed2 = Math.floor(r() * 1e4), P: Vec3[] = [], core = paint(MAT.FOLIAGE, kind.colour, FLAG.THIN)
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= m; i++) {
       const t = j / rows, a = -((i % m) / m) * 6.2832, y = base + crown * (0.06 + 0.86 * t), c = spine(Math.min(1, y / H)), q = j === 0 || j === rows ? 0.1 : 0.64 * prof(t) * (1 + 0.45 * noise((i % m) * 1.3, j * 1.9, seed2))
       P.push([c[0] + Math.cos(a) * wide * q, y + 0.05 * crown * noise((i % m) * 1.7, j, seed2 + 1), c[2] + Math.sin(a) * wide * q])

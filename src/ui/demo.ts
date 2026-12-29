@@ -60,7 +60,7 @@ const canvas = document.querySelector<HTMLCanvasElement>('#view')!
 const orbit = new Orbit(canvas)
 const sound = new Sound()
 sound.enabled = false
-const state: PlayerState = { duration: DURATION, ready: 0, time: 0, playing: true, speed: 1, sound: false }
+const state: PlayerState = { duration: DURATION, ready: 0, time: 0, playing: true, speed: 1, sound: false, dust: true }
 let prepare = 1.5
 let track: SoundTrack
 const log: string[] = []
@@ -90,6 +90,10 @@ const actions = {
   view(name: string) {
     log.push(`view ${name}`)
     orbit.set(views[name], 1.4)
+  },
+  dust(on: boolean) {
+    log.push(`dust ${on}`)
+    state.dust = on
   },
   sound(on: boolean) {
     log.push(`sound ${on}`)

@@ -170,23 +170,24 @@ export function industry(opts: { clear: { x: number; z: number }; seed?: number 
   patch(g, GRAVEL, X0, lane.z, X1, zr - RW / 2 - 9, 0, 2.6, 6, 0.24); patch(g, GRAVEL, X0, zt + 4, X1, -lane.z, 0, 3.4, 6, 0.24)
   patch(g, GRAVEL, -E, zt + 4, X0, zr - RW / 2 - 9, 0, 9, 6, 0.24); patch(g, GRAVEL, X1, zt + 4, E, zr - RW / 2 - 9, 0, 9, 6, 0.24)
   patch(g, LAWN, -E, zr - RW / 2 - 9, E, zr - RW / 2, 0, 3, 7, 0.25); patch(g, ASPHALT, -E, zr - RW / 2, E, zr + RW / 2, 0.004, 3, 2, 0.17); patch(g, LAWN, -E, zr + RW / 2, E, E, 0, 11, 7, 0.24)
+  patch(g, ASPHALT, -E, zt - 52, E, zt - 45, 0.024, 8, 5, 0.18)
   patch(g, GRAVEL, -E, zt - 16, E, zt + 4, 0, 9, 8, 0.2); patch(g, LAWN, -E, -E, E, zt - 16, 0, 14, 7, 0.24)
   g.at(-E, 0.004, zr, 0, () => streetDetail(g, r, 2 * E, RW, 1)); g.at(-60, 0.004, zr, 0, () => streetDetail(g, r, 170, RW, 0, { centre: false }))
   for (let x = -200; x <= 220; x += 38) { lampPost(g, x, zr + RW / 2 + 0.7, Math.PI / 2, 8.5, 0); }
   // wheel tracks, wet patches and spills on the gravel
   const mark = (pts: [number, number][], w: number, tone: number) => {
-    const p = shade(GRAVEL, tone)
     for (const s of [-0.95, 0.95]) for (let i = 0; i + 1 < pts.length; i++) {
+      const p = shade(GRAVEL, 1 + (tone - 1) * Math.min(1, (i + 0.6) / 4, (pts.length - 1.4 - i) / 4)) // fades at both ends
       const [a, b] = [pts[i], pts[i + 1]], c = pts[Math.min(pts.length - 1, i + 2)], o = pts[Math.max(0, i - 1)]
       const n1 = Math.hypot(b[0] - o[0], b[1] - o[1]) || 1, n2 = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, u: [number, number] = [-(b[1] - o[1]) / n1, (b[0] - o[0]) / n1], v: [number, number] = [-(c[1] - a[1]) / n2, (c[0] - a[0]) / n2]
       const q = (P: [number, number], n: [number, number], e: number): Vec3 => [P[0] + n[0] * (s + e), 0.007, P[1] + n[1] * (s + e)]
       g.poly(p, [q(a, u, w), q(b, v, w), q(b, v, -w), q(a, u, -w)])
     }
   }
-  const curve = (a: [number, number], b: [number, number], bow: number, n = 14) => Array.from({ length: n + 1 }, (_, i): [number, number] => { const t = i / n, k = Math.sin(t * Math.PI) * bow + 0.25 * Math.sin(t * 9 + a[0]); return [a[0] + (b[0] - a[0]) * t + k * 0.3, a[1] + (b[1] - a[1]) * t + k] })
+  const curve = (a: [number, number], b: [number, number], bow: number, n = 26) => Array.from({ length: n + 1 }, (_, i): [number, number] => { const t = i / n, k = Math.sin(t * Math.PI) * bow + 0.25 * Math.sin(t * 9 + a[0]); return [a[0] + (b[0] - a[0]) * t + k * 0.3, a[1] + (b[1] - a[1]) * t + k] })
   for (let i = 0; i < 9; i++) mark(curve([span(r, 18, 30), lane.z + 6 + r() * 6], [pick(r, [X0 + 6, X1 - 8]) + span(r, -4, 4), lane.z + span(r, 5, 25)], span(r, -7, 7)), span(r, 0.16, 0.24), span(r, 0.76, 0.9))
   for (let i = 0; i < 6; i++) mark(curve([X0 - 60, span(r, -12, 12)], [X0 - 4, span(r, -14, 14)], span(r, -6, 6)), 0.2, 0.84)
-  for (let i = 0; i < 5; i++) mark(curve([X0 - 30, zt + span(r, 7, 14)], [X1, zt + span(r, 7, 14)], span(r, -2, 2), 26), 0.2, 0.84)
+  for (let i = 0; i < 5; i++) mark(curve([X0 - 30, zt + span(r, 7, 14)], [X1, zt + span(r, 7, 14)], span(r, -2, 2), 40), 0.2, 0.84)
   for (let i = 0; i < 26; i++) {
     const x = span(r, X0 - 60, X1), z = r() < 0.7 ? span(r, lane.z + 5, zr - RW / 2 - 12) : span(r, zt + 7, -lane.z - 6), R = span(r, 0.3, 1.5), sd = i * 7
     if (x > 17 && x < 31 && z > 0) continue
@@ -223,8 +224,13 @@ export function industry(opts: { clear: { x: number; z: number }; seed?: number 
   const st = style(r, { kind: 'ribbon', wall: paint(MAT.BRICKWORK, 0xf0dccb), ground: 'flat', groundH: 3.3, storey: 3.2, bands: false })
   g.at(X0 - 30, 0, zr - 24, 0, () => building(g, r, { w: 34, d: 12, storeys: 3, st, lod: 1 }))
   g.at(33, 0, zr - 9.5, 0, () => { g.box(paint(MAT.PLASTER, 0xe0dbcf), -2.2, 0, -1.6, 2.2, 2.9, 1.6, F.SIDES, 0.6); g.box(GALV, -2.6, 2.9, -2, 2.6, 3.05, 2); g.box(PANE, -1.8, 1, 1.6, 1.8, 2.3, 1.62); g.box(PANE, -2.22, 1, -1.2, -2.2, 2.3, 1.2); g.solid(-2.2, 0, -1.6, 2.2, 3, 1.6) })
-  for (const [x, w, d, h, c, l] of [[-120, 60, 30, 8, 0xc9c4b4, 1], [-40, 48, 28, 7, 0xa7b3b6, 1], [140, 64, 32, 9, 0xb9ada0, 1], [230, 60, 34, 10, 0x8fa0a6, 2], [-215, 62, 30, 8, 0xb4b8b0, 2]] as number[][]) g.at(x, 0, zr + 48 + d / 2, Math.PI, () => hall(g, r, w, d, h, c, l, { doors: 3 }))
-  for (let i = 0; i < 9; i++) { const a = -260 + i * 66 + span(r, -8, 8); g.at(a, 0, zt - 78 - span(r, 0, 40), span(r, -0.1, 0.1), () => hall(g, r, span(r, 30, 56), span(r, 18, 30), span(r, 7, 13), pick(r, [0xaab4b2, 0xbcb5a6, 0x93a2a8, 0xc6c2b6]), 2, { doors: 2 })) }
+  for (const [x, w, d, h, c, l] of [[-120, 60, 30, 8, 0xc9c4b4, 1], [-40, 48, 28, 7, 0xa7b3b6, 1], [140, 64, 32, 9, 0xb9ada0, 1], [230, 60, 34, 10, 0x8fa0a6, 2], [-215, 62, 30, 8, 0xb4b8b0, 2]] as number[][]) {
+    g.at(x, 0, zr + 48 + d / 2, Math.PI, () => hall(g, r, w, d, h, c, l, { doors: 3 }))
+    patch(g, ASPHALT, x - w / 2 - 6, zr + 24, x + w / 2 + 14, zr + 50 + d, 0.018, 7, 5, 0.18); patch(g, ASPHALT, x + w / 2 - 4, zr + RW / 2, x + w / 2 + 4, zr + 24, 0.02, 4, 6, 0.18)
+    for (let i = 0; i < 4; i++) if (r() < 0.7) g.at(x - w / 3 + i * 9, 0.02, zr + 36 + span(r, -3, 3), Math.PI / 2 + span(r, -0.1, 0.1), () => (r() < 0.5 ? truck(g, r, pick(r, ['box', 'container', 'tank'] as const)) : container(g, r, 0, 0, 0)))
+    for (let i = 0; i < 7; i++) parkedCar(g, r, x + w / 2 + 10.5, zr + 30 + i * 2.7, r() < 0.5 ? 0 : Math.PI, 0.02)
+  }
+  for (let i = 0; i < 9; i++) { const a = -260 + i * 66 + span(r, -8, 8); const z = zt - 78 - span(r, 0, 40); patch(g, ASPHALT, a - 31, z - 22, a + 31, z + 24, 0.018, 9, 5, 0.18); g.at(a, 0, z, span(r, -0.1, 0.1), () => hall(g, r, span(r, 30, 56), span(r, 18, 30), span(r, 7, 13), pick(r, [0xaab4b2, 0xbcb5a6, 0x93a2a8, 0xc6c2b6]), 2, { doors: 2 })) }
   for (const [x, z] of [[-190, -70], [-230, 20], [230, -60], [260, 40], [-280, -20], [285, -20]]) g.at(x, 0, z, span(r, -0.1, 0.1), () => hall(g, r, span(r, 34, 50), span(r, 22, 34), span(r, 8, 14), pick(r, [0xb2b8b4, 0xc2bba8, 0x9aa6a8]), 2, { doors: 2 }))
   for (let i = 0; i < 6; i++) tank(g, r, -160 - (i % 3) * 15, -20 + (i > 2 ? 16 : 0), 6.4, 9, { roof: 'cone', fine: false })
   stack(g, -240, -95, 48, 1.8)
@@ -255,8 +261,8 @@ export function industry(opts: { clear: { x: number; z: number }; seed?: number 
 
   // ---- the site
   const fz = lane.z + 1.5
-  g.at(X0 + 1, 0, fz, 0, () => siteFence(g, r, 20 - X0 - 1, () => (r() < 0.35 ? 0x3f6f5a : null), true)); g.at(28, 0, fz, 0, () => siteFence(g, r, X1 - 34, () => (r() < 0.35 ? 0xe3e1da : null), true))
-  g.at(X0 + 1, 0, -fz, 0, () => siteFence(g, r, X1 - X0 - 7, () => (r() < 0.4 ? 0x3f6f5a : null), false))
+  g.at(X0 + 1, 0, fz, 0, () => siteFence(g, r, 20 - X0 - 1, () => (r() < 0.78 ? 0x3f6f5a : null), true)); g.at(28, 0, fz, 0, () => siteFence(g, r, X1 - 34, () => (r() < 0.8 ? 0xd6d5cf : null), true))
+  g.at(X0 + 1, 0, -fz, 0, () => siteFence(g, r, X1 - X0 - 7, () => (r() < 0.8 ? 0x3f6f5a : null), false))
   g.at(-cx - 9, 0, 6, 2.7, () => { excavator(g, 0xdc9f1e, 0.4, 'raised'); g.solid(-2.4, 0, -1.6, 2.4, 3.2, 1.6) })
   g.at(-cx - 13, 0, -8, 0.5, () => { excavator(g, 0xd4b13a, -0.5); g.solid(-2.4, 0, -1.6, 2.4, 3.2, 1.6) })
   skip(g, r, -cx - 7, 15, 0.15); skip(g, r, -cx - 14.5, 15.6, 0.1, 0x8d3a26)

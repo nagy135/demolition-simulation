@@ -13,7 +13,7 @@ canvas.id = 'view'
 document.body.prepend(canvas)
 const orbit = new Orbit(canvas)
 const sound = new Sound()
-const state: PlayerState = { duration: 1, ready: 0, time: 0, playing: true, speed: 1, sound: sound.enabled }
+const state: PlayerState = { duration: 1, ready: 0, time: 0, playing: true, speed: 1, sound: sound.enabled, dust: true }
 
 let device: GPUDevice
 let renderer: Renderer
@@ -30,6 +30,7 @@ const actions = {
   play(on: boolean) { state.playing = on },
   speed(x: number) { state.speed = x },
   view(name: string) { orbit.set(scene.views[name], 1.6) },
+  dust(on: boolean) { state.dust = on; dirty = true },
   sound(on: boolean) { state.sound = sound.enabled = on },
 }
 const ui = new UI(document.body, SCENES.map(({ id, name, blurb }) => ({ id, name, blurb, preview: `./previews/${id}.jpg` })), [], actions)
@@ -110,7 +111,7 @@ function picture() {
   const enc = device.createCommandEncoder()
   s.seek(enc, state.time, renderer.sunDir)
   renderer.draw(enc, context.getCurrentTexture().createView(), canvas.width, canvas.height, {
-    camera: orbit.camera, poses: s.poses, rest: s.rest, time: state.time, dust: s.dust, flashes: s.flashes(state.time),
+    camera: orbit.camera, poses: s.poses, rest: s.rest, time: state.time, dust: state.dust ? s.dust : undefined, chips: s.chips, flashes: s.flashes(state.time),
   })
   device.queue.submit([enc.finish()])
   underway++

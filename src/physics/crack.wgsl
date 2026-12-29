@@ -1,3 +1,4 @@
+const CHIPS = 1.0;
 struct Stats { energy: atomic<u32>, crack: atomic<u32>, glass: atomic<u32>, broken: atomic<u32>, wx: atomic<u32>, wy: atomic<u32>, wz: atomic<u32>, w: atomic<u32> }
 @group(0) @binding(4) var<storage, read_write> kin: array<Kin>;
 @group(0) @binding(5) var<storage, read> bondS: array<BondS>;
@@ -7,11 +8,13 @@ struct Stats { energy: atomic<u32>, crack: atomic<u32>, glass: atomic<u32>, brok
 @group(0) @binding(9) var<storage, read_write> emitters: Emitters;
 @group(0) @binding(10) var<storage, read_write> stats: Stats;
 @group(0) @binding(11) var<storage, read> live: Live;
+@group(0) @binding(12) var<storage, read_write> emitInfo: array<u32>;
 struct Live { x: u32, y: u32, z: u32, count: u32, id: array<u32> }
 
-fn emit(pos: vec3f, mass: f32, vel: vec3f, radius: f32) {
+/// dust, and `chips` splinters of a stuff
+fn emit(pos: vec3f, mass: f32, vel: vec3f, radius: f32, stuff: u32, chips: f32, seed: u32) {
   let k = atomicAdd(&emitters.count, 1u);
-  if (k < arrayLength(&emitters.e)) { emitters.e[k] = Emit(pos, mass, vel, radius); }
+  if (k < arrayLength(&emitters.e)) { emitters.e[k] = Emit(pos, mass, vel, radius); emitInfo[k] = stuff | (u32(clamp(chips, 0.0, 60.0) + rand(seed)) << 8u); }
 }
 
 /// Turns the load each bond has just carried into stresses, and cracks it where the material can't take them.
@@ -66,10 +69,11 @@ fn crack(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) w: ve
       else { atomicAdd(&stats.crack, u32(area * 1e3) + 1u); }
       atomicAdd(&stats.broken, 1u);
       let dust = M.b.y * area * (0.22 + 3.0 * blown);
-      if (dust > 0.001) {
+      let bits = area * select(select(5.0, 50.0, kind > 0.5 && kind < 1.5), 0.6, kind > 1.5) * (1.0 + 7.0 * blown) * CHIPS;
+      if (dust > 0.001 || bits > 0.0) {
         let q = vec3f(rand(i), rand(i + 71717u), rand(i + 91813u)) * 2.0 - 1.0;
         let push = n * select(-1.0, 1.0, rnd > 0.5) * 1.5 + q * 1.5 + blown * (stat[a].blast.xyz + stat[b].blast.xyz) * 0.8;
-        emit(pa, dust, vel + push, 0.35 + 0.5 * S.ra.w);
+        emit(pa, dust, vel + push, 0.35 + 0.5 * S.ra.w, S.id.z & 255u, bits, i + P.step * 31u);
       }
       let ca = min(0.3, area);
       kin[a].extra.x = min(1.0, kin[a].extra.x + ca);
@@ -90,7 +94,7 @@ fn crack(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) w: ve
       atomicAdd(&stats.broken, 1u);
       atomicAdd(&stats.crack, u32(area * 1e3) + 1u);
       let pa = D.x.xyz + rot(D.q, S.ra.xyz);
-      emit(pa, M.b.y * area * 0.15, 0.5 * (kin[a].v.xyz + kin[b].v.xyz), 0.4);
+      emit(pa, M.b.y * area * 0.15, 0.5 * (kin[a].v.xyz + kin[b].v.xyz), 0.4, S.id.z & 255u, area * 5.0 * CHIPS, i + P.step * 17u);
     }
   }
   bondD[i] = U;
@@ -133,7 +137,7 @@ fn impact(@builtin(global_invocation_id) g: vec3u) {
   let chance = min(1.0, dust / 0.08);
   if (rand(i * 13u + P.step * 977u) < chance) {
     let q = vec3f(rand(i + P.step), rand(i + 7u * P.step), rand(i + 31u * P.step)) * 2.0 - 1.0;
-    emit(p, dust / chance, vo + (n + q * 0.8) * min(hit * 0.35, 6.0), 0.4 + 0.3 * stat[a].i0.w);
+    emit(p, dust / chance, vo + (n + q * 0.8) * min(hit * 0.35, 6.0), 0.4 + 0.3 * stat[a].i0.w, stat[a].b.z, 0.3 * CHIPS, i + P.step * 13u);
   }
   kin[a].extra.x = min(1.0, kin[a].extra.x + kJ * 2.0 / max(A.x.w * 0.02, 0.2));
 }

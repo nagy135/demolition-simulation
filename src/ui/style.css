@@ -343,3 +343,7 @@
     zoom: 1.25;
   }
 }
+
+.ui .tools button[aria-pressed='false'] svg {
+  opacity: 0.4;
+}

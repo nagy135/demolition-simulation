@@ -16,6 +16,7 @@ const ICON = {
   pause: icon('M5 3.5h3.6v13H5zM11.4 3.5H15v13h-3.6z', true),
   sound: icon('M3 7.8v4.4h2.8L10 15.7V4.3L5.8 7.8zM12.8 7.4a3.6 3.6 0 0 1 0 5.2M15 5a7 7 0 0 1 0 10'),
   mute: icon('M3 7.8v4.4h2.8L10 15.7V4.3L5.8 7.8zM13 7.9l4.2 4.2M17.2 7.9L13 12.1'),
+  dust: icon('M5.6 15.5a3.1 3.1 0 0 1-.5-6.2A4.6 4.6 0 0 1 14 8.2a3.7 3.7 0 0 1 .6 7.3zM7.5 12.4h2M11 10.6h1.8'),
   hide: icon('M2.5 10S5.3 5.2 10 5.2 17.5 10 17.5 10 14.7 14.8 10 14.8 2.5 10 2.5 10zM4 16L16 4'),
   full: icon('M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4'),
   unfull: icon('M7.5 3.5v4h-4M16.5 7.5h-4v-4M12.5 16.5v-4h4M3.5 12.5h4v4'),
@@ -37,6 +38,7 @@ export class UI {
   private speeds: HTMLButtonElement[] = []
   private play: HTMLButtonElement
   private sound: HTMLButtonElement
+  private dust: HTMLButtonElement
   private now = el('span', 'now')
   private total = el('span', 'total')
   private line = el('div', 'line', { role: 'slider', tabindex: '0', 'aria-label': 'Time', 'aria-valuemin': '0' })
@@ -48,9 +50,9 @@ export class UI {
   private status = el('div', 'sr', { role: 'status' })
   private width = 0
   private track: SoundTrack | null = null
-  private s: PlayerState = { duration: 0, ready: -1, time: -1, playing: false, speed: 0, sound: false }
+  private s: PlayerState = { duration: 0, ready: -1, time: -1, playing: false, speed: 0, sound: false, dust: true }
   /** Where things stand after the last action, which may be newer than the last picture. */
-  private at = { time: 0, playing: false, sound: false }
+  private at = { time: 0, playing: false, sound: false, dust: true }
   private drawn = { ready: -1, width: 0 }
   private spoken = 0
   private scrubbing = false
@@ -86,7 +88,8 @@ export class UI {
       full.innerHTML = document.fullscreenElement ? ICON.unfull : ICON.full
       label(full, document.fullscreenElement ? 'Leave full screen (F)' : 'Full screen (F)')
     })
-    const tools = el('div', 'tools', {}, this.sound, hide, full)
+    this.dust = this.button('icon', 'Dust (D)', () => this.actions.dust(!this.at.dust), ICON.dust)
+    const tools = el('div', 'tools', {}, this.sound, this.dust, hide, full)
 
     this.play = this.button('icon play', '', () => this.toggle())
     this.line.append(this.trace, el('div', 'rail'), this.ready, this.played, this.note, this.head)
@@ -178,11 +181,13 @@ export class UI {
       this.sound.innerHTML = n.sound ? ICON.sound : ICON.mute
       this.sound.setAttribute('aria-pressed', String(n.sound))
     }
+    if (n.dust !== o.dust || !this.dust.hasAttribute('aria-pressed')) this.dust.setAttribute('aria-pressed', String(n.dust))
     Object.assign(o, n)
     o.busy = n.busy
     this.at.time = n.time
     this.at.playing = n.playing
     this.at.sound = n.sound
+    this.at.dust = n.dust
     if (this.drawn.ready !== n.ready || resized) this.drawTrace()
   }
 
@@ -332,6 +337,7 @@ export class UI {
     else if (k === 'h') this.hide(!this.clean)
     else if (k === 'Escape' && this.clean) this.hide(false)
     else if (k === 'm') this.mute()
+    else if (k === 'd') this.actions.dust(!this.at.dust)
     else if (k === 'f') this.fullscreen()
     else return
     e.preventDefault()

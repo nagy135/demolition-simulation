@@ -26,6 +26,33 @@ export function boards(g: Geo, r: Rand, L: number, h: number, fine: boolean, col
   }
 }
 
+/** Things people keep behind the house, between z0 (far) and z1. */
+function garden(g: Geo, r: Rand, W: number, z0: number, z1: number) {
+  const x = span(r, -W / 2 + 3, W / 2 - 3), z = span(r, z0 + 3.5, z1 - 1), k = r(), white = paint(MAT.METAL, 0xe4e4de)
+  if (z1 - z0 < 6) return
+  if (k < 0.2) { // trampoline
+    const p = paint(MAT.METAL, 0x5a6064)
+    g.lathe(paint(MAT.FABRIC, 0x3a5f8a), x, z, [[1.75, 0.78], [1.75, 0.83], [1.4, 0.84]], 20); g.lathe(paint(MAT.FABRIC, 0x2a2b2d), x, z, [[1.4, 0.83], [0, 0.8]], 20)
+    for (let i = 0; i < 6; i++) { const a = i * 1.0472; g.tube(p, [x + Math.cos(a) * 1.7, 0, z + Math.sin(a) * 1.7], [x + Math.cos(a) * 1.7, 2.5, z + Math.sin(a) * 1.7], 0.025, 0.025, 5) }
+  } else if (k < 0.45) { // table, chairs, parasol
+    g.tube(white, [x, 0.7, z], [x, 0.74, z], 0.6, 0.6, 14); g.tube(white, [x, 0, z], [x, 2.35, z], 0.022, 0.022, 6)
+    g.lathe(paint(MAT.FABRIC, pick(r, [0xd8cdb0, 0x9c3b30, 0x3e6b58])), x, z, [[1.4, 2.1], [0, 2.5]], 8)
+    for (let i = 0; i < 4; i++) g.at(x + Math.cos(i * 1.57 + 0.4) * 0.95, 0, z + Math.sin(i * 1.57 + 0.4) * 0.95, -i * 1.57 - 0.4, () => { g.box(white, -0.22, 0.4, -0.22, 0.22, 0.44, 0.22); g.box(white, 0.18, 0.44, -0.22, 0.22, 0.88, 0.22); for (const a of [-0.2, 0.17]) for (const b of [-0.2, 0.17]) g.box(white, a, 0, b, a + 0.03, 0.4, b + 0.03, F.SIDES) })
+  } else if (k < 0.62) { // washing line
+    for (const s of [-2.2, 2.2]) { g.tube(white, [x + s, 0, z], [x + s, 1.9, z], 0.03, 0.03, 6); g.box(white, x + s - 0.02, 1.86, z - 0.5, x + s + 0.02, 1.9, z + 0.5) }
+    for (const q of [-0.4, 0, 0.4]) { g.tube(white, [x - 2.2, 1.88, z + q], [x + 2.2, 1.88, z + q], 0.006, 0.006, 3, false); let a = -1.9; while (a < 1.6) { const w = span(r, 0.4, 1.1), h = span(r, 0.5, 1.2); if (r() < 0.6) g.box(paint(MAT.FABRIC, pick(r, [0xf0eee6, 0x8fa8bd, 0xb8605a, 0xd9c98a, 0x50585f])), x + a, 1.87 - h, z + q - 0.01, x + a + w, 1.87, z + q + 0.01); a += w + 0.12 } }
+  } else if (k < 0.8) { // vegetable beds
+    for (let i = 0; i < 3; i++) { g.box(TIMBER, x - 1.6, 0, z + i * 1.3 - 0.45, x + 1.6, 0.22, z + i * 1.3 + 0.45, F.NOBOTTOM, 0.6, paint(MAT.DIRT, 0xb8a898)); for (let q = 0; q < 14; q++) tuft(g, r, x - 1.5 + q * 0.23, z + i * 1.3 + span(r, -0.3, 0.3), span(r, 0.15, 0.45), 0.2, pick(r, [0xd8f0b0, 0xc0dca0, 0xf4f0c0]), 6) }
+  } else { // greenhouse
+    const gl = paint(MAT.GLASS)
+    g.at(x, 0, z, 0, () => {
+      for (const s of [1, -1]) { g.box(gl, -1.5, 0.05, s > 0 ? 1.2 : -1.21, 1.5, 1.6, s > 0 ? 1.21 : -1.2, s > 0 ? F.PZ : F.NZ); g.quad(gl, s * -1.5, 1.6, s * 1.2, s * 1.5, 1.6, s * 1.2, s * 1.5, 2.3, 0, s * -1.5, 2.3, 0) }
+      for (let i = 0; i <= 5; i++) for (const s of [1, -1]) { const X = -1.5 + i * 0.6; g.tube(white, [X, 0, s * 1.2], [X, 1.6, s * 1.2], 0.018, 0.018, 4, false); g.tube(white, [X, 1.6, s * 1.2], [X, 2.3, 0], 0.018, 0.018, 4, false) }
+      for (const [y, q] of [[0.05, 1.2], [1.6, 1.2], [2.3, 0], [1.6, -1.2], [0.05, -1.2]]) g.tube(white, [-1.5, y, q], [1.5, y, q], 0.022, 0.022, 4)
+    })
+  }
+}
+
 /** Low garden wall along +x. */
 function gardenWall(g: Geo, L: number, h: number, brick: boolean) {
   const p = brick ? paint(MAT.BRICKWORK, 0xe6d0c2) : paint(MAT.PLASTER, 0xd8d0c0)
@@ -132,6 +159,7 @@ export function suburb(opts: { clear: { x: number; z: number }; seed?: number })
       if (r() < 0.8) wheelie(g, r, drive + 1.9, -setback - 0.4, 0.1, 0.0)
       for (let i = 0; i < 4; i++) { const s = r() < 0.5 ? -1 : 1; forest.put(g, 'shrub', s * span(r, 2, W / 2 - 1), pick(r, [-setback + 0.9, -1.4, back + 1.5]), 0, span(r, 0.45, 0.95), 40) }
     }
+    if (L < 2) garden(g, r, W, back, -setback - dd - 3.6)
     const n = Math.floor(span(r, 1, 3.4))
     for (let i = 0; i < n; i++) forest.put(g, pick(r, ['maple', 'birch', 'linden', 'spruce', 'maple', 'oak']), span(r, -W / 2 + 2, W / 2 - 2), span(r, back + 2, -setback - dd - 5), 0, span(r, 0.5, 0.9), 44)
     if (r() < 0.35) forest.put(g, pick(r, ['maple', 'birch']), span(r, -W / 2 + 1.5, W / 2 - 3), -span(r, 2, 3), 0, span(r, 0.45, 0.65), 44)
@@ -167,9 +195,9 @@ export function suburb(opts: { clear: { x: number; z: number }; seed?: number })
 
   // ---- the site
   siteGround(g, r, cx, cz, undefined, 0.7)
-  const fence = (L: number, x: number, z: number, yaw: number, c = 0.3) => g.at(x, 0, z, yaw, () => siteFence(g, r, L, () => (r() < c ? 0x3f6f5a : null), true))
+  const fence = (L: number, x: number, z: number, yaw: number, c = 0.7) => g.at(x, 0, z, yaw, () => siteFence(g, r, L, () => (r() < c ? 0x3f6f5a : null), true))
   fence(cx - 4.5, -cx + 0.3, cz - 0.4, 0); fence(cx - 4.5, 4.2, cz - 0.4, 0); g.at(-4.2, 0, cz - 0.4, 0.95, () => siteFence(g, r, 3.5, () => null, true))
-  fence(2 * cz - 1, cx - 0.4, cz - 0.4, Math.PI / 2, 0.7); fence(2 * cz - 1, -cx + 0.4, -cz + 0.4, -Math.PI / 2, 0.5)
+  fence(2 * cz - 1, cx - 0.4, cz - 0.4, Math.PI / 2, 0.85); fence(2 * cz - 1, -cx + 0.4, -cz + 0.4, -Math.PI / 2, 0.8)
   g.at(-cx, 0, -cz + 0.1, 0, () => boards(g, r, 2 * cx, 1.75, true, 0xc9c8c4))
   g.at(cx - 4.2, 0, -cz + 3.4, 2.5, () => { excavator(g, 0xd8a01f, -0.4); g.solid(-2.4, 0, -1.6, 2.4, 3, 1.6) })
   skip(g, r, cx - 4.4, cz - 2.6, 0.08, 0x2f6d8f); toilet(g, r, cx - 1.5, cz - 6, -1.5)

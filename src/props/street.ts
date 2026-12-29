@@ -169,9 +169,9 @@ export function siteFence(g: Geo, r: Rand, L: number, cover: (i: number) => numb
         g.sheet(nx, ny, P, () => cloth, (_, j) => (j ? 1 : 0.7))
         g.sheet(nx, ny, P.map((_, q): Vec3 => { const o = P[Math.floor(q / nx) * nx + nx - 1 - (q % nx)]; return [o[0], o[1], o[2] - 0.012] }), () => cloth, (_, j) => (j ? 1 : 0.7))
       } else {
-        const m = fine ? 22 : 8, t = fine ? 0.0035 : 0.006
+        const m = fine ? 18 : 8, t = fine ? 0.0055 : 0.008
         for (let k = 1; k < m; k++) g.tube(GALV, [-a + (2 * a * k) / m, 0.16, 0], [-a + (2 * a * k) / m, 2, 0], t, t, 3, false)
-        for (let k = 1; k < (fine ? 8 : 3); k++) { const y = 0.16 + (1.84 * k) / (fine ? 8 : 3); g.tube(GALV, [-a, y, 0], [a, y, 0], t, t, 3, false) }
+        for (let k = 1; k < (fine ? 6 : 3); k++) { const y = 0.16 + (1.84 * k) / (fine ? 6 : 3); g.tube(GALV, [-a, y, 0], [a, y, 0], t, t, 3, false) }
         if (fine && r() < 0.35) g.box(paint(MAT.METAL, pick(r, [0xe8b81c, 0xf0f0ea, 0xc6301f])), -0.3, 1.05, 0.012, 0.3, 1.5, 0.02)
       }
     }, 1, 0, span(r, -0.02, 0.02))

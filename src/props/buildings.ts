@@ -159,7 +159,7 @@ function balcony(g: Geo, r: Rand, x0: number, x1: number, y: number, depth: numb
   const h = 1.02, panel = (st.seed >> 5) % 3
   const side = (a: Vec3, b: Vec3, L: number) => {
     g.tube(rail, [a[0], y + h, a[2]], [b[0], y + h, b[2]], 0.025, 0.025, lod ? 4 : 6, false)
-    if (panel === 0 && lod === 0) { const n = Math.round(L / 0.13); for (let i = 0; i <= n; i++) { const t = i / n, X = a[0] + (b[0] - a[0]) * t, Z = a[2] + (b[2] - a[2]) * t; g.tube(rail, [X, y, Z], [X, y + h, Z], i % 9 ? 0.007 : 0.018, i % 9 ? 0.007 : 0.018, 3, false) } } else {
+    if (panel === 0 && lod === 0) { const n = Math.round(L / 0.15); for (let i = 0; i <= n; i++) { const t = i / n, X = a[0] + (b[0] - a[0]) * t, Z = a[2] + (b[2] - a[2]) * t; g.tube(rail, [X, y, Z], [X, y + h, Z], i % 9 ? 0.011 : 0.02, i % 9 ? 0.011 : 0.02, 3, false) } } else {
       const p = panel === 1 ? paint(MAT.METAL, 0x9fb0ac) : panel === 2 ? shade(st.wall, 0.95) : paint(MAT.METAL, 0x74797c)
       const nx = (b[2] - a[2]) / L * 0.02, nz = -(b[0] - a[0]) / L * 0.02
       g.quad(p, a[0], y + 0.05, a[2], b[0], y + 0.05, b[2], b[0], y + h - 0.06, b[2], a[0], y + h - 0.06, a[2], 0.85)
@@ -369,7 +369,7 @@ export function pitched(g: Geo, r: Rand, w: number, d: number, H: number, angle:
     // slope from the eaves to the ridge, narrowing if hipped
     const P: Vec3[] = []
     for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) {
-      const f = j / m, half = (x + (hip ? o : gx)) - (hx + (hip ? o : 0)) * f, sag = lod < 2 ? 0.035 * noise(i * 0.7, j * 0.9 + s * 5, seed) * (j && j < m ? 1 : 0.3) : 0
+      const f = j / m, half = (x + (hip ? o : gx)) - (hx + (hip ? o : 0)) * f, sag = lod < 2 ? 0.035 * noise(i * 0.7, j * 0.9 + s * 5, seed) * (j && j < m ? 1 : 0.3) * (hip && (i === 0 || i === n) ? 0 : 1) : 0
       P.push([s * (-half + (2 * half * i) / n), y0 + (top - y0) * f + t + sag, s * (z + o) * (1 - f)])
     }
     g.sheet(n + 1, m + 1, P, () => tile, undefined, (i, j) => 0.9 + 0.14 * noise(i * 0.9, j * 1.4 + s * 9, seed))

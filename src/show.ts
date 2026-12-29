@@ -4,6 +4,7 @@ import { DustVolumePainter } from './dust/painter'
 import { DustRecorder } from './dust/recorder'
 import { DustSim } from './dust/sim'
 import { buffer } from './gpu'
+import { Splinters } from './physics/chips'
 import { Ears, Solver, Tape } from './physics/solver'
 import type { Place } from './props'
 import type { Renderer } from './render/renderer'
@@ -29,6 +30,7 @@ export class Show {
   private solver: Solver
   private tape: Tape
   private ears: Ears
+  readonly chips: Splinters
   private sim: DustSim
   private recorder: DustRecorder
   private painter: DustVolumePainter
@@ -64,6 +66,7 @@ export class Show {
     this.rest = buffer(device, 'rest', built.com)
     this.solver = new Solver(device, built, { ...scene.solver(model), colliders: place.colliders })
     this.tape = new Tape(device, built.count, this.frames)
+    this.chips = new Splinters(device, this.solver, this.tape.poses, 130000)
     this.ears = new Ears(device, this.frames, model.blasts)
     this.sim = new DustSim(device, scene.dust, this.solver)
     this.recorder = new DustRecorder(device, this.sim, this.frames)
@@ -77,7 +80,10 @@ export class Show {
   async advance(): Promise<void> {
     const { device, done } = this
     const enc = device.createCommandEncoder()
-    if (done) this.solver.frame(enc)
+    if (done) {
+      this.solver.frame(enc)
+      this.chips.step(enc)
+    }
     else this.solver.pack(enc)
     this.tape.record(enc, this.solver.tape, done)
     const heard = this.ears.listen(enc, this.solver.stats, done)
@@ -105,6 +111,7 @@ export class Show {
   seek(enc: GPUCommandEncoder, time: number, sunDir: Vec3) {
     const frame = Math.min(time * FPS, this.done - 1)
     this.tape.seek(enc, frame)
+    this.chips.seek(enc, Math.min(time, (this.done - 1) / FPS))
     this.recorder.seek(enc, frame, sunDir)
   }
   get poses() { return this.tape.poses }
@@ -124,6 +131,6 @@ export class Show {
 
   destroy() {
     this.gone = true
-    for (const x of [this.solver, this.tape, this.sim, this.recorder, this.painter, this.rest]) x.destroy()
+    for (const x of [this.solver, this.tape, this.chips, this.sim, this.recorder, this.painter, this.rest]) x.destroy()
   }
 }

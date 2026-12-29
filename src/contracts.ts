@@ -210,6 +210,8 @@ export interface PlayerState {
   playing: boolean
   speed: number
   sound: boolean
+  /** the cloud can be left out to see what happens inside it */
+  dust: boolean
   /** shown while something is being prepared, e.g. "Cutting 41,000 pieces" */
   busy?: string
 }
@@ -221,4 +223,5 @@ export interface PlayerActions {
   speed(x: number): void
   view(name: string): void
   sound(on: boolean): void
+  dust(on: boolean): void
 }

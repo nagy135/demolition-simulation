@@ -177,6 +177,7 @@ export class Solver implements DustInputs {
     B.order = buffer(device, 'order', built.order)
     B.stats = buffer(device, 'stats', 32)
     B.emitters = this.emitters = buffer(device, 'emitters', 16 + EMITTERS * 32)
+    B.emitInfo = buffer(device, 'emitInfo', EMITTERS * 4)
     B.bodyPos = this.bodyPos = buffer(device, 'bodyPos', N * 16)
     B.bodyVel = this.bodyVel = buffer(device, 'bodyVel', N * 16)
     B.tape = tape ?? buffer(device, 'tape', N * 16)
@@ -393,6 +394,11 @@ export class Solver implements DustInputs {
     p.end()
   }
 
+  /** declarations that shaders working on the solver's buffers start with */
+  readonly shared = common
+  /** the parameters of the last substep */
+  copyParams(enc: GPUCommandEncoder, to: GPUBuffer) { enc.copyBufferToBuffer(this.params, (this.substeps - 1) * this.paramStride, to, 0, PARAMS) }
+
   get stats() { return this.buffers.stats }
   get tape() { return this.buffers.tape }
   /** for tests */
@@ -410,7 +416,7 @@ function reach(src: string, entry: string): Set<string> {
   const bodies = new Map<string, Set<string>>()
   for (const part of src.split(/\n(?=(?:@compute[^\n]*\n)?fn )/)) {
     const m = part.match(/fn (\w+)/)
-    if (m) bodies.set(m[1], new Set(part.replace(/\/\/.*/g, '').match(/\b[a-zA-Z_]\w*\b/g)))
+    if (m) bodies.set(m[1], new Set(part.split('\n}')[0].replace(/\/\/.*/g, '').match(/\b[a-zA-Z_]\w*\b/g)))
   }
   const out = new Set<string>()
   const visit = (f: string) => {

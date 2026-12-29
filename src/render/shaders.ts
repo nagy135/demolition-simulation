@@ -73,6 +73,7 @@ struct DustBox { lo: vec3f, cell: f32, dims: vec3f, scale: f32 }
 @group(0) @binding(17) var skyBase: texture_2d<f32>;
 @group(0) @binding(18) var<storage, read> chipPoses: array<ChipPose>;
 @group(0) @binding(19) var<storage, read> chipLook: array<u32>;
+@group(0) @binding(21) var cloudy: sampler;
 @group(0) @binding(20) var openness: texture_3d<f32>;
 struct ChipPose { pos: vec3f, size: f32, q: vec4f }
 @group(1) @binding(0) var notes: texture_multisampled_2d<u32>;
@@ -159,37 +160,33 @@ fn material(m: u32, broken: bool) -> Mat {
 fn mean(layer: u32) -> vec3f { switch (layer) { /*MEAN*/ default: { return vec3f(.2); } } }
 
 struct Scan { col: vec3f, bump: vec3f, rough: f32 }
-fn plane(layer: u32, uv: vec2f, dx: vec2f, dy: vec2f, U: vec3f, W: vec3f) -> Scan {
-  let c = textureSampleGrad(colors, wrap, vec2f(uv.x, -uv.y), layer, dx, dy).rgb;
-  let n = textureSampleGrad(normals, wrap, vec2f(uv.x, -uv.y), layer, dx, dy).rgb;
-  let t = (n.xy * 2.0 - 1.0);
+fn plane(layer: u32, p: vec3f, dx: vec3f, dy: vec3f, U: vec3f, W: vec3f) -> Scan {
+  let uv = vec2f(dot(p, U), -dot(p, W)); let gx = vec2f(dot(dx, U), -dot(dx, W)); let gy = vec2f(dot(dy, U), -dot(dy, W));
+  let c = textureSampleGrad(colors, wrap, uv, layer, gx, gy).rgb;
+  let n = textureSampleGrad(normals, wrap, uv, layer, gx, gy).rgb;
+  let t = n.xy * 2.0 - 1.0;
   return Scan(c, (t.x * U + t.y * W) / sqrt(max(1.0 - dot(t, t), 0.15)), n.z);
 }
-/** Scan mapped along the three axes of rest space, or along the slope for things laid in rows. */
+fn along(layer: u32, p: vec3f, dx: vec3f, dy: vec3f, axis: u32, n: vec3f) -> Scan {
+  let s = select(-1.0, 1.0, n[axis] >= 0.0);
+  let U = select(select(vec3f(s, 0, 0), vec3f(1, 0, 0), axis == 1u), vec3f(0, 0, -s), axis == 0u);
+  return plane(layer, p, dx, dy, U, select(vec3f(0, 1, 0), vec3f(0, 0, -s), axis == 1u));
+}
+/** Scan mapped along the axes of rest space, or along the slope for things laid in rows. */
 fn scan(layer: u32, p: vec3f, n: vec3f, dx: vec3f, dy: vec3f, rows: bool) -> Scan {
   if (rows && abs(n.y) < 0.95) {
     let U = normalize(vec3f(n.z, 0, -n.x));
-    let W = cross(n, U);
-    return plane(layer, vec2f(dot(p, U), dot(p, W)), vec2f(dot(dx, U), -dot(dx, W)), vec2f(dot(dy, U), -dot(dy, W)), U, W);
+    return plane(layer, p, dx, dy, U, cross(n, U));
   }
-  var w = pow(abs(n), vec3f(8));
-  w = max(w / (w.x + w.y + w.z) - 0.06, vec3f(0));
-  w /= w.x + w.y + w.z;
-  let s = select(vec3f(-1), vec3f(1), n >= vec3f(0));
-  var o = Scan(vec3f(0), vec3f(0), 0);
-  if (w.x > 0) {
-    let a = plane(layer, vec2f(-p.z * s.x, p.y), vec2f(-dx.z * s.x, -dx.y), vec2f(-dy.z * s.x, -dy.y), vec3f(0, 0, -s.x), vec3f(0, 1, 0));
-    o.col += a.col * w.x; o.bump += a.bump * w.x; o.rough += a.rough * w.x;
-  }
-  if (w.y > 0) {
-    let a = plane(layer, vec2f(p.x, -p.z * s.y), vec2f(dx.x, dx.z * s.y), vec2f(dy.x, dy.z * s.y), vec3f(1, 0, 0), vec3f(0, 0, -s.y));
-    o.col += a.col * w.y; o.bump += a.bump * w.y; o.rough += a.rough * w.y;
-  }
-  if (w.z > 0) {
-    let a = plane(layer, vec2f(p.x * s.z, p.y), vec2f(dx.x * s.z, -dx.y), vec2f(dy.x * s.z, -dy.y), vec3f(s.z, 0, 0), vec3f(0, 1, 0));
-    o.col += a.col * w.z; o.bump += a.bump * w.z; o.rough += a.rough * w.z;
-  }
-  return o;
+  var w = n * n; w *= w; w *= w;
+  let one = select(select(2u, 1u, w.y >= w.z), 0u, w.x >= max(w.y, w.z));
+  let i = (one + 1u) % 3u; let j = (one + 2u) % 3u;
+  let two = select(j, i, w[i] >= w[j]);
+  let a = along(layer, p, dx, dy, one, n);
+  let k = max(w[two] / (w.x + w.y + w.z) - 0.06, 0.0) / 0.88;
+  if (k == 0.0) { return a; }
+  let b = along(layer, p, dx, dy, two, n);
+  return Scan(mix(a.col, b.col, k), mix(a.bump, b.bump, k), mix(a.rough, b.rough, k));
 }
 
 fn lit(map: texture_depth_2d, i: u32, world: vec3f, n: vec3f) -> f32 {
@@ -293,10 +290,9 @@ fn light(i: Hit) -> vec4f {
   let foot = log2(max(max(length(dx), length(dy)), 1e-4) * 64.0);
 
   // the surface itself
-  let streak = textureSampleLevel(noise, wrap, p * vec3f(.42, .035, .42), foot - 1.2).b;
   var mat = material(m, broken);
-  let blotch = 0.5 * (textureSampleLevel(noise, wrap, p * .043, foot - 4.5).rg + textureSampleLevel(noise, wrap, vec3f(p.x * .8 + p.z * .6, p.y, p.z * .8 - p.x * .6) * .0117, foot - 6.4).ba);
-  let fine = textureSampleLevel(noise, wrap, p * .31 + blotch.x * 0.1, foot - 1.7).rgb;
+  let blotch = 0.5 * (textureSampleLevel(noise, cloudy, p * .043, foot - 4.5).rg + textureSampleLevel(noise, cloudy, vec3f(p.x * .8 + p.z * .6, p.y, p.z * .8 - p.x * .6) * .0117, foot - 6.4).ba);
+  let fine = textureSampleLevel(noise, cloudy, p * .31 + blotch.x * 0.1, foot - 1.7).rgb;
   var albedo: vec3f; var rough: f32; var bump: vec3f; var metal = mat.metal;
   var hole = 1.0;
   if (m == GLASS) {
@@ -336,9 +332,9 @@ fn light(i: Hit) -> vec4f {
       albedo *= mix(vec3f(.7, .8, .7), vec3f(1.45, 1.2, 1.1), rand);
       if (!thin) {
         // closed canopies
-        let far = textureSampleLevel(noise, wrap, p * .055, foot - 4.1).rgb;
-        let crowns = textureSampleLevel(noise, wrap, p * .19, foot - 2.4).rgb;
-        let leaves = textureSampleLevel(noise, wrap, p * 1.7, foot + 0.8).rgb;
+        let far = textureSampleLevel(noise, cloudy, p * .055, foot - 4.1).rgb;
+        let crowns = textureSampleLevel(noise, cloudy, p * .19, foot - 2.4).rgb;
+        let leaves = textureSampleLevel(noise, cloudy, p * 1.7, foot + 0.8).rgb;
         bump = (crowns - 0.5) * 1.8 + (far - 0.5) * 1.2 + (leaves - 0.5) * 2.5;
         albedo *= saturate(0.25 + 1.1 * crowns.g) * (0.35 + 1.3 * leaves.r) * mix(vec3f(1), vec3f(1.25, 1.05, .8), far.b);
       }
@@ -347,9 +343,8 @@ fn light(i: Hit) -> vec4f {
   albedo *= i.tint * i.tint * (i.tint * 0.305306011 + 0.682171111) + i.tint * 0.012522878;
   // weather: wide blotches, and streaks down the walls
   if (mat.vary > 0.0) {
-    let wall = 1.0 - abs(rn.y);
     var k = (blotch.x - 0.5) * 0.55 + (fine.g - 0.5) * 0.22;
-    if (!broken) { k += (streak - 0.55) * 0.5 * wall; }
+    if (!broken && abs(rn.y) < 0.9) { k += (textureSampleLevel(noise, cloudy, p * vec3f(.42, .035, .42), foot - 1.2).b - 0.55) * 0.5 * (1.0 - abs(rn.y)); }
     albedo *= max(1.0 + k * mat.vary, 0.3);
     if (m == GRASS) { albedo = mix(albedo, albedo * vec3f(1.7, 1.25, 1.2), saturate((blotch.y - 0.5) * 3.0)); }
   }
@@ -359,7 +354,11 @@ fn light(i: Hit) -> vec4f {
     var k = coat * (0.45 + 0.75 * up) + (fine.r + blotch.x - 1.0) * 0.5 * coat;
     if (m == GLASS) { k *= 0.45; }
     k = saturate(k);
-    albedo = mix(albedo, vec3f(.38, .36, .325) * (0.8 + 0.4 * fine.b), k * 0.9);
+    // smears and dirt under the dust
+    let smear = textureSampleLevel(noise, cloudy, p * vec3f(.9, .7, .8) + 0.3, foot - 0.1).rg;
+    albedo *= 1.0 - coat * 0.55 * smoothstep(0.45, 0.75, smear.r);
+    k *= 0.55 + 0.9 * smear.g;
+    albedo = mix(albedo, vec3f(.38, .36, .325) * (0.8 + 0.4 * fine.b), min(k, 1.0) * 0.9);
     rough = mix(rough, 0.96, k);
     bump *= 1.0 - 0.45 * k;
     metal *= 1.0 - k;
@@ -438,7 +437,7 @@ fn note(i: V, front: bool) -> Note {
 @fragment fn fsNote(i: V, @builtin(front_facing) front: bool) -> Note { return note(i, front); }
 /** Large cards that stand for many leaves: leaves and gaps are cut out of them. */
 @fragment fn fsSpray(i: V, @builtin(front_facing) front: bool) -> Spray {
-  let k = textureSample(noise, wrap, i.world * 0.62).r + 0.35 * (textureSample(noise, wrap, i.world * 1.9).g - 0.5);
+  let k = textureSample(noise, cloudy, i.world * 0.62).r + 0.35 * (textureSample(noise, cloudy, i.world * 1.9).g - 0.5);
   let a = saturate((k - 0.47) / max(fwidth(k), 0.02) + 0.5);
   let m = u32(a * 4.0 + 0.5);
   if (m == 0u) { discard; }
