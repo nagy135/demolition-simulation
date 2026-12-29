@@ -45,7 +45,7 @@ fn predict(@builtin(global_invocation_id) g: vec3u) {
     // A chunk that spins must not take its own circling for a fall, or it winds itself up.
     let spin = smoothstep(4.0, 8.0, length(K.w.xyz));
     let fall = mix(clamp(K.extra.w, 0.0, 1.0), 1.0, spin);
-    let guess = grav * fall * mix(HELD, 1.0, smoothstep(P.calm * 0.3, P.calm, -v.y))
+    let guess = grav * fall * mix(HELD, 1.0, smoothstep(P.calm * 0.3, P.calm, length(v)))
       + vec3f(K.push.z, 0.0, K.push.w) * SIDE * (1.0 - spin) * smoothstep(P.calm * 0.3, P.calm, length(v));
     D.y = vec4f(D.x.xyz + v * P.h + grav * P.h * P.h, select(0.0, 1.0, calm));
     D.qy = turn(D.q, K.w.xyz * P.h);
