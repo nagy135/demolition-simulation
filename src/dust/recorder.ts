@@ -81,6 +81,9 @@ export class DustRecorder {
   private reads: { buf: GPUBuffer; pool: number }[] = []
   private free: GPUBuffer[] = []
   private decoded = [-1, -1]
+  private asked = -1
+  private shown = -1
+  private fresh = false
   private k: Record<string, Kernel> = {}
   private encodeGroups = new Map<string, GPUBindGroup>()
   private decodeGroups = new Map<string, GPUBindGroup>()
@@ -432,6 +435,13 @@ fn depth(p0: vec3f, dir: vec3f, start: f32, first: f32, grow: f32, steps: i32) -
 
   seek(enc: GPUCommandEncoder, frame: number, sunDir: Vec3): void {
     if (!this.keys) return
+    // While the film runs, every second picture shows the cloud of the one before: nobody can tell, and it saves a third
+    // of what dust costs. As soon as the film stands still the cloud is exact again.
+    const runs = frame !== this.asked && Math.abs(frame - this.shown) < 2.5
+    this.asked = frame
+    this.fresh = !(runs && this.fresh)
+    if (!this.fresh) return
+    this.shown = frame
     const key = Math.min(Math.max(frame / KEY, 0), this.keys - 1)
     const a = Math.floor(key)
     const b = Math.min(a + 1, this.keys - 1)

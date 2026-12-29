@@ -2,6 +2,7 @@ import type { PlayerState, Vec3 } from './contracts'
 import { openGPU } from './gpu'
 import { Renderer } from './render/renderer'
 import { SCENES } from './scenes'
+import { LOOK } from './dust/painter'
 import type { Demolition } from './scenes/scene'
 import { Show } from './show'
 import { Orbit } from './ui/orbit'
@@ -38,7 +39,7 @@ const debug = {
 const actions = {
   scene(id: string) { if (id !== scene?.id) void open(id) },
   seek(t: number) { live = false; state.time = t },
-  play(on: boolean) { state.playing = on },
+  play(on: boolean) { live = false; state.playing = on },
   speed(x: number) { state.speed = x },
   view(name: string) {
     film = name === FILM ? performance.now() : 0
@@ -125,13 +126,16 @@ function tick(now: number) {
   if (!s || !s.done || underway > 1) return
   // while the rest is still being computed every second picture will do
   if (s.done < s.frames && !debug.hold && now - drawn < 30) return
-  const ratio = Math.min(2, devicePixelRatio) * sharp
+  // the same picture twice would only cost power, but one that stands still gets all the pixels there are
+  const { eye, target, fov } = orbit.camera
+  const sight = [state.time, state.dust, s.done === 1, fov, ...eye, ...target].join()
+  if (sight !== seen) { seen = sight; since = now }
+  still = now - since > 250
+  const ratio = Math.min(2, devicePixelRatio) * (still ? 1 : sharp)
   const w = Math.round(canvas.clientWidth * ratio)
   const h = Math.round(canvas.clientHeight * ratio)
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
-  // the same picture twice would only cost power
-  const { eye, target, fov } = orbit.camera
-  const key = [state.time, state.dust, w, h, s.done === 1, fov, ...eye, ...target].join()
+  const key = [sight, still, w, h].join()
   if (key !== shown) {
     if (state.playing && s.done >= s.frames) keepPace(now - drawn)
     picture()
@@ -140,6 +144,9 @@ function tick(now: number) {
   shown = key
 }
 let shown = ''
+let seen = ''
+let since = 0
+let still = false
 let drawn = 0
 
 /** A film must run smoothly: where the graphics card can't keep up, the pictures get a little coarser. If all is well
@@ -167,6 +174,7 @@ function picture() {
   const far = Math.hypot(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2])
   const camera = { eye, target: target.map((x, i) => x + q[i] * far) as Vec3, fov }
   s.seek(enc, state.time, renderer.sunDir)
+  s.dust.painter.look.rays = LOOK.rays * (still ? 2 : sharp) // a picture with fewer pixels needs fewer rays, too
   renderer.draw(enc, context.getCurrentTexture().createView(), canvas.width, canvas.height, {
     camera, poses: s.poses, rest: s.rest, time: state.time, dust: state.dust ? s.dust : undefined, chips: s.chips, flashes: s.flashes(state.time), fallout: scene.fallout,
   })
