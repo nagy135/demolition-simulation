@@ -63,7 +63,7 @@ export class Renderer {
   private opened = -1 // moment for which the openness was last computed
   private last = -1
   private targets?: Targets
-  private data = new Float32Array(236)
+  private data = new Float32Array(244)
   private uniforms: GPUBuffer
   private shadowUniforms: GPUBuffer[]
   private maps: GPUTexture[]
@@ -261,6 +261,8 @@ export class Renderer {
     d.set(this.openness.box, 220)
     d.set([m.view[0], m.view[4], m.view[8], 0, m.view[1], m.view[5], m.view[9], 0], 228)
     flashes.forEach((x, i) => d.set([...x.pos, x.strength], 156 + i * 4))
+    const fall = f.fallout
+    d.set(fall ? [...fall.from, ...fall.to, fall.strength, fall.start, fall.reach, fall.lasts] : [0, 0, 0, 0, 0, 0, 1, 1], 236)
     device.queue.writeBuffer(this.uniforms, 0, d)
 
     const q = this.onTimings && this.queries && !this.queries.busy ? this.queries : undefined

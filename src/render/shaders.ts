@@ -22,6 +22,7 @@ struct Frame {
   flash: array<vec4f, 16>,
   openLo: vec3f, openCell: f32, openDims: vec3f, pad2: f32,
   right: vec3f, pad3: f32, up: vec3f, pad4: f32,
+  fallLine: vec4f, fallout: vec4f, // dust that settles: along which line it falls; how much, from when on, how far
 }
 fn qrot(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
 fn qinv(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(-q.xyz, v); return v + q.w * t + cross(-q.xyz, t); }
@@ -268,13 +269,15 @@ struct Hit {
   body: u32, m: u32, broken: bool, thin: bool, chip: bool, clear: bool, rand: f32,
   wx: vec3f, wy: vec3f, // how the place moves from pixel to pixel
 }
+/** The noise repeats along its axes. Cut at an odd angle, no floor and no wall shows the same place twice. */
+const ODD = mat3x3f(vec3f(0.47860, 0.79810, -0.36603), vec3f(-0.60726, 0.60197, 0.51853), vec3f(0.63418, -0.02589, 0.77275));
 /** Light leaving it towards the camera, and how much of what lies behind comes through. */
 fn light(i: Hit) -> vec4f {
   let m = i.m; let broken = i.broken; let thin = i.thin; let rand = i.rand; let rn = i.rn; var vao = i.vao;
   var pos = vec3f(0); var q = vec4f(0, 0, 0, 1); var coat = 0.0; var offset = vec3f(0);
   if (i.chip) {
     let P = chipPoses[i.body];
-    pos = P.pos; q = P.q; coat = 0.35;
+    pos = P.pos; q = P.q; coat = 0.5;
     offset = vec3f(rand * 17.0, rand * 5.0, rand * 29.0);
   } else {
     let P = poses[i.body];
@@ -291,8 +294,9 @@ fn light(i: Hit) -> vec4f {
 
   // the surface itself
   var mat = material(m, broken);
-  let blotch = 0.5 * (textureSampleLevel(noise, cloudy, p * .043, foot - 4.5).rg + textureSampleLevel(noise, cloudy, vec3f(p.x * .8 + p.z * .6, p.y, p.z * .8 - p.x * .6) * .0117, foot - 6.4).ba);
-  let fine = textureSampleLevel(noise, cloudy, p * .31 + blotch.x * 0.1, foot - 1.7).rgb;
+  let odd = ODD * p;
+  let blotch = 0.5 * (textureSampleLevel(noise, cloudy, odd * .043, foot - 4.5).rg + textureSampleLevel(noise, cloudy, odd.zxy * .0117, foot - 6.4).ba);
+  let fine = textureSampleLevel(noise, cloudy, odd * .31 + blotch.x * 0.1, foot - 1.7).rgb;
   var albedo: vec3f; var rough: f32; var bump: vec3f; var metal = mat.metal;
   var hole = 1.0;
   if (m == GLASS) {
@@ -305,9 +309,10 @@ fn light(i: Hit) -> vec4f {
     let r = abs(rn);
     let b = along(3u, p / 1.3 + 0.37, dx / 1.3, dy / 1.3, select(select(2u, 1u, r.y >= r.z), 0u, r.x >= max(r.y, r.z)), rn);
     let stones = b.col / mean(3u);
-    albedo = vec3f(.42, .40, .365) * mix(vec3f(1), a.col / mean(2u), 0.7) * mix(vec3f(1), stones, 0.65);
+    let near = 1.0 - select(0.0, 0.85 * smoothstep(-1.0, 1.6, foot), i.body == 0u); // gravel seen from far away would show a grid
+    albedo = vec3f(.42, .40, .365) * mix(vec3f(1), a.col / mean(2u), 0.7 * near) * mix(vec3f(1), stones, 0.65 * near);
     if (m != CONCRETE) { albedo *= 1.15; }
-    bump = a.bump * 1.3 + b.bump * 0.8 + (fine - 0.5) * 0.7;
+    bump = (a.bump * 1.3 + b.bump * 0.8 + (fine - 0.5) * 0.7) * near;
     rough = 0.93;
   } else {
     var at = p;
@@ -322,6 +327,7 @@ fn light(i: Hit) -> vec4f {
       let k = mat.scale * 0.37;
       let c2 = textureSampleGrad(colors, wrap, vec2f(at.z * .8 + at.x * .6, at.z * .6 - at.x * .8) * k + 0.4, mat.layer, vec2f(dx.z * .8 + dx.x * .6, dx.z * .6 - dx.x * .8) * k, vec2f(dy.z * .8 + dy.x * .6, dy.z * .6 - dy.x * .8) * k).rgb;
       c = mix(c, c2 / mean(mat.layer), 0.45);
+      c = mix(c, vec3f(1), 0.7 * smoothstep(-0.5, 2.2, foot)); // from far away its larger patches would form a grid
     }
     if (m == METAL || m == PLASTER || m == GLOW) { c = mix(vec3f(luma(c)), c, 0.3); }
     if (m == WOOD) { c = mix(vec3f(1), c, 0.6); }
@@ -354,16 +360,35 @@ fn light(i: Hit) -> vec4f {
     if (m == GRASS) { albedo = mix(albedo, albedo * vec3f(1.7, 1.25, 1.2), saturate((blotch.y - 0.5) * 3.0)); }
   }
   // what the demolition leaves on it
+  let soiled = coat;
+  var drift = vec2f(0.5); var grit = 1.0;
+  if (i.body == 0u && !i.chip && F.fallout.x > 0.0) {
+    // the cloud reaches a place later the further away it is, and takes a while to settle there
+    let line = F.fallLine.zw - F.fallLine.xy; let off = i.world.xz - F.fallLine.xy;
+    let far = length(off - line * saturate(dot(off, line) / max(dot(line, line), 0.01)));
+    let since = (F.time - F.fallout.y - far / 12.0) / F.fallout.w;
+    let much = F.fallout.x * exp(-far * far / (F.fallout.z * F.fallout.z)) * smoothstep(0.0, 1.0, since);
+    if (much > 0.004) {
+      coat = max(coat, much * mix(0.3, 1.0, saturate(ng.y * 1.3)) * (0.65 + 0.7 * blotch.y));
+      let w = ODD * i.world;
+      drift = 0.45 * textureSampleLevel(noise, cloudy, w * .031, foot - 5.0).rg
+        + 0.33 * textureSampleLevel(noise, cloudy, w.yzx * .083 + .3, foot - 3.6).gb
+        + 0.22 * textureSampleLevel(noise, cloudy, w.zxy * .27 + .6, foot - 1.9).br;
+      drift = saturate((drift - 0.5) * 1.7 + 0.5);
+      grit = 0.72 + 0.56 * textureSampleLevel(noise, cloudy, w * 2.3, foot + 1.2).r * (0.6 + 0.8 * textureSampleLevel(noise, cloudy, w.zxy * .71, foot - 0.5).g);
+    }
+  }
   if (coat > 0.0) {
     let up = saturate(ng.y * 0.6 + 0.45);
-    var k = coat * (0.45 + 0.75 * up) + (fine.r + blotch.x - 1.0) * 0.5 * coat;
+    let settled = soiled < coat;
+    var k = coat * (0.45 + 0.75 * up) + (select(fine.r, drift.x, settled) + blotch.x - 1.0) * 0.5 * coat;
     if (m == GLASS) { k *= 0.45; }
     k = saturate(k);
     // smears and dirt under the dust
-    let smear = textureSampleLevel(noise, cloudy, p * vec3f(.9, .7, .8) + 0.3, foot - 0.1).rg;
-    albedo *= 1.0 - coat * 0.55 * smoothstep(0.45, 0.75, smear.r);
-    k *= 0.55 + 0.9 * smear.g;
-    albedo = mix(albedo, vec3f(.325, .30, .26) * (0.75 + 0.5 * fine.b), min(k, 1.0) * 0.9);
+    let smear = textureSampleLevel(noise, cloudy, odd * vec3f(.9, .7, .8) + 0.3, foot - 0.1).rg;
+    albedo *= 1.0 - soiled * 0.55 * smoothstep(0.45, 0.75, smear.r);
+    k *= 0.55 + 0.9 * select(smear.g, drift.y, settled);
+    albedo = mix(albedo, vec3f(.325, .30, .26) * (0.75 + 0.5 * select(fine.b, drift.x, settled)) * grit, min(k, 1.0) * 0.9);
     rough = mix(rough, 0.96, k);
     bump *= 1.0 - 0.45 * k;
     metal *= 1.0 - k;

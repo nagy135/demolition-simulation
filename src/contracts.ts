@@ -189,6 +189,20 @@ export interface DrawFrame {
   dust?: { view: DustView; painter: DustPainter }
   chips?: Chips
   flashes: Flash[]
+  fallout?: Fallout
+}
+
+/** Dust that settles on the surroundings: it falls densest along a line on the ground (x, z). */
+export interface Fallout {
+  from: [number, number]
+  to: [number, number]
+  /** seconds into the recording at which the cloud sets off, and how long the dust takes to settle */
+  start: number
+  lasts: number
+  /** metres after which little is left */
+  reach: number
+  /** 1 covers everything close by */
+  strength: number
 }
 
 // ---------------------------------------------------------------------------------------------------------------

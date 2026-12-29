@@ -818,6 +818,7 @@ export const houseScene: Demolition = {
   },
   film: [[0, 'Crane cab'], [1.5, 'Bedroom'], [3.1, 'The hit'], [6.5, 'Street'], [10, 'Garden'], [12, 'The hit'], [15, 'Above'], [19, 'Crane cab'], [21.6, 'Street'], [24, 'Above']],
   dust: { min: [-30, -0.3, -25], cells: [224, 88, 184], cell: 0.27, albedo: [0.72, 0.6, 0.5] },
+  fallout: { from: [-6, 0], to: [3, 0], start: 3, lasts: 16, reach: 12, strength: 0.6 },
   place: { kind: 'suburb', clear: { x: 30, z: 17 } },
   build: () => build(),
   solver: ({ marks }) => {

@@ -168,7 +168,7 @@ function picture() {
   const camera = { eye, target: target.map((x, i) => x + q[i] * far) as Vec3, fov }
   s.seek(enc, state.time, renderer.sunDir)
   renderer.draw(enc, context.getCurrentTexture().createView(), canvas.width, canvas.height, {
-    camera, poses: s.poses, rest: s.rest, time: state.time, dust: state.dust ? s.dust : undefined, chips: s.chips, flashes: s.flashes(state.time),
+    camera, poses: s.poses, rest: s.rest, time: state.time, dust: state.dust ? s.dust : undefined, chips: s.chips, flashes: s.flashes(state.time), fallout: scene.fallout,
   })
   device.queue.submit([enc.finish()])
   underway++

@@ -164,6 +164,7 @@ export const hotelScene: Demolition = {
   },
   film: [[0, 'Street'], [2.1, 'Facade'], [3.6, 'Rooftop'], [6.6, 'Street'], [9.2, 'Drone'], [13, 'Telephoto']],
   dust: { min: [-128, 0, -96], cells: [256, 96, 192], cell: 1 },
+  fallout: { from: [-26, 0], to: [26, 0], start: 3.4, lasts: 8, reach: 60, strength: 0.88 },
   place: { kind: 'city', clear: { x: 45, z: 26 } },
   build: q => build(q),
   solver: () => ({ quiet: 1.47, settle: 280 }),

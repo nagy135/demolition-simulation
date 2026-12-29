@@ -226,6 +226,7 @@ export const coolingScene: Demolition = {
   },
   film: [[0, 'Yard'], [1.3, 'Feet'], [2.8, 'Backlight'], [4.7, 'Telephoto'], [7, 'Yard'], [10, 'Drone'], [14, 'Rear']],
   dust: { min: [-104, 0, -96], cells: [224, 88, 192], cell: 1 },
+  fallout: { from: [0, 0], to: [8, 0], start: 3.2, lasts: 8, reach: 58, strength: 0.9 },
   place: { kind: 'industry', clear: { x: 42, z: 42 } },
   build,
   // softer bonds than usual: with stiff ones a few chunks held by their bars never come to rest

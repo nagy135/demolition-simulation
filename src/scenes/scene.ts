@@ -1,5 +1,5 @@
 import type { Built } from '../build/builder'
-import type { Blast, Camera, DustDomain, Look } from '../contracts'
+import type { Blast, Camera, DustDomain, Fallout, Look } from '../contracts'
 import type { SolverOptions } from '../physics/solver'
 
 export interface Model {
@@ -24,6 +24,7 @@ export interface Demolition {
   film?: [number, string][]
   /** the air that carries the dust */
   dust: DustDomain
+  fallout: Fallout
   place: { kind: 'city' | 'industry' | 'suburb'; clear: { x: number; z: number } }
   /** runs in a worker: cuts the building into pieces */
   build(quality: number): Model

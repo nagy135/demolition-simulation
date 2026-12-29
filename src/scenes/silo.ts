@@ -243,6 +243,7 @@ export const siloScene: Demolition = {
   },
   film: [[0, 'Lane'], [1.2, 'Charges'], [3, 'Behind'], [5, 'Telephoto'], [7.2, 'Impact'], [9.8, 'Drone'], [13.4, 'Lane']],
   dust: { min: [-72, 0, -88], cells: [224, 96, 176], cell: 1 },
+  fallout: { from: [0, 0], to: [68, 0], start: 7.4, lasts: 7, reach: 27, strength: 0.9 },
   place: { kind: 'industry', clear: { x: 16, z: 16 } },
   build,
   // softer joints than usual: load finds its way through a wall this tall within a few sweeps, and the foot holds;
