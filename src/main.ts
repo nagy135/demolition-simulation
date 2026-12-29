@@ -30,6 +30,7 @@ const debug = {
   get show() { return show },
   get actions() { return actions },
   get device() { return device },
+  get sharp() { return sharp },
   get renderer() { return renderer },
   draw(t: number) { live = false; state.playing = false; state.time = t; picture(); return device.queue.onSubmittedWorkDone() },
 }
@@ -124,18 +125,35 @@ function tick(now: number) {
   if (!s || !s.done || underway > 1) return
   // while the rest is still being computed every second picture will do
   if (s.done < s.frames && !debug.hold && now - drawn < 30) return
-  const ratio = Math.min(2, devicePixelRatio)
+  const ratio = Math.min(2, devicePixelRatio) * sharp
   const w = Math.round(canvas.clientWidth * ratio)
   const h = Math.round(canvas.clientHeight * ratio)
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
   // the same picture twice would only cost power
   const { eye, target, fov } = orbit.camera
   const key = [state.time, state.dust, w, h, s.done === 1, fov, ...eye, ...target].join()
-  if (key !== shown) { picture(); drawn = now }
+  if (key !== shown) {
+    if (state.playing && s.done >= s.frames) keepPace(now - drawn)
+    picture()
+    drawn = now
+  }
   shown = key
 }
 let shown = ''
 let drawn = 0
+
+/** A film must run smoothly: where the graphics card can't keep up, the pictures get a little coarser and stay so. */
+let sharp = 1
+let pace = 16
+let counted = 0
+function keepPace(gap: number) {
+  if (gap > 250) return // the page was asleep
+  pace += (gap - pace) * 0.06
+  if (++counted < 50 || pace < 19 || sharp < 0.6) return
+  sharp *= 0.88
+  pace = 16
+  counted = 0
+}
 
 function picture() {
   const s = show!
