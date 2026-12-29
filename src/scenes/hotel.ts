@@ -151,7 +151,7 @@ export const hotel = (quality?: number, floors?: number) => build(quality, floor
 export const hotelScene: Demolition = {
   id: 'hotel',
   name: 'Grand Hotel',
-  blurb: 'Eighteen storeys of concrete frame, 240 charges, from the middle outwards',
+  blurb: 'Eighteen storeys, 240 charges, from the middle outwards',
   seconds: 17,
   look: { sky: 'clear', skyTurn: 3.35 },
   views: {

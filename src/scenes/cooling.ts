@@ -212,7 +212,7 @@ function build(quality = 1) {
 export const coolingScene: Demolition = {
   id: 'cooling',
   name: 'Cooling Tower',
-  blurb: 'Eighty metres of thin concrete shell, brought to its knees by charges in 42 of its 72 legs',
+  blurb: 'An 80 m concrete shell loses 42 of its 72 legs',
   seconds: 18,
   look: { sky: 'day' },
   views: {
