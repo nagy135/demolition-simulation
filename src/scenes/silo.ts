@@ -241,6 +241,7 @@ export const siloScene: Demolition = {
     Behind: { eye: [-50, 11, -30], target: [18, 27, 0], fov: 0.95 },
     Neighbour: { eye: [47, 33, -36], target: [36, 13, 4], fov: 1.15 },
   },
+  film: [[0, 'Lane'], [1.2, 'Charges'], [3, 'Behind'], [5, 'Telephoto'], [7.2, 'Impact'], [9.8, 'Drone'], [13.4, 'Lane']],
   dust: { min: [-72, 0, -88], cells: [224, 96, 176], cell: 1 },
   place: { kind: 'industry', clear: { x: 16, z: 16 } },
   build,

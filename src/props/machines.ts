@@ -163,7 +163,7 @@ export function craneUpper(w: MeshWriter, body: number): void {
     g.box(shade(RED, 0.8), x - 0.2, 0.34, 0.38, x + 0.2, y, 0.44); g.box(shade(RED, 0.8), x - 0.2, 0.34, 1.17, x + 0.2, y, 1.23)
   }
   // cab, forward on the right-hand side
-  g.at(0.3, 0.3, 0.5, 0, () => {
+  g.at(0.3, 0.3, 0.74, 0, () => { // clear of the foot of the boom
     const c: [number, number][] = [[0, 0], [1.62, 0], [1.78, 0.55], [1.55, 1.78], [0, 1.78]]
     plate(g, CREAM, c, 0, 0.98)
     const side = (z: number) => {
@@ -186,7 +186,7 @@ export function craneUpper(w: MeshWriter, body: number): void {
   const G: Vec3 = [-2.55, 4.6, 0]
   for (const s of [-1, 1]) {
     const z = s * 0.62
-    g.tube(RED, [-3.2, 0.34, s * 0.95], [G[0], G[1], z], 0.08, 0.08, 10); g.tube(RED, [0.55, 0.34, s * 0.45], [G[0], G[1], z], 0.075, 0.075, 10)
+    g.tube(RED, [-3.2, 0.34, s * 0.95], [G[0], G[1], z], 0.08, 0.08, 10); g.tube(RED, [0.1, 0.34, s * 0.4], [G[0], G[1], z], 0.075, 0.075, 10)
     g.tube(shade(STEEL, 0.8), [G[0], G[1], z - 0.06], [G[0], G[1], z + 0.06], 0.24, 0.24, 18)
   }
   g.tube(RED, [G[0], G[1], -0.8], [G[0], G[1], 0.8], 0.07, 0.07, 10)

@@ -805,7 +805,7 @@ function build(): Model {
 export const houseScene: Demolition = {
   id: 'house',
   name: 'Wrecking Ball',
-  blurb: 'A brick house, a crane and six tonnes of steel on a rope',
+  blurb: 'A brick house, a crane and a giant steel ball on a rope',
   seconds: 26,
   look: { sky: 'partly cloudy', skyTurn: 3.6 },
   views: {
@@ -816,6 +816,7 @@ export const houseScene: Demolition = {
     Garden: { eye: [10, 1.7, -15], target: [-2.5, 5, 0], fov: 0.95 },
     Bedroom: { eye: [-1.25, 4.75, 0.6], target: [-5.2, 4.3, 3.4], fov: 1.15 },
   },
+  film: [[0, 'Crane cab'], [1.5, 'Bedroom'], [3.1, 'The hit'], [6.5, 'Street'], [10, 'Garden'], [12, 'The hit'], [15, 'Above'], [19, 'Crane cab'], [21.6, 'Street'], [24, 'Above']],
   dust: { min: [-30, -0.3, -25], cells: [224, 88, 184], cell: 0.27, albedo: [0.72, 0.6, 0.5] },
   place: { kind: 'suburb', clear: { x: 30, z: 17 } },
   build: () => build(),
