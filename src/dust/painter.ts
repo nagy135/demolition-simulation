@@ -50,6 +50,7 @@ export class DustVolumePainter implements DustPainter {
   private composite: GPURenderPipeline
   private low?: { w: number; h: number; tex: GPUTexture[]; views: GPUTextureView[] }
   private march?: Kernel
+  private smooth?: Kernel
   private light?: Kernel
 
   constructor(private device: GPUDevice, view: DustView, private domain: DustDomain, look: Partial<DustLook> = {}) {
@@ -101,7 +102,7 @@ export class DustVolumePainter implements DustPainter {
   private resize(w: number, h: number) {
     if (this.low?.w === w && this.low.h === h) return this.low
     this.low?.tex.forEach(t => t.destroy())
-    const tex = (['rgba16float', 'rgba16float', 'rg32float'] as const).map(format => this.device.createTexture({
+    const tex = (['rgba16float', 'rgba16float', 'rg32float', 'rgba16float', 'rgba16float'] as const).map(format => this.device.createTexture({
       label: 'dust rays', size: [w, h], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
     }))
     return (this.low = { w, h, tex, views: tex.map(t => t.createView()) })
@@ -376,18 +377,46 @@ fn dust(at: vec3f, uvw: vec3f, s: vec2f, lod: f32) -> Dust {
   textureStore(O1, g.xy, all);
   textureStore(O0, g.xy, select(all, mark, marked));
 }`)
+    // The offsets of the rays leave a faint pattern that repeats every four rays. Averaged over just that length it
+    // is gone. Rays that end at another depth do not count, so the edges of things stay sharp.
+    const smoothArgs = {
+      'A0: texture_2d<f32>': low.views[0],
+      'A1: texture_2d<f32>': low.views[1],
+      'Z: texture_2d<f32>': low.views[2],
+      'O0: texture_storage_2d<rgba16float, write>': low.views[3],
+      'O1: texture_storage_2d<rgba16float, write>': low.views[4],
+    }
+    this.smooth ??= new Kernel(device, 'dust smooth', smoothArgs, /* wgsl */ `
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
+  let size = vec2i(textureDimensions(A0));
+  let at = vec2i(g.xy);
+  if (any(at >= size)) { return; }
+  let z = textureLoad(Z, at, 0).xy;
+  var a = vec4f(0); var b = vec4f(0); var w = vec2f(0);
+  for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
+    let q = clamp(at + vec2i(x, y), vec2i(0), size - 1);
+    let k = select(1., .5, abs(x) == 2) * select(1., .5, abs(y) == 2);
+    let miss = abs(textureLoad(Z, q, 0).xy - z) / z * 40.;
+    let v = k / (1. + miss * miss);
+    a += v.x * textureLoad(A0, q, 0); b += v.y * textureLoad(A1, q, 0); w += v;
+  } }
+  textureStore(O0, at, a / w.x);
+  textureStore(O1, at, b / w.y);
+}`)
+
     const l = view.lightSize
     let p = enc.beginComputePass({ label: 'dust lit' })
     this.light.run(p, l[0] / 4, l[1] / 4, l[2] / 4, this.light.bind(lightArgs))
     p.end()
     p = enc.beginComputePass({ label: 'dust rays' })
     this.march.run(p, low.w / 8, low.h / 8, 1, this.march.bind(marchArgs))
+    this.smooth.run(p, low.w / 8, low.h / 8, 1, this.smooth.bind(smoothArgs))
     p.end()
     const r = enc.beginRenderPass({ label: 'dust composite', colorAttachments: [{ view: t.color, loadOp: 'load', storeOp: 'store' }] })
     r.setPipeline(this.composite)
     r.setBindGroup(0, device.createBindGroup({
       layout: this.composite.getBindGroupLayout(0),
-      entries: [{ buffer: this.u }, t.depth, low.views[0], low.views[1], low.views[2]].map((resource, binding) => ({ binding, resource })),
+      entries: [{ buffer: this.u }, t.depth, low.views[3], low.views[4], low.views[2]].map((resource, binding) => ({ binding, resource })),
     }))
     r.draw(3)
     r.end()

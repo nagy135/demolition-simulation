@@ -240,7 +240,7 @@ fn openAt(world: vec3f, n: vec3f) -> vec4f {
   let t = textureSampleLevel(openness, clampU, vec3f(q.x, max(q.y, 0.5 / vec3f(textureDimensions(openness)).y), q.z), 0.0);
   return mix(vec4f(0, 0.5, 0, 1), vec4f(t.xyz * 2.0 - 1.0, t.w), saturate((e - 0.5) / 6.0));
 }
-fn openTo(o: vec4f, n: vec3f) -> f32 { return mix(0.075, 1.0, smoothstep(0.0, 1.0, saturate(o.w + 1.9 * dot(o.xz, n.xz)))); }
+fn openTo(o: vec4f, n: vec3f) -> f32 { return mix(0.13, 1.0, smoothstep(0.0, 1.0, saturate(o.w + 1.9 * dot(o.xz, n.xz)))); }
 
 fn irradiance(n0: vec3f) -> vec3f {
   let n = turned(n0);
