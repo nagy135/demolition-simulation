@@ -228,6 +228,8 @@ const V = house
   ? { ground: { eye: [17, 1.7, 21], target: [0, 2.6, 0], fov: 0.8 }, air: { eye: [26, 22, 30], target: [0, 1, 0], fov: 0.7 }, near: { eye: [9, 1.6, 11], target: [0, 3, 0], fov: 1 }, far: { eye: [-60, 6, 70], target: [0, 4, 0], fov: 0.4 }, sun: { eye: [-22, 3, -21], target: [0, 4, 0], fov: 0.8 }, top: { eye: [1, 70, 1], target: [0, 0, 0], fov: 0.8 } }
   : { ground: { eye: [70, 1.8, 105], target: [0, 20, 0], fov: 0.85 }, air: { eye: [120, 95, 130], target: [0, 12, 0], fov: 0.75 }, near: { eye: [28, 1.7, 48], target: [-4, 14, 0], fov: 1 }, far: { eye: [-260, 30, 300], target: [0, 22, 0], fov: 0.42 }, sun: { eye: [-90, 6, -95], target: [0, 20, 0], fov: 0.8 }, top: { eye: [1, 260, 1], target: [0, 0, 0], fov: 0.8 } }
 const views = V as Record<string, unknown> as Record<string, Camera>
+const none = (format: GPUTextureFormat, sampleCount: number) => device.createTexture({ size: [1, 1], format, sampleCount, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }).createView()
+const behind = { color: none('rgba16float', 1), depth: none('depth32float', 4) }
 let screen: { w: number; h: number; color: GPUTexture; depth: GPUTexture; z: GPUTexture } | undefined
 let dusty = true
 function draw(time: number, camera: Camera, scale = devicePixelRatio) {
@@ -267,7 +269,7 @@ function draw(time: number, camera: Camera, scale = devicePixelRatio) {
   p.setPipeline(solid)
   p.draw(36, boxes.length + 1)
   p.end()
-  const target: DustTarget = { color: screen.color.createView(), depth: screen.depth.createView(), width: w, height: h, camera, matrices: M, sunDir, sunColor, skyColor, groundColor, shadow: { map: shadow.createView(), matrix: shadowMatrix }, flashes }
+  const target: DustTarget = { color: screen.color.createView(), depth: screen.depth.createView(), behind, width: w, height: h, camera, matrices: M, sunDir, sunColor, skyColor, groundColor, shadow: { map: shadow.createView(), matrix: shadowMatrix }, flashes }
   if (dusty) painter.draw(enc, target)
   const o = enc.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' }] })
   o.setPipeline(tone)
@@ -339,7 +341,7 @@ async function cost(time: number, view = 'ground', w = 2880) {
   await show(time, view, w / innerWidth)
   const { w: width, h: height, color, depth } = screen!
   const camera = views[view]
-  const target: DustTarget = { color: color.createView(), depth: depth.createView(), width, height, camera, matrices: cameraMatrices(camera, width / height), sunDir, sunColor, skyColor, groundColor, shadow: { map: shadow.createView(), matrix: shadowMatrix }, flashes: [] }
+  const target: DustTarget = { color: color.createView(), depth: depth.createView(), behind, width, height, camera, matrices: cameraMatrices(camera, width / height), sunDir, sunColor, skyColor, groundColor, shadow: { map: shadow.createView(), matrix: shadowMatrix }, flashes: [] }
   const seek = await gpu(12, e => recorder.seek(e, time * FPS + 0.5, sunDir))
   return `${view} ${time} s, ${width} x ${height}: seek ${seek} ms, draw ${await gpu(30, e => painter.draw(e, target))} ms`
 }
@@ -348,7 +350,7 @@ async function versus(time: number, view = 'air', n = 25) {
   await show(time, view, 2880 / innerWidth)
   const { w: width, h: height, color, depth } = screen!
   const camera = views[view]
-  const target: DustTarget = { color: color.createView(), depth: depth.createView(), width, height, camera, matrices: cameraMatrices(camera, width / height), sunDir, sunColor, skyColor, groundColor, shadow: { map: shadow.createView(), matrix: shadowMatrix }, flashes: [] }
+  const target: DustTarget = { color: color.createView(), depth: depth.createView(), behind, width, height, camera, matrices: cameraMatrices(camera, width / height), sunDir, sunColor, skyColor, groundColor, shadow: { map: shadow.createView(), matrix: shadowMatrix }, flashes: [] }
   const a: number[] = [], b: number[] = []
   for (let i = 0; i < n; i++) {
     a.push(parseFloat(await gpu(1, e => old!.draw(e, target))))

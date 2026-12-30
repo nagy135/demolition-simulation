@@ -1,5 +1,7 @@
 // Splinters: too small to push anything, but they fly, bounce off the pieces and come to rest on them. Each keeps the
 // few points at which its flight changed, so that its place at any moment follows from a formula.
+const GRIT = 1.0; // size of the splinters
+const SHARP = 5.0; // the higher, the more small ones for each large one
 struct Emits { count: u32, a: u32, b: u32, c: u32, e: array<Emit> }
 struct Node { p: vec3f, next: u32, v: vec3f, r: f32 }
 struct Chip { size: f32, legs: u32, a: u32, b: u32 }
@@ -16,6 +18,7 @@ struct Counter { n: atomic<u32> }
 @group(0) @binding(12) var<storage, read_write> chipLook: array<u32>;
 @group(0) @binding(13) var<storage, read_write> counter: Counter;
 @group(0) @binding(14) var<uniform> mats: array<vec4u, 8>;
+@group(0) @binding(15) var<uniform> statics: array<vec4f, 512>;
 
 fn cellOf(p: vec3f) -> vec3i { return clamp(vec3i(floor((p - P.gridMin) / P.cell)), vec3i(0), vec3i(P.gridDims) - 1); }
 fn cellId(c: vec3i) -> u32 { return u32(c.x) + P.gridDims.x * (u32(c.y) + P.gridDims.y * u32(c.z)); }
@@ -38,8 +41,9 @@ fn spawn(@builtin(global_invocation_id) g: vec3u) {
     let a = rand(s);
     let q = vec3f(rand(s + 1u), rand(s + 2u), rand(s + 3u)) * 2.0 - 1.0;
     let u = vec3f(rand(s + 4u), rand(s + 5u), rand(s + 6u)) * 2.0 - 1.0;
-    var size = 0.05 + 0.42 * a * a * a * a * a;
+    var size = GRIT * (0.05 + 0.42 * pow(a, SHARP));
     if (kind > 0.5 && kind < 1.5) { size = 0.02 + 0.09 * a * a * a; }
+    size = min(size, max(E.radius * 0.45, 0.06 * GRIT)); // no larger than a good bit of what broke
     chips[id] = Chip(size, 1u, 0u, 0u);
     chipLook[id] = mats[stuff / 4u][stuff % 4u] | (u32(rand(s + 7u) * 255.0) << 24u);
     legs[id * LEGS] = Leg(E.pos + q * E.radius * 0.5, P.time, E.vel * (0.5 + 0.9 * rand(s + 8u)) + u * 1.6, -1.0);
@@ -62,7 +66,23 @@ fn hop(@builtin(global_invocation_id) g: vec3u) {
   var best = r;
   var hit = -1.0;
   var n = vec3f(0, 1, 0);
-  if (p.y < r) { best = p.y; hit = 0.0; }
+  for (var b = 0u; b < P.statics; b++) {
+    let c = statics[b * 2u];
+    let h = statics[b * 2u + 1u].xyz;
+    let d = p - c.xyz;
+    let cs = cos(c.w);
+    let sn = sin(c.w);
+    let l = vec3f(cs * d.x - sn * d.z, d.y, sn * d.x + cs * d.z);
+    let e = abs(l) - h;
+    let far = max(e.x, max(e.y, e.z));
+    if (far >= best || far < -0.4) { continue; }
+    best = far;
+    hit = 0.0;
+    if (far == e.y) { n = vec3f(0, sign(l.y), 0); }
+    else { let m = select(vec2f(0, sign(l.z)), vec2f(sign(l.x), 0), far == e.x); n = vec3f(cs * m.x + sn * m.y, 0, cs * m.y - sn * m.x); }
+  }
+  if (p.y < r && p.y < best) { best = p.y; hit = 0.0; n = vec3f(0, 1, 0); }
+  if (hit >= 0.0) {}
   else if (C.legs > 1u || t > 0.09) {
     let lo = cellOf(p - vec3f(P.reach));
     let hi = cellOf(p + vec3f(P.reach));

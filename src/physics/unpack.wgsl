@@ -25,7 +25,11 @@ fn unpack_(@builtin(global_invocation_id) g: vec3u) {
   if (i >= U.count) { return; }
   let a = open(from_[i]);
   var b = open(to_[i]);
-  if (b.pos.y < -60.0) { b = a; } // a pane is there or not
+  // a pane is there or not; a wall is there until its fragments start from where they were part of it
+  let was = (from_[i].w >> 31u) == 0u;
+  let is = (to_[i].w >> 31u) == 0u;
+  if (b.pos.y < -60.0) { b = a; }
+  if ((!was && !is) || (was != is && was == (U.t > 0.0))) { poses[i] = Pose(vec3f(0, -63, 0), 0, vec4f(0, 0, 0, 1)); return; }
   if (dot(a.q, b.q) < 0.0) { b.q = -b.q; }
   poses[i] = Pose(mix(a.pos, b.pos, U.t), mix(a.coat, b.coat, U.t), normalize(mix(a.q, b.q, U.t)));
 }

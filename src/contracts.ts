@@ -52,6 +52,10 @@ export const MAT = {
   GLOW: 17, // emits its tint, for signs and lamps
   ROAD_PAINT: 18,
   MORTAR: 19,
+  RENDER: 20, // coloured render, fresh and even
+  PEBBLE: 21, // slabs of washed gravel
+  LITTER: 22, // ground under fallen leaves
+  CLINKER: 23, // facing bricks of a pale rose, as a pattern
 } as const
 
 export const FLAG = {
@@ -111,6 +115,7 @@ export interface DustDomain {
   min: Vec3
   cells: Vec3 // multiples of 8
   cell: number // metres
+  /** m/s, 10 m above the ground */
   wind?: Vec3
   /** scattering colour of the dust, linear; concrete is pale grey, brick is warmer */
   albedo?: Vec3
@@ -131,12 +136,27 @@ export interface Blast {
   /** kilograms of explosive */
   charge: number
 }
+/** Something heavy landing, with all that lands together with it. */
+export interface Hit {
+  pos: Vec3
+  /** kilojoules */
+  energy: number
+  /** kilograms */
+  mass: number
+  kind: 'stone' | 'tile' | 'wood' | 'metal' | 'glass' | 'soft'
+}
 export interface SoundTrack {
   blasts: Blast[]
   /** per recorded frame, 0.. (about 1 at the height of a big collapse) */
   rumble: Float32Array // energy lost in impacts
   crack: Float32Array // concrete or brick breaking
   glass: Float32Array // glass breaking
+  wood: Float32Array // timber breaking
+  metal: Float32Array // steel and tin tearing
+  /** the heaviest blows of each frame, strongest first */
+  hits: Hit[][]
+  /** kilojoules of what counts as a heavy blow here: whoever records a hotel stands further back than at a house */
+  heavy: number
   /** where it mostly comes from, xyz per frame */
   center: Float32Array
 }
@@ -163,6 +183,9 @@ export interface Flash {
 export interface DustTarget {
   color: GPUTextureView // rgba16float, scene radiance, attach with loadOp 'load'
   depth: GPUTextureView // r32float texture_2d<f32>, reversed-z depth of the nearest solid, 0 = sky
+  /** Pixels on an edge show two distances. color: the light from beyond the edge that is contained in the picture, and
+   *  its share; depth: that of all four samples. */
+  behind: { color: GPUTextureView; depth: GPUTextureView }
   width: number
   height: number
   camera: Camera

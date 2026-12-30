@@ -3,6 +3,7 @@ import { FPS, VERTEX_LAYOUT, type Camera, type Vec3 } from '../contracts'
 import { buffer, openGPU, readBuffer, shader } from '../gpu'
 import { cameraMatrices } from '../math'
 import { STUFF } from '../build/stuff'
+import { city, industry, suburb } from '../props'
 import { SCENES } from '../scenes'
 import { Ears, Solver, Tape, type SolverOptions } from './solver'
 
@@ -61,12 +62,16 @@ const t0 = performance.now()
 const id = q.get('scene') ?? 'frame'
 const real = SCENES.find(x => x.id === id)
 const model = real?.build(+(q.get('q') ?? 1))
-const s = real && model ? { built: model.built, options: real.solver(model), cam: Object.values(real.views)[0] } : scenes[id]()
+const s = real && model ? { built: model.built, options: { ...real.solver(model), colliders: { city, industry, suburb }[real.place.kind]({ clear: real.place.clear }).colliders }, cam: Object.values(real.views)[0] } : scenes[id]()
 const buildMs = performance.now() - t0
+// ?late=60: the charges wait, so that one can see whether the building stands by itself; ?calm=, ?eject=, ?quiet=
+const late = +(q.get('late') ?? 0)
+if (late) for (let i = 0; i < s.built.count; i++) s.built.blast[i * 4 + 3] += late
+for (const k of ['calm', 'eject', 'quiet'] as const) if (q.has(k)) s.options[k] = +q.get(k)!
 const solver = new Solver(device, s.built, { ...s.options, define: { ...s.options.define, ...Object.fromEntries([...q].filter(([k]) => /^[A-Z_]+$/.test(k)).map(([k, v]) => [k, +v])) }, substeps: +(q.get('sub') ?? s.options.substeps ?? 8), iterations: +(q.get('it') ?? s.options.iterations ?? 5) })
 const seconds = +(q.get('seconds') ?? real?.seconds ?? 12)
 const tape = new Tape(device, s.built.count, seconds * FPS)
-const ears = new Ears(device, seconds * FPS, [])
+const ears = new Ears(device, s.built, seconds * FPS, [])
 const mesh = s.built.mesh
 const vb = buffer(device, 'v', mesh.vertices, GPUBufferUsage.VERTEX)
 const ib = buffer(device, 'i', mesh.indices, GPUBufferUsage.INDEX)
@@ -121,6 +126,7 @@ async function probe() {
     if (!B.mass[i]) continue
     const y = d[i * 16 + 1]
     if (!(Math.abs(y) < 1e6)) { nan++; continue }
+    if (y < -50) continue // blown into fragments, or a fragment to come
     sag = Math.max(sag, B.com[i * 4 + 1] - y)
     low = Math.min(low, y)
     if (y > top) { top = y; topx = d[i * 16] }
@@ -165,17 +171,20 @@ async function overlap() {
     const t = [2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])]
     return [v[0] + w * t[0] + y * t[2] - z * t[1], v[1] + w * t[1] + z * t[0] - x * t[2], v[2] + w * t[2] + x * t[1] - y * t[0]]
   }
+  // a piece whose fragments have just taken over is gone in the next step
+  const over = new Set<number>()
+  for (let i = 1; i < B.count; i++) if (B.from[i] && d[i * 16 + 3] > 0) over.add(B.from[i])
   const deep = [0, 0, 0]
   let n = 0, worst = 0, under = 0
   for (let i = 1; i < B.count; i += 3) {
-    if (!B.mass[i]) continue
+    if (!B.mass[i] || d[i * 16 + 1] < -50 || over.has(i)) continue
     for (let p = B.pointStart[i]; p < B.pointStart[i + 1]; p++) {
       const w = rot(d.subarray(i * 16 + 4, i * 16 + 8), [...B.points.subarray(p * 4, p * 4 + 3)], 1).map((v, k) => v + d[i * 16 + k])
       n++
       if (w[1] < -0.03) under++
       let most = 0
       for (const o of cells.get(key(w[0], w[1], w[2])) ?? []) {
-        if (o === i || held.has(i * 65536 + o)) continue
+        if (o === i || over.has(o) || held.has(i * 65536 + o)) continue
         const l = rot(d.subarray(o * 16 + 4, o * 16 + 8), w.map((v, k) => v - d[o * 16 + k]), -1)
         let far = -1e9
         for (let f = B.planeStart[o]; f < B.planeStart[o + 1] && far < 0; f++) far = Math.max(far, B.planes[f * 4] * l[0] + B.planes[f * 4 + 1] * l[1] + B.planes[f * 4 + 2] * l[2] - B.planes[f * 4 + 3])

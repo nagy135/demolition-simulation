@@ -1,6 +1,7 @@
 import { FLAG, MAT, type MeshData, type Vec3 } from '../contracts'
 import { add, cross, dot, len, mad, mul, norm, rng, sub } from '../math'
 import { MeshWriter, type Surface } from '../mesh'
+import { corners, shatter } from './shatter'
 import { STUFF, stuffId, type StuffName } from './stuff'
 
 /** Everything the solver and the renderer need to know about a building that has been cut into pieces.
@@ -23,6 +24,7 @@ export interface Built {
   colorStart: Uint32Array // ranges of `order` whose bodies share no bond
   order: Uint32Array
   blast: Float32Array // 4 per body: velocity given by its charge, time of the charge (1e9 = none)
+  from: Uint32Array // for fragments: the piece they are part of until its charge goes off, 0 = none
   host: Uint32Array // for panes of glass: the frame that carries them, 0 = none
   mesh: MeshData
 }
@@ -41,6 +43,10 @@ interface Piece {
   /** the piece this one is only drawn with, until that one's glass breaks */
   host?: number
   blast?: [number, number, number, number]
+  /** the piece this is a fragment of */
+  from?: number
+  /** how a face looks at a place on it; what is cast says so for its fragments */
+  look?: (face: number, at: Vec3) => Surface
 }
 
 export interface Skin {
@@ -80,6 +86,34 @@ export interface PanelOptions {
   body?: (c: Vec3) => Partial<Pick<Piece, 'fixed' | 'blast'>> | undefined
 }
 
+/** A wall or slab cast in one go. No crack runs straight through it: pieces of very different size, small where
+ *  `grain` says so, meet the edges of openings and nothing else. */
+export interface CastOptions extends Omit<PanelOptions, 'grain' | 'edge' | 'bricks' | 'mixed' | 'jitter' | 'bend'> {
+  /** typical size of a piece at a place */
+  grain: (u: number, v: number) => number
+  /** what lies beyond these lines is not there: u, v, and the direction that leads out */
+  trim?: [number, number, number, number][]
+  /** the outer edges and the sides of openings */
+  edge?: Skin | ((u: number, v: number) => Skin)
+  /** colours that change along these lines, u or v, on the front (1) or the back (0) */
+  paint?: { side: 0 | 1; u: number[]; v: number[]; skin: (u: number, v: number) => Skin }[]
+  /** walls of the same number are cast together, their corners are as strong as the rest */
+  group?: number
+}
+
+/** What drawing a piece needs to know beyond its panel. */
+interface Cut {
+  isHole: (u: number, v: number) => boolean
+  map: (u: number, v: number, w: number) => Vec3
+  /** places on the outline that must not be moved: edges of the panel and its openings */
+  still: (u: number, v: number) => boolean
+  /** outlines were cut by openings, so that a side may lie on the edge of one without being marked */
+  loose?: boolean
+  mat: number
+  tint: Vec3
+}
+type Look = Omit<PanelOptions, 'grain' | 'edge'> & Pick<CastOptions, 'edge' | 'paint'>
+
 /** Smooth, repeatable displacement that both sides of a crack agree on. */
 function wobble(p: Vec3, a: number): Vec3 {
   const [x, y, z] = p
@@ -94,6 +128,8 @@ function wobble(p: Vec3, a: number): Vec3 {
 interface Poly {
   p: [number, number][]
   tag: number[] // tag[i] belongs to the edge p[i] -> p[i + 1]; >= 0 neighbouring piece, < 0 side of the rectangle
+  /** corners of neighbours that lie on each edge */
+  on?: [number, number][][]
 }
 
 function clip(poly: Poly, mx: number, my: number, dx: number, dy: number, tag: number): Poly {
@@ -134,6 +170,46 @@ function tidy(poly: Poly, min: number): Poly {
     out.tag.push(poly.tag[i])
   }
   return out.p.length >= 3 ? out : poly
+}
+
+/** Adds the given points to an outline whose edges pass through them. */
+function mark(poly: Poly, points: [number, number][]): Poly {
+  const out: Poly = { p: [], tag: [] }
+  poly.p.forEach((a, i) => {
+    const b = poly.p[(i + 1) % poly.p.length], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy)
+    const along = (q: [number, number]) => ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l
+    const on = points.filter(q => along(q) > 0.012 && along(q) < l - 0.012 && Math.abs((q[0] - a[0]) * dy - (q[1] - a[1]) * dx) < 2e-3 * l).sort((x, y) => along(x) - along(y))
+    for (const q of [a, ...on]) { out.p.push(q); out.tag.push(poly.tag[i]) }
+  })
+  return out
+}
+
+/** Makes one point of corners closer than `min`, for all outlines alike, and tells each which corners of its neighbours
+ *  lie on its edges: two pieces that meet have to agree on the crack between them, or light shines through it. */
+function weld(cells: Poly[], min: number, still: (u: number, v: number) => boolean): Poly[] {
+  type P = [number, number]
+  const size = 0.25, key = (x: number, y: number) => x * 8192 + y, grid = new Map<number, P[]>()
+  const near = (a: P, b: P, d: number, f: (q: P) => void) => {
+    for (let x = Math.floor((Math.min(a[0], b[0]) - d) / size); x <= Math.floor((Math.max(a[0], b[0]) + d) / size); x++)
+      for (let y = Math.floor((Math.min(a[1], b[1]) - d) / size); y <= Math.floor((Math.max(a[1], b[1]) + d) / size); y++) grid.get(key(x, y))?.forEach(f)
+  }
+  const nearest = (p: P) => { let best: P | undefined, d = min; near(p, p, min, q => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < d) { d = l; best = q } }); return best }
+  // points on the edge of the wall and its openings stay where they are, the others come to them
+  const all = cells.flatMap(c => c.p), fixed = all.filter(p => still(...p))
+  for (const p of [...fixed, ...all]) if (!nearest(p)) { const k = key(Math.floor(p[0] / size), Math.floor(p[1] / size)), l = grid.get(k); if (l) l.push(p); else grid.set(k, [p]) }
+  const out: Poly[] = []
+  for (const c of cells) {
+    const p = c.p.map(q => nearest(q)!), go = p.map((q, i) => q !== p[(i + 1) % p.length])
+    const w: Poly = { p: p.filter((_, i) => go[i]), tag: c.tag.filter((_, i) => go[i]) }
+    if (w.p.length < 3) continue
+    w.on = w.p.map((a, i) => {
+      const b = w.p[(i + 1) % w.p.length], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), found: [number, P][] = []
+      near(a, b, min, q => { const t = ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l; if (!w.p.includes(q) && t > 0 && t < l && Math.abs((q[0] - a[0]) * dy - (q[1] - a[1]) * dx) < min * l) found.push([t, q]) })
+      return found.sort((x, y) => x[0] - y[0]).map(f => f[1])
+    })
+    out.push(w)
+  }
+  return out
 }
 
 export class Builder {
@@ -307,41 +383,116 @@ export class Builder {
             if (poly.p.length >= 3) cells.push(tidy(poly, Math.min(gu, gv) * 0.06))
           }
       }
-      for (const poly of cells) {
-        const k = poly.p.length
-        const verts: Vec3[] = []
-        for (const [u, v] of poly.p) verts.push(map(u, v, -T / 2))
-        for (const [u, v] of poly.p) verts.push(map(u, v, T / 2))
-        const faces: number[][] = [[], []]
-        for (let i = 0; i < k; i++) {
-          faces[0].push(k - 1 - i)
-          faces[1].push(k + i)
-          const j = (i + 1) % k
-          faces.push([i, j, k + j, k + i])
-        }
-        const id = this.convex(verts, faces, stuff, group)
-        ids.push(id)
-        const piece = this.pieces[id]
-        const extra = o.body?.(piece.com)
-        if (extra) Object.assign(piece, extra)
-        if (o.fixed?.(piece.com)) piece.fixed = true
-        this.skin(o, poly, id, r, isHole, map, S.mat, S.tint)
-      }
+      const e = 1e-4
+      const still = (u: number, v: number) => !(u > r[0] + e && u < r[2] - e && v > r[1] + e && v < r[3] - e)
+      this.solids(o, cells, stuff, group, ids, { isHole, map, still, mat: S.mat, tint: S.tint })
     }
     return ids
   }
 
-  private skin(
-    o: PanelOptions, poly: Poly, id: number, r: [number, number, number, number],
-    isHole: (u: number, v: number) => boolean, map: (u: number, v: number, w: number) => Vec3, mat: number, tint: Vec3,
-  ) {
+  /** the next free number for walls that are cast together */
+  form() { return this.group++ }
+
+  cast(o: CastOptions): number[] {
+    const [U, V] = o.size
+    const n = cross(o.u, o.v)
+    const stuff = stuffId(o.stuff), S = STUFF[stuff]
+    const holes = o.holes ?? [], trim = o.trim ?? []
+    const map = (u: number, v: number, w: number): Vec3 => mad(mad(mad(o.at, o.u, u), o.v, v), n, w)
+    const beyond = (u: number, v: number) => trim.some(t => (u - t[0]) * t[2] + (v - t[1]) * t[3] > 0)
+    const isHole = (u: number, v: number) => u < 0 || v < 0 || u > U || v > V || beyond(u, v) || holes.some(h => u > h[0] && u < h[2] && v > h[1] && v < h[3])
+
+    // middles of the pieces: at random, but no closer to each other than their size
+    interface Seed { u: number; v: number; r: number; gone?: boolean }
+    const seeds: Seed[] = []
+    let least = Infinity, most = 0
+    for (let k = 0; k < 400; k++) { const g = o.grain(this.random() * U, this.random() * V); least = Math.min(least, g); most = Math.max(most, g) }
+    const cell = most * 1.5, W = Math.ceil(U / cell) + 1, grid = new Map<number, Seed[]>()
+    const around = (u: number, v: number, d: number, f: (s: Seed) => boolean | void) => {
+      for (let y = Math.floor((v - d) / cell); y <= Math.floor((v + d) / cell); y++) for (let x = Math.floor((u - d) / cell); x <= Math.floor((u + d) / cell); x++) for (const s of grid.get(y * W * 4 + x) ?? []) if (!s.gone && f(s)) return true
+      return false
+    }
+    const put = (s: Seed) => { const k = Math.floor(s.v / cell) * W * 4 + Math.floor(s.u / cell), l = grid.get(k); if (l) l.push(s); else grid.set(k, [s]) }
+    for (let k = 0, tries = (14 * U * V) / (least * least); k < tries; k++) {
+      const u = this.random() * U, v = this.random() * V
+      if (isHole(u, v)) continue
+      const r = o.grain(u, v) * (0.5 + 0.75 * this.random() ** 1.6)
+      if (around(u, v, cell, s => Math.hypot(s.u - u, s.v - v) < (s.r + r) * 0.5)) continue
+      const s = { u, v, r }
+      seeds.push(s)
+      put(s)
+    }
+    // their mirror images inside the openings, so that cracks end at the edges at right angles
+    const mirrored: Seed[] = [], mirror = (s: Seed, h: number[]) => { if (s.u > h[0] && s.u < h[2] && s.v > h[1] && s.v < h[3]) { mirrored.push(s); put(s) } }
+    for (const s of seeds) for (const h of holes) {
+      const du = Math.min(Math.abs(s.u - h[0]), Math.abs(s.u - h[2])), dv = Math.min(Math.abs(s.v - h[1]), Math.abs(s.v - h[3])), d = s.r * 1.3
+      if (s.v > h[1] && s.v < h[3] && du < d) mirror({ ...s, u: 2 * (s.u < h[0] ? h[0] : h[2]) - s.u }, h)
+      if (s.u > h[0] && s.u < h[2] && dv < d) mirror({ ...s, v: 2 * (s.v < h[1] ? h[1] : h[3]) - s.v }, h)
+    }
+    const area = (p: [number, number][]) => p.reduce((sum, a, i) => { const b = p[(i + 1) % p.length]; return sum + a[0] * b[1] - a[1] * b[0] }, 0) / 2
+    /** what belongs to one middle, without the openings */
+    const share = (s: Seed): Poly[] => {
+      let poly: Poly = { p: [[0, 0], [U, 0], [U, V], [0, V]], tag: [-1, -2, -3, -4] }
+      around(s.u, s.v, cell * 2, q => { if (q !== s && poly.p.length) poly = clip(poly, (s.u + q.u) / 2, (s.v + q.v) / 2, q.u - s.u, q.v - s.v, 1) })
+      for (const t of trim) if (poly.p.length) poly = clip(poly, t[0], t[1], t[2], t[3], -5)
+      // what still reaches into an opening is cut off along its edges
+      let parts = [poly]
+      for (const h of holes) parts = parts.flatMap(p => {
+        const us = p.p.map(q => q[0]), vs = p.p.map(q => q[1]), e = 1e-3
+        if (!p.p.length || Math.max(...us) < h[0] + e || Math.min(...us) > h[2] - e || Math.max(...vs) < h[1] + e || Math.min(...vs) > h[3] - e) return [p]
+        const mid = clip(clip(p, h[0], 0, -1, 0, 1), h[2], 0, 1, 0, 1)
+        return [clip(p, h[0], 0, 1, 0, 1), clip(p, h[2], 0, -1, 0, 1), clip(mid, 0, h[1], 0, 1, 1), clip(mid, 0, h[3], 0, -1, 1)]
+      })
+      return parts.filter(p => p.p.length >= 3)
+    }
+    // an image must not claim any of the wall: nobody would fill that place
+    for (let again = true; again;) { again = false; for (const s of mirrored) if (!s.gone && share(s).some(p => area(p.p) > 1e-5)) s.gone = again = true }
+    let cells = seeds.flatMap(share).filter(p => area(p.p) > 0.0015)
+    const e = 2e-3, near = (x: number, a: number) => Math.abs(x - a) < e
+    const still = (u: number, v: number) => u < e || v < e || u > U - e || v > V - e
+      || holes.some(h => (u > h[0] - e && u < h[2] + e && (near(v, h[1]) || near(v, h[3]))) || (v > h[1] - e && v < h[3] + e && (near(u, h[0]) || near(u, h[2]))))
+      || trim.some(t => Math.abs((u - t[0]) * t[2] + (v - t[1]) * t[3]) < e * Math.hypot(t[2], t[3]))
+    // a piece may reach past the corner of an opening: only a part of that side is open
+    const corners = holes.flatMap(h => [[h[0], h[1]], [h[2], h[1]], [h[2], h[3]], [h[0], h[3]]] as [number, number][])
+    cells = weld(cells.map(c => mark(c, corners)), 0.012, still)
+    const ids: number[] = []
+    this.solids(o, cells, stuff, o.group ?? this.group++, ids, { isHole, map, still, loose: true, mat: S.mat, tint: S.tint })
+    return ids
+  }
+
+  /** Gives outlines the thickness of their panel. */
+  private solids(o: Look, cells: Poly[], stuff: number, group: number, ids: number[], cut: Cut) {
+    const T = o.size[2]
+    for (const poly of cells) {
+      const k = poly.p.length
+      const verts: Vec3[] = []
+      for (const [u, v] of poly.p) verts.push(cut.map(u, v, -T / 2))
+      for (const [u, v] of poly.p) verts.push(cut.map(u, v, T / 2))
+      const faces: number[][] = [[], []]
+      for (let i = 0; i < k; i++) {
+        faces[0].push(k - 1 - i)
+        faces[1].push(k + i)
+        const j = (i + 1) % k
+        faces.push([i, j, k + j, k + i])
+      }
+      const id = this.convex(verts, faces, stuff, group)
+      ids.push(id)
+      const piece = this.pieces[id]
+      const extra = o.body?.(piece.com)
+      if (extra) Object.assign(piece, extra)
+      if (o.fixed?.(piece.com)) piece.fixed = true
+      this.skin(o, poly, id, cut)
+    }
+  }
+
+  private skin(o: Look, poly: Poly, id: number, { isHole, map, still, loose, mat, tint }: Cut) {
     const w = this.mesh
     const T = o.size[2]
     const com = this.pieces[id].com
     const rand = this.random()
     const front: Surface = { mat: o.front?.mat ?? mat, tint: o.front?.tint ?? tint, rand }
     const back: Surface = { mat: o.back?.mat ?? o.front?.mat ?? mat, tint: o.back?.tint ?? o.front?.tint ?? tint, rand }
-    const edge: Surface = { mat: o.edge?.mat ?? front.mat, tint: o.edge?.tint ?? front.tint, rand }
+    const rim = (u: number, v: number): Surface => { const e = typeof o.edge === 'function' ? o.edge(u, v) : o.edge; return { mat: e?.mat ?? front.mat, tint: e?.tint ?? front.tint, rand } }
     const broken: Surface = { mat, tint, rand, flags: FLAG.BROKEN }
     const k = poly.p.length
 
@@ -362,7 +513,7 @@ export class Builder {
       const vary = (t: Vec3): Vec3 => mul(t, 0.78 + 0.4 * rand)
       const plastered = back.mat !== MAT.BRICK
       const mortar: Surface = { mat: MAT.MORTAR, tint: [0.72, 0.69, 0.64], rand }
-      shell(j, 0, { ...front, tint: vary(front.tint!) }, plastered ? back : { ...back, tint: vary(back.tint!) }, { ...edge, tint: vary(edge.tint!) })
+      shell(j, 0, { ...front, tint: vary(front.tint!) }, plastered ? back : { ...back, tint: vary(back.tint!) }, { ...rim(a[0], a[1]), tint: vary(rim(a[0], a[1]).tint!) })
       shell(0, 0.004, mortar, plastered ? back : mortar, mortar)
       return
     }
@@ -370,7 +521,19 @@ export class Builder {
     const rough = T < 0.05 ? 0 : (o.rough ?? Math.min(0.05, T * 0.22))
     const step = o.detail ?? 0.3
     const n = norm(sub(map(poly.p[0][0], poly.p[0][1], T / 2), map(poly.p[0][0], poly.p[0][1], -T / 2)))
-    const inner = (t: number) => t >= 0
+    const outer = poly.p.map((a, i) => {
+      const b = poly.p[(i + 1) % k]
+      if (poly.tag[i] >= 0 && !(loose && still(...a) && still(...b))) return false
+      const dir = norm([b[1] - a[1], a[0] - b[0], 0])
+      return isHole((a[0] + b[0]) / 2 + dir[0] * 0.02, (a[1] + b[1]) / 2 + dir[1] * 0.02)
+    })
+    const inner = (i: number) => poly.tag[i] >= 0 && !outer[i]
+    const middle = (i: number) => rim((poly.p[i][0] + poly.p[(i + 1) % k][0]) / 2, (poly.p[i][1] + poly.p[(i + 1) % k][1]) / 2)
+    this.pieces[id].look = (f, p) => {
+      if (f > 1) return outer[f - 2] ? middle(f - 2) : broken
+      const s = f ? front : back, paint = o.paint?.find(q => q.side === f), q = sub(p, o.at), look = paint?.skin(dot(q, o.u), dot(q, o.v))
+      return look ? { mat: look.mat ?? s.mat, tint: look.tint ?? s.tint, rand } : s
+    }
     /** displaced point on the outline; `depth` 0 = back surface, 1 = front surface */
     const at = (u: number, v: number, depth: number, move: boolean): Vec3 => {
       const p = map(u, v, (depth - 0.5) * T)
@@ -385,15 +548,18 @@ export class Builder {
     for (let i = 0; i < k; i++) {
       const a = poly.p[i]
       const b = poly.p[(i + 1) % k]
-      const free = inner(poly.tag[i])
-      const m = free && rough ? Math.max(1, Math.min(6, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / step))) : 1
-      for (let s = 0; s < m; s++) {
-        const t = s / m
-        const u = a[0] + (b[0] - a[0]) * t
-        const v = a[1] + (b[1] - a[1]) * t
-        // points on the rectangle's outline stay put, their neighbours there may be cut differently
-        const e = 1e-4
-        ring.push({ u, v, edge: i, move: u > r[0] + e && u < r[2] - e && v > r[1] + e && v < r[3] - e })
+      const free = inner(i)
+      const stops = [a, ...(poly.on?.[i] ?? []), b]
+      for (let j = 0; j + 1 < stops.length; j++) {
+        const [a, b] = [stops[j], stops[j + 1]]
+        const m = free && rough ? Math.max(1, Math.min(6, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / step))) : 1
+        for (let s = 0; s < m; s++) {
+          const t = s / m
+          const u = a[0] + (b[0] - a[0]) * t
+          const v = a[1] + (b[1] - a[1]) * t
+          // points on the rectangle's outline stay put, their neighbours there may be cut differently
+          ring.push({ u, v, edge: i, move: !still(u, v) })
+        }
       }
     }
     for (const side of [1, 0]) {
@@ -402,6 +568,26 @@ export class Builder {
       const first = w.vertexCount
       let c: [number, number] = [0, 0]
       for (const q of poly.p) c = [c[0] + q[0] / k, c[1] + q[1] / k]
+      const paint = o.paint?.find(p => p.side === side)
+      if (paint) {
+        // the crack bends the outline, the lines between two colours stay straight
+        const flat = (q: Out): [number, number] => { const p = sub(at(q.u, q.v, side, q.move), o.at); return [dot(p, o.u), dot(p, o.v)] }
+        for (let i = 0; i < ring.length; i++) {
+          const a = flat(ring[i]), b = flat(ring[(i + 1) % ring.length])
+          let bits: Poly[] = [{ p: [c, a, b], tag: [0, 0, 0] }]
+          for (const u of paint.u) bits = bits.flatMap(p => [clip(p, u, 0, 1, 0, 0), clip(p, u, 0, -1, 0, 0)])
+          for (const v of paint.v) bits = bits.flatMap(p => [clip(p, 0, v, 0, 1, 0), clip(p, 0, v, 0, -1, 0)])
+          for (const { p } of bits) {
+            if (p.length < 3) continue
+            const m = p.reduce((s, q) => [s[0] + q[0] / p.length, s[1] + q[1] / p.length], [0, 0])
+            const look = paint.skin(m[0], m[1])
+            const f = w.vertexCount, z = (side - 0.5) * T
+            for (const q of p) w.vertex(sub(map(q[0], q[1], z), com), nn, { mat: look.mat ?? s.mat, tint: look.tint ?? s.tint, rand }, id, q)
+            for (let j = 1; j + 1 < p.length; j++) if (side) w.triangle(f, f + j, f + j + 1); else w.triangle(f, f + j + 1, f + j)
+          }
+        }
+        continue
+      }
       w.vertex(sub(at(c[0], c[1], side, false), com), nn, s, id, c)
       for (const q of ring) w.vertex(sub(at(q.u, q.v, side, q.move), com), nn, s, id, [q.u, q.v])
       for (let i = 0; i < ring.length; i++) {
@@ -417,10 +603,8 @@ export class Builder {
       const pts = ring.filter(q => q.edge === i)
       const next = ring[(ring.indexOf(pts[pts.length - 1]) + 1) % ring.length]
       pts.push(next)
-      const mid: [number, number] = [(poly.p[i][0] + poly.p[(i + 1) % k][0]) / 2, (poly.p[i][1] + poly.p[(i + 1) % k][1]) / 2]
-      const dir = norm([poly.p[(i + 1) % k][1] - poly.p[i][1], poly.p[i][0] - poly.p[(i + 1) % k][0], 0])
-      const outside = !inner(poly.tag[i]) && isHole(mid[0] + dir[0] * 0.02, mid[1] + dir[1] * 0.02)
-      const s = outside ? edge : broken
+      const outside = outer[i]
+      const s = outside ? middle(i) : broken
       const L = outside ? 1 : layers
       const grid: Vec3[][] = []
       for (let l = 0; l <= L; l++)
@@ -442,12 +626,12 @@ export class Builder {
           w.triangle(a, a + 1, a + N + 1)
           w.triangle(a, a + N + 1, a + N)
         }
-      if (o.rebar && !outside && inner(poly.tag[i]) && T >= 0.12) this.rebar(o, poly, i, id, map, com)
+      if (o.rebar && inner(i) && T >= 0.12) this.rebar(o, poly, i, id, map, com)
     }
   }
 
   /** Bars that stay hidden in the neighbouring piece until the two part. */
-  private rebar(o: PanelOptions, poly: Poly, i: number, id: number, map: (u: number, v: number, w: number) => Vec3, com: Vec3) {
+  private rebar(o: Look, poly: Poly, i: number, id: number, map: (u: number, v: number, w: number) => Vec3, com: Vec3) {
     const a = poly.p[i]
     const b = poly.p[(i + 1) % poly.p.length]
     const L = Math.hypot(b[0] - a[0], b[1] - a[1])
@@ -472,6 +656,38 @@ export class Builder {
     }
   }
 
+  /** A charge breaks a piece into fragments. They hide inside it until then, and take over its place, its weight and
+   *  its motion when it goes off: nothing of a wall is ever lost. size: of a fragment at a place; fly: the velocity the
+   *  charge gives it. The piece needs its `blast` first; what that says about velocity is for its dust and splinters. */
+  shatter(id: number, r: () => number, size: (p: Vec3) => number, fly: (p: Vec3, volume: number) => Vec3): number[] {
+    const whole = this.pieces[id], S = STUFF[whole.stuff], ids: number[] = []
+    const parts = shatter(whole.faces.map((f, src) => ({ v: f.map(k => whole.verts[k]), src })), size, r)
+    for (const [i, { sides }] of parts.entries()) {
+      const { verts, faces, src } = corners(sides)
+      if (faces.length < 4) continue
+      const n = this.convex(verts, faces, whole.stuff, whole.group), p = this.pieces[n]
+      p.from = id
+      p.blast = [...fly(p.com, p.volume), whole.blast![3]]
+      ids.push(n)
+      const broken: Surface = { mat: S.mat, tint: S.tint, rand: r(), flags: FLAG.BROKEN }
+      faces.forEach((f, k) => {
+        const v = f.map(q => sub(verts[q], p.com))
+        if (src[k] >= 0) { this.mesh.polygon(v, whole.look?.(src[k], mul(f.reduce((s, q) => add(s, verts[q]), [0, 0, 0] as Vec3), 1 / f.length)) ?? broken, n); return }
+        // the crack between two fragments bulges into one of them as far as out of the other
+        const j = -1 - src[k], c = mul(v.reduce(add, [0, 0, 0] as Vec3), 1 / v.length)
+        const wide = Math.min(...v.map(q => len(sub(q, c))))
+        if (wide < 0.03) { this.mesh.polygon(v, broken, n); return }
+        const across = norm(sub(parts[Math.max(i, j)].at, parts[Math.min(i, j)].at)), q = Math.sin(Math.min(i, j) * 12.9 + Math.max(i, j) * 78.2 + id) * 43758.5
+        const top = mad(c, across, (q - Math.floor(q) - 0.5) * 0.5 * wide)
+        v.forEach((a, e) => this.mesh.polygon([a, v[(e + 1) % v.length], top], broken, n))
+      })
+    }
+    // what was too small to be cut out goes to the others
+    const k = whole.volume / ids.reduce((s, n) => s + this.pieces[n].volume, 0)
+    for (const n of ids) { const p = this.pieces[n]; p.mass *= k; p.volume *= k; p.inertia = p.inertia.map(x => x * k) }
+    return ids
+  }
+
   finish(): Built {
     const P = this.pieces
     const N = P.length
@@ -482,6 +698,7 @@ export class Builder {
     const host = new Uint32Array(N)
     const stuff = new Uint8Array(N)
     const blast = new Float32Array(N * 4)
+    const from = new Uint32Array(N)
     const planeStart = new Uint32Array(N + 1)
     const pointStart = new Uint32Array(N + 1)
     const planes: number[] = []
@@ -496,6 +713,7 @@ export class Builder {
       stuff[i] = p.stuff
       inertia.set(p.inertia, i * 6)
       blast.set(p.blast ?? [0, 0, 0, 1e9], i * 4)
+      from[i] = p.from ?? 0
       planeStart[i] = planes.length / 4
       pointStart[i] = points.length / 4
       if (!i) continue
@@ -536,7 +754,7 @@ export class Builder {
       bondBodies: new Uint32Array(bonds.bodies),
       bondShape: new Float32Array(bonds.shape),
       bondStuff: new Uint32Array(bonds.stuff),
-      order, colorStart, blast,
+      order, colorStart, blast, from,
       mesh: this.mesh.finish(),
     }
   }
@@ -565,6 +783,7 @@ export class Builder {
     }
     const seen = new Int32Array(P.length).fill(-1)
     for (let i = 1; i < P.length; i++) {
+      if (P[i].from) continue
       const range = [0, 1, 2].map(k => [Math.floor(lo[i][k] / cell), Math.floor(hi[i][k] / cell)])
       for (let x = range[0][0]; x <= range[0][1]; x++)
         for (let y = range[1][0]; y <= range[1][1]; y++)

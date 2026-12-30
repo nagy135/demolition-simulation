@@ -10,6 +10,7 @@ const LOOKS: Record<string, string> = {
   'partly cloudy': 'kloofendal_48d_partly_cloudy_puresky',
   hazy: 'kloofendal_28d_misty_puresky',
   'late afternoon': 'qwantani_late_afternoon_puresky',
+  dusk: 'belfast_sunset_puresky',
 }
 export const SKIES: string[] = Object.keys(LOOKS)
 
@@ -35,6 +36,7 @@ interface Targets {
   panesMs: GPUTextureView
   panes: GPUTextureView
   depth: GPUTextureView
+  behind: GPUTextureView
   color: GPUTextureView
   near: GPUTextureView
   groups: { nearest: GPUBindGroup; ao: GPUBindGroup[]; light: GPUBindGroup; bloom: { group: GPUBindGroup; pipeline: GPUComputePipeline; size: [number, number] }[]; finish: GPUBindGroup }
@@ -44,6 +46,7 @@ export class Renderer {
   sunDir: Vec3 = [0, 1, 0]
   /** light of the sun on a surface facing it */
   sunColor: Vec3 = [1, 1, 1]
+  private shadows = true
   /** mean radiance of the sky dome */
   skyColor: Vec3 = [1, 1, 1]
   /** mean radiance of the lit ground */
@@ -108,6 +111,7 @@ export class Renderer {
     const [x, y, z] = sky.sun
     this.sunDir = [Math.cos(turn) * x - Math.sin(turn) * z, y, Math.sin(turn) * x + Math.cos(turn) * z]
     this.sunColor = mul(sky.sunColor, e)
+    this.shadows = Math.max(...sky.sunColor) > 0.2 // a sun that has set casts none, which saves drawing its maps
     this.skyColor = mul(sky.skyColor, e)
     this.groundColor = mul(GROUND, e)
     this.surroundingsDirty = true
@@ -195,7 +199,7 @@ export class Renderer {
     const notes = make('notes', NOTES, R | T, width, height, 4), tints = make('tints', TINTS, R | T, width, height, 4)
     const panesMs = make('panes 4x', HDR, R | transient, width, height, 4), panes = make('panes', HDR, R | T)
     const depthMs = make('depth 4x', 'depth32float', R | T, width, height, 4)
-    const depth = make('depth', 'r32float', R | T), color = make('color', HDR, R | T)
+    const depth = make('depth', 'r32float', R | T), color = make('color', HDR, R | T), behind = make('behind', HDR, R | T)
     const hw = Math.ceil(width / 2), hh = Math.ceil(height / 2)
     const near = make('near', 'r32float', S | T, hw, hh)
     const raw = make('ao raw', 'rgba8unorm', S | T, hw, hh), ao = make('ao', 'rgba8unorm', S | T, hw, hh)
@@ -217,7 +221,7 @@ export class Renderer {
       last = view
     }
     return (this.targets = {
-      width, height, textures, depthMs, notes, tints, panesMs, panes, depth, color, near,
+      width, height, textures, depthMs, notes, tints, panesMs, panes, depth, color, behind, near,
       groups: {
         nearest: group(pipes.nearest, { 0: depthMs }),
         ao: [
@@ -256,7 +260,7 @@ export class Renderer {
     d.set([nearTexel, back * 2, nearOn ? 1 : 0, 4096, (2 * this.radius) / 4096, back * 2, 1, 4096, (2 * this.spread) / 4096, farBack * 2, 1, 4096], 80)
     const tan = Math.tan(camera.fov / 2)
     d.set([...camera.eye, f.time, ...this.sunDir, 1 / (this.look.visibility ?? 6000), ...this.sunColor, this.look.skyTurn ?? 0, ...this.groundColor, (this.look.exposure ?? 1) * EXPOSURE], 92)
-    d.set([width, height, (tan * width) / height, tan, ...fwd, flashes.length, sky.rows, f.dust ? 1 : 0, 0, 0], 108)
+    d.set([width, height, (tan * width) / height, tan, ...fwd, flashes.length, sky.rows, f.dust ? 1 : 0, this.shadows ? 1 : 0, 0], 108)
     d.set(sky.sh, 120)
     d.set(this.openness.box, 220)
     d.set([m.view[0], m.view[4], m.view[8], 0, m.view[1], m.view[5], m.view[9], 0], 228)
@@ -302,10 +306,14 @@ export class Renderer {
     // how open the surroundings of a place are changes slowly: during a film it is enough to look 20 times a second
     if (f.time !== this.opened && (f.time === this.last || this.opened < 0 || Math.abs(f.time - this.opened) > 0.045)) { this.openness.run(enc, f.poses, stamp('openness')); this.opened = f.time }
     this.last = f.time
-    if (this.surroundingsDirty) { shadowPass(2, false, true); shadowPass(3, false, true); this.surroundingsDirty = false }
-    enc.copyTextureToTexture({ texture: this.maps[3] }, { texture: this.maps[1] }, [4096, 4096])
-    shadowPass(1, true, false)
-    if (nearOn) shadowPass(0, true, true)
+    if (this.shadows || this.surroundingsDirty) {
+      if (this.surroundingsDirty) { shadowPass(2, false, true); shadowPass(3, false, true); this.surroundingsDirty = false }
+      enc.copyTextureToTexture({ texture: this.maps[3] }, { texture: this.maps[1] }, [4096, 4096])
+    }
+    if (this.shadows) {
+      shadowPass(1, true, false)
+      if (nearOn) shadowPass(0, true, true)
+    }
 
     // solids
     const entries: GPUBindingResource[] = [
@@ -348,8 +356,8 @@ export class Renderer {
     kind(GLASS, pipes.glass)
     main.end()
 
-    const full = (label: string, pipeline: GPURenderPipeline, group: GPUBindGroup, view: GPUTextureView, second?: GPUBindGroup) => {
-      const pass = enc.beginRenderPass({ label, timestampWrites: stamp(label), colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store' }] })
+    const full = (label: string, pipeline: GPURenderPipeline, group: GPUBindGroup, view: GPUTextureView, second?: GPUBindGroup, also: GPUTextureView[] = []) => {
+      const pass = enc.beginRenderPass({ label, timestampWrites: stamp(label), colorAttachments: [view, ...also].map(view => ({ view, loadOp: 'clear', storeOp: 'store' }) as const) })
       pass.setPipeline(pipeline)
       pass.setBindGroup(0, group)
       if (second) pass.setBindGroup(1, second)
@@ -364,11 +372,11 @@ export class Renderer {
       ao.dispatchWorkgroups(Math.ceil(width / 16), Math.ceil(height / 16))
     })
     ao.end()
-    full('light', pipes.light, scene, t.color, t.groups.light)
+    full('light', pipes.light, scene, t.color, t.groups.light, [t.behind])
 
     if (f.dust)
       f.dust.painter.draw(enc, {
-        color: t.color, depth: t.depth, width, height, camera, matrices: m,
+        color: t.color, depth: t.depth, behind: { color: t.behind, depth: t.depthMs }, width, height, camera, matrices: m,
         sunDir: this.sunDir, sunColor: this.sunColor, skyColor: this.skyColor, groundColor: this.groundColor,
         shadow: { map: this.maps[1].createView(), matrix: views[1] }, flashes: f.flashes,
       })
@@ -482,7 +490,7 @@ async function pipelines(device: GPUDevice, format: GPUTextureFormat, textures: 
     solid('solid', { cull: 'back' }), solid('thin', {}), solid('spray', { spray: true }), solid('chips', { chips: true, cull: 'back' }), solid('glass', { pane: true, cull: 'back' }),
     device.createRenderPipelineAsync({
       label: 'light', layout: device.createPipelineLayout({ bindGroupLayouts: [solidLayout, notesLayout] }),
-      vertex: { module: solidModule, entryPoint: 'vsSky' }, fragment: { module: solidModule, entryPoint: 'fsLight', targets: [{ format: HDR }] },
+      vertex: { module: solidModule, entryPoint: 'vsSky' }, fragment: { module: solidModule, entryPoint: 'fsLight', targets: [{ format: HDR }, { format: HDR }] },
     }),
     shadow('back'), shadow('none'), shadow('none', true),
     screen('nearest', wgsl.nearest, 'r32float'), screen('finish', wgsl.finish, format),

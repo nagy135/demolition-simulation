@@ -17,7 +17,7 @@ struct Frame {
   ground: vec3f, exposure: f32,
   size: vec2f, tan: vec2f,
   fwd: vec3f, flashes: f32,
-  skyRows: f32, dust: f32, pad0: f32, pad1: f32,
+  skyRows: f32, dust: f32, shadows: f32, pad1: f32,
   sh: array<vec4f, 9>,
   flash: array<vec4f, 16>,
   openLo: vec3f, openCell: f32, openDims: vec3f, pad2: f32,
@@ -144,8 +144,10 @@ fn material(m: u32, broken: bool) -> Mat {
   switch (m) {
     case CONCRETE: { return Mat(0, 1.0 / 2.2, vec3f(.40, .385, .355), 1.0, vec2f(.25, .75), 0, 1.0); }
     case PLASTER: { return Mat(1, 1.0 / 2.0, vec3f(.80, .79, .77), .8, vec2f(.45, .55), 0, .6); }
+    case RENDER: { return Mat(1, 1.0 / 2.0, vec3f(.80, .79, .77), .8, vec2f(.5, .5), 0, .14); }
     case BRICK: { return Mat(4, 1.0 / 1.1, vec3f(.36, .135, .075), 1.0, vec2f(.6, .4), 0, .5); }
     case BRICKWORK: { return Mat(5, 1.0 / 1.15, vec3f(.27, .135, .085), 1.0, vec2f(.4, .6), 0, .7); }
+    case CLINKER: { return Mat(4, 1.0 / 1.1, vec3f(.385, .172, .12), .8, vec2f(.5, .5), 0, .4); }
     case GLASS: { return Mat(1, .15, vec3f(.03, .04, .04), .02, vec2f(.03, 0), 0, 0); }
     case METAL: { return Mat(1, .7, vec3f(.80, .80, .80), .12, vec2f(.32, .25), 0, .25); }
     case STEEL: { return Mat(6, 1.0 / 1.1, vec3f(.17, .085, .05), 1.0, vec2f(.35, .6), .35, .8); }
@@ -160,6 +162,8 @@ fn material(m: u32, broken: bool) -> Mat {
     case FABRIC: { return Mat(4, 2.0, vec3f(.75, .75, .75), .5, vec2f(.9, .1), 0, .3); }
     case RUBBER: { return Mat(4, 2.0, vec3f(.055, .055, .056), .3, vec2f(.65, .2), 0, .3); }
     case GLOW: { return Mat(1, 1.0, vec3f(.5, .5, .5), 0, vec2f(.4, 0), 0, 0); }
+    case PEBBLE: { return Mat(3, 1.0 / 1.05, vec3f(.36, .325, .28), 1.15, vec2f(.35, .6), 0, .6); }
+    case LITTER: { return Mat(14, 1.0 / 1.6, vec3f(.17, .115, .065), 1.3, vec2f(.6, .4), 0, 1.0); }
     case ROAD_PAINT: { return Mat(9, 1.0 / 4.0, vec3f(.72, .72, .69), .7, vec2f(.4, .5), 0, .8); }
     default: { return Mat(4, 1.0 / 1.2, vec3f(.48, .455, .41), 1.0, vec2f(.6, .4), 0, .7); }
   }
@@ -229,7 +233,10 @@ fn throughDust(world: vec3f) -> vec2f {
   let size = D.dims * D.cell;
   let q = (world - D.lo) / size;
   let e = 0.5 / D.dims;
-  if (all(q >= vec3f(0)) && all(q <= vec3f(1))) { return textureSampleLevel(dustLight, clampU, clamp(q, e, 1.0 - e), 0.0).rg; }
+  if (all(q >= vec3f(0)) && all(q <= vec3f(1))) {
+    let l = textureSampleLevel(dustLight, clampU, clamp(q, e, 1.0 - e), 0.0).rg;
+    return vec2f(l.r, .7 * l.g + .3 * pow(max(l.g, 1e-6), .3)); // some skylight finds its way through any cloud
+  }
   // outside the box the cloud can still stand in the way of the sun
   let d = F.sunDir / size;
   let a = (vec3f(0) - q) / d; let b = (vec3f(1) - q) / d;
@@ -321,6 +328,29 @@ fn light(i: Hit) -> vec4f {
     if (m != CONCRETE) { albedo *= 1.15; }
     bump = (a.bump * 1.3 + b.bump * 0.8 + (fine - 0.5) * 0.7) * near;
     rough = 0.93;
+  } else if (m == CLINKER && !broken) {
+    // facing bricks in a running bond, no two of the same shade, with pale joints
+    let r = abs(rn); let flat1 = r.y > 0.7;
+    let at = vec2f(select(select(p.x, p.z, r.x > r.z), p.x, flat1), select(p.y, p.z, flat1)) / vec2f(.25, .0762);
+    let row = floor(at.y); let x = at.x + 0.5 * (row - 2.0 * floor(row * 0.5)); let col = floor(x);
+    let off = vec2f(x - col, at.y - row);
+    let edge = (0.5 - abs(off - 0.5)) * vec2f(.25, .0762); // metres to the end and to the bed of the brick
+    let px = exp2(foot) / 64.0;
+    let wide = 0.0042 + 0.002 * (fine.b - 0.5);
+    let open2 = 1.0 - smoothstep(vec2f(wide - 0.6 * px), vec2f(wide + 0.6 * px + 0.0012), edge);
+    let away = smoothstep(0.012, 0.045, px);
+    let joint = mix(max(open2.x, open2.y), 0.14, away);
+    let k = u32(i32(row) + 4096) * 1973u + u32(i32(col) + 4096) * 9277u + select(0u, 5u, r.x > r.z);
+    let h = hash1(k); let h2 = hash1(k * 3u + 7u);
+    let s = scan(0u, p / 0.9 + vec3f(h, h2, h) * 3.0 * f32(px < 0.01), rn, dx / 0.9, dy / 0.9, false);
+    var c = mix(vec3f(.36, .150, .105), vec3f(.50, .245, .175), h);
+    c = mix(c, vec3f(.29, .118, .092), step(0.84, h2)); c = mix(c, vec3f(.52, .30, .215), step(h2, 0.12));
+    c = mix(c, vec3f(.42, .195, .138), away);
+    albedo = mix(c, vec3f(.40, .355, .30), joint) * mix(vec3f(1), vec3f(luma(s.col / mean(0u))), 0.55);
+    rough = 0.55 + 0.4 * s.rough;
+    let lean = select(vec2f(0), sign(off - 0.5) * (1.0 - smoothstep(vec2f(wide), vec2f(wide + 0.004), edge)), px < 0.012) * (1.0 - away);
+    let U = select(select(vec3f(1, 0, 0), vec3f(0, 0, 1), r.x > r.z), vec3f(1, 0, 0), flat1); let W = select(vec3f(0, 1, 0), vec3f(0, 0, 1), flat1);
+    bump = s.bump * 0.7 + (U * lean.x + W * lean.y) * 0.45;
   } else {
     var at = p;
     // buildings that fall have real tiles; chimney pots and ridges are single pieces of clay, too
@@ -329,7 +359,7 @@ fn light(i: Hit) -> vec4f {
     if (m == BRICK || m == FABRIC) { at += rand * vec3f(7.1, 3.3, 9.7); }
     let s = scan(mat.layer, at * mat.scale, rn, dx * mat.scale, dy * mat.scale, mat.layer == 5u || mat.layer == 8u);
     var c = s.col / mean(mat.layer);
-    if (m == GRASS || m == DIRT || m == ASPHALT || m == ROAD_PAINT) {
+    if (m == GRASS || m == DIRT || m == LITTER || m == ASPHALT || m == ROAD_PAINT) {
       // a second, larger copy hides the repetition
       let k = mat.scale * 0.37;
       let c2 = textureSampleGrad(colors, wrap, vec2f(at.z * .8 + at.x * .6, at.z * .6 - at.x * .8) * k + 0.4, mat.layer, vec2f(dx.z * .8 + dx.x * .6, dx.z * .6 - dx.x * .8) * k, vec2f(dy.z * .8 + dy.x * .6, dy.z * .6 - dy.x * .8) * k).rgb;
@@ -339,7 +369,7 @@ fn light(i: Hit) -> vec4f {
     if (m == METAL || m == PLASTER || m == GLOW) { c = mix(vec3f(luma(c)), c, 0.3); }
     if (m == WOOD) { c = mix(vec3f(1), c, 0.6); }
     if (m == BRICKWORK) { c = mix(vec3f(luma(c)), c, 0.75); c = mix(vec3f(1), c, 0.8); }
-    if (m == METAL || m == GLOW || m == FOLIAGE || m == RUBBER || m == FABRIC) { c = mix(vec3f(1), c, 0.35); }
+    if (m == METAL || m == GLOW || m == FOLIAGE || m == RUBBER || m == FABRIC || m == RENDER) { c = mix(vec3f(1), c, 0.35); }
     albedo = mat.base * c;
     rough = mat.rough.x + mat.rough.y * s.rough;
     bump = s.bump * mat.bump;
@@ -410,7 +440,7 @@ fn light(i: Hit) -> vec4f {
   let haze = throughDust(i.world);
   let nl = dot(n, F.sunDir);
   var sun = 0.0;
-  if (dot(ng, F.sunDir) > 0.0 || thin) {
+  if (F.shadows > 0.0 && (dot(ng, F.sunDir) > 0.0 || thin)) {
     var sn = ng;
     if (thin && dot(ng, F.sunDir) < 0.0) { sn = -ng; }
     sun = sunlight(i.world, sn) * haze.x;
@@ -424,6 +454,8 @@ fn light(i: Hit) -> vec4f {
   }
   let open = openAt(i.world, ng);
   var vis = openTo(open, ng);
+  // the walls of a hollow light each other: what the air in its middle gets of the sky comes back from all sides
+  vis += (1.0 - vis) * 0.5 * openAt(i.world + ng * F.openCell * 9.0, ng).w * (1.0 - smoothstep(0.1, 0.5, open.w));
   // leaves pass the light on to each other
   if (m == FOLIAGE) { vis = mix(vis, 1.0, 0.4); vao = sqrt(vao); direct += F.sunColor * diffuse * vec3f(.015, .017, .008) * haze.x; }
   var ambient = irradiance(n) * diffuse / PI * vis;
@@ -565,11 +597,13 @@ fn alike(a: vec4u, b: vec4u, za: f32, zb: f32) -> bool {
   return n > 0.97 && abs(za - zb) < 0.02 * za;
 }
 const AT = array<vec2f, 4>(vec2f(.375, .125), vec2f(.875, .375), vec2f(.125, .625), vec2f(.625, .875));
-@fragment fn fsLight(i: SkyV) -> @location(0) vec4f {
+struct Lit { @location(0) all: vec4f, @location(1) behind: vec4f } // behind: what the samples beyond an edge add to it, and their share
+@fragment fn fsLight(i: SkyV) -> Lit {
   let p = vec2i(i.clip.xy);
   var what: array<vec4u, 4>; var depth: array<f32, 4>; var done = 0u;
   for (var k = 0u; k < 4u; k++) { depth[k] = textureLoad(depths, p, k); what[k] = textureLoad(notes, p, k); }
-  var sum = vec3f(0); var weight = 0.0; var nearest = 0.0;
+  let nearest = max(max(depth[0], depth[1]), max(depth[2], depth[3]));
+  var sum = vec3f(0); var weight = 0.0; var behind = vec4f(0);
   for (var k = 0u; k < 4u; k++) {
     if ((done & (1u << k)) != 0u) { continue; }
     var count = 1.0;
@@ -581,10 +615,11 @@ const AT = array<vec2f, 4>(vec2f(.375, .125), vec2f(.875, .375), vec2f(.125, .62
     }
     var c: vec3f;
     if (depth[k] == 0.0) { c = skyAt(rayAt(vec2f(p) + 0.5)); }
-    else { c = light(hitAt(what[k], textureLoad(tints, p, k), depth[k], vec2f(p) + at)).rgb; nearest = max(nearest, depth[k]); }
+    else { c = light(hitAt(what[k], textureLoad(tints, p, k), depth[k], vec2f(p) + at)).rgb; }
     // bright samples count less, otherwise edges against the sky stay jagged
     let w = count / (1.0 + luma(c));
     sum += c * w; weight += w;
+    if (depth[k] < .9 * nearest) { behind += vec4f(c, 1) * w; }
   }
   let pane = textureLoad(panes, p, 0);
   var col = sum / weight * pane.a + pane.rgb;
@@ -599,7 +634,7 @@ const AT = array<vec2f, 4>(vec2f(.375, .125), vec2f(.875, .375), vec2f(.125, .62
       col += vec3f(1, .72, .4) * F.flash[k].w * (24.0 * exp(-d2 * 9.0) + 0.5 * exp(-d2 * 0.4));
     }
   }
-  return vec4f(col, 1);
+  return Lit(vec4f(col, 1), behind / weight * vec4f(vec3f(pane.a), 1));
 }
 `
 
@@ -762,13 +797,13 @@ ${frame}
 @group(0) @binding(3) var<uniform> F: Frame;
 @group(0) @binding(4) var openness: texture_3d<f32>;
 struct V { @builtin(position) clip: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) gain: f32 }
-/** Inside a building a camera opens its shutter for longer: by up to one and a half stops, depending on how much sky
+/** Inside a building a camera opens its shutter for longer: by up to two stops, depending on how much sky
  *  reaches the place where it stands. */
 fn gain() -> f32 {
   let size = vec3f(textureDimensions(openness));
   let p = (F.eye - F.openLo) / F.openCell;
   if (any(p < vec3f(0.5)) || any(p > F.openDims - 0.5)) { return 1.0; }
-  return mix(2.8, 1.0, smoothstep(0.02, 0.45, textureSampleLevel(openness, s, p / size, 0.0).w));
+  return mix(3.7, 1.0, smoothstep(0.15, 0.5, textureSampleLevel(openness, s, p / size, 0.0).w));
 }
 @vertex fn vs(@builtin(vertex_index) i: u32) -> V {
   let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));

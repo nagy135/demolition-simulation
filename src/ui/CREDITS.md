@@ -1,0 +1,88 @@
+# Recordings behind the sounds
+
+Everything heard is cut and layered from field recordings in the public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)): line charges, mortars and shotguns outdoors, thunder, doors, planks, gravel, breaking windows, scrap steel. They were published on [Freesound](https://freesound.org) and taken from the CC0 part of the [FSD50K](https://zenodo.org/records/4060432) collection. `tools/sounds.py` turns them into `public/sounds`.
+
+- [Shells1.mp3](https://freesound.org/s/14742/) by Mr Sensible
+- [Dog Barking in deep woods.mp3](https://freesound.org/s/35296/) by Bansemer
+- [thunder1.wav](https://freesound.org/s/38244/) by nednednerb
+- [thunder2.wav](https://freesound.org/s/38245/) by nednednerb
+- [Wood_Metal_Chain_Smash_Hall.aif](https://freesound.org/s/104003/) by RutgerMuller
+- [wood breaking.aiff](https://freesound.org/s/109359/) by SoundCollectah
+- [thump (on carpet)](https://freesound.org/s/133282/) by animationIsaac
+- [Door Slam 01](https://freesound.org/s/137083/) by chaosportal
+- [Crack_of_branch.wav](https://freesound.org/s/144890/) by Adam_N
+- [Explosion of mine-clearing line charge (MCLC)](https://freesound.org/s/162261/) by qubodup
+- [Heavy Mortar Artillery System and "FIRE!" voice commands](https://freesound.org/s/162263/) by qubodup
+- [Explosive](https://freesound.org/s/162265/) by qubodup
+- [Crack of branch 3.wav](https://freesound.org/s/164472/) by Adam_N
+- [Gunshot 2.wav](https://freesound.org/s/164646/) by Adam_N
+- [002.wav](https://freesound.org/s/173559/) by gevaroy
+- [001.wav](https://freesound.org/s/173560/) by gevaroy
+- [020.wav](https://freesound.org/s/173592/) by gevaroy
+- [024.wav](https://freesound.org/s/173600/) by gevaroy
+- [021.wav](https://freesound.org/s/173601/) by gevaroy
+- [010.wav](https://freesound.org/s/173606/) by gevaroy
+- [016.wav](https://freesound.org/s/173614/) by gevaroy
+- [028.wav](https://freesound.org/s/173621/) by gevaroy
+- [030.wav](https://freesound.org/s/173622/) by gevaroy
+- [030-01.wav](https://freesound.org/s/173623/) by gevaroy
+- [Explosive 1 v2 (DOD 130303).flac](https://freesound.org/s/182431/) by qubodup
+- [Wood Crack 4](https://freesound.org/s/183451/) by corkscr3w
+- [Wood Crack 1](https://freesound.org/s/183453/) by corkscr3w
+- [BreakingVase02.wav](https://freesound.org/s/194684/) by kingsrow
+- [barking across street.wav](https://freesound.org/s/196127/) by Yuval
+- [Rocks in a bucket.wav](https://freesound.org/s/204110/) by Hortilux
+- [Firework Explosion 1](https://freesound.org/s/212678/) by fridobeck
+- [Doorslam.wav](https://freesound.org/s/216872/) by CastIronCarousel
+- [squeaky wooden door solid close.wav](https://freesound.org/s/216879/) by CastIronCarousel
+- [Breaking Glass #2.wav](https://freesound.org/s/233606/) by Agaxly
+- [Thunder Powerful (mono)](https://freesound.org/s/242013/) by Samulis
+- [peal of thunder close](https://freesound.org/s/243778/) by bastipictures
+- [Thunder 1](https://freesound.org/s/253953/) by Yoyodaman234
+- [Thunder (Olympus LS-20M)](https://freesound.org/s/259316/) by PolecatMan
+- [hard door banging](https://freesound.org/s/268126/) by vate
+- [Concrete and Glass breaking in dumpster](https://freesound.org/s/321143/) by rodincoil
+- [big thud2.wav](https://freesound.org/s/332668/) by Reitanna
+- [Metal Shed Door Close 1](https://freesound.org/s/334683/) by Yoyodaman234
+- [Steel_Sheet_Hitting.wav](https://freesound.org/s/340494/) by mickyman5000
+- [BirdCallBackyard2016Long.wav](https://freesound.org/s/344678/) by akooiman
+- [Clatter wood_04.wav](https://freesound.org/s/349263/) by Adam_N
+- [Clatter wood_03.wav](https://freesound.org/s/349264/) by Adam_N
+- [Clatter wood_02.wav](https://freesound.org/s/349265/) by Adam_N
+- [Clatter wood_01.wav](https://freesound.org/s/349266/) by Adam_N
+- [Clatter wood_08.wav](https://freesound.org/s/349267/) by Adam_N
+- [Clatter wood_07.wav](https://freesound.org/s/349268/) by Adam_N
+- [Clatter wood_06.wav](https://freesound.org/s/349269/) by Adam_N
+- [Clatter wood_05.wav](https://freesound.org/s/349270/) by Adam_N
+- [Clatter wood_10.wav](https://freesound.org/s/349271/) by Adam_N
+- [Clatter wood_09.wav](https://freesound.org/s/349272/) by Adam_N
+- [Clatter wood_11.wav](https://freesound.org/s/349273/) by Adam_N
+- [Wood crack](https://freesound.org/s/351422/) by Diramus
+- [splitting an old tree trunk, close up, one single crack, H6.wav](https://freesound.org/s/354104/) by Bini_trns
+- [VSH-02-fist-slam-concrete wall-long.wav](https://freesound.org/s/369075/) by newagesoup
+- [VSH-22-fist-slam-concrete wall-long.wav](https://freesound.org/s/369096/) by newagesoup
+- [VSH-14-fist-slam-concrete wall-short.wav](https://freesound.org/s/369109/) by newagesoup
+- [G8_breaking window.mp3](https://freesound.org/s/371786/) by Iamgiorgio
+- [Steel - Chain drop](https://freesound.org/s/386213/) by ldezem
+- [Steel - Angle iron drop small](https://freesound.org/s/386214/) by ldezem
+- [Steel - Angle iron drop big](https://freesound.org/s/386215/) by ldezem
+- [Steel - Combination drop short](https://freesound.org/s/386218/) by ldezem
+- [Wood - Chopping 1 snappy](https://freesound.org/s/386224/) by ldezem
+- [Breaking Glass Window.wav](https://freesound.org/s/389793/) by krnash
+- [Running with leather bag filled with rocks](https://freesound.org/s/391882/) by Ephisus
+- [thunder1.aif](https://freesound.org/s/394071/) by sophoclesarvanitis
+- [lego - shakes 01.wav](https://freesound.org/s/398499/) by Anthousai
+- [lego - shakes 08.wav](https://freesound.org/s/398506/) by Anthousai
+- [lego 09.wav](https://freesound.org/s/398508/) by Anthousai
+- [footsteps - gravel 01.wav](https://freesound.org/s/398778/) by Anthousai
+- [cemeterygate16.aif](https://freesound.org/s/399449/) by celadon_noise
+- [Wood panel small snap crack prise](https://freesound.org/s/400653/) by LampEight
+- [metal bang.mp3](https://freesound.org/s/414848/) by Link-Boy
+- [Walk on a gravel.wav](https://freesound.org/s/419931/) by 14FPanskaSilovsky_Petr
+- [Footsteps_Gravel_1.wav](https://freesound.org/s/422743/) by KieranKeegan
+- [Footsteps_Gravel_3.wav](https://freesound.org/s/422747/) by KieranKeegan
+- [Footsteps_Stone_2.wav](https://freesound.org/s/422756/) by KieranKeegan
+- [Footsteps_Gravel_4.wav](https://freesound.org/s/422758/) by KieranKeegan
+- [Footsteps_Stone_4.wav](https://freesound.org/s/422762/) by KieranKeegan
+- [Thunder.  Medium thunder recorded from the 11th floor-.wav](https://freesound.org/s/427551/) by crazyadamos
+- [Medium distance shotgun 1.wav](https://freesound.org/s/431825/) by moosegravy

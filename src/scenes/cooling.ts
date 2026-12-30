@@ -225,7 +225,7 @@ export const coolingScene: Demolition = {
     Telephoto: { eye: [150, 44, 214], target: [2, 36, 0], fov: 0.36 },
   },
   film: [[0, 'Yard'], [1.3, 'Feet'], [2.8, 'Backlight'], [4.7, 'Telephoto'], [7, 'Yard'], [10, 'Drone'], [14, 'Rear']],
-  dust: { min: [-104, 0, -96], cells: [224, 88, 192], cell: 1 },
+  dust: { min: [-104, 0, -96], cells: [224, 88, 192], cell: 1, wind: [-1.2, 0, -2] },
   fallout: { from: [0, 0], to: [8, 0], start: 3.2, lasts: 8, reach: 58, strength: 0.9 },
   place: { kind: 'industry', clear: { x: 42, z: 42 } },
   build,

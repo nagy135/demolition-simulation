@@ -37,7 +37,9 @@ export const STUFF: Stuff[] = [
   { name: 'sheet', mat: MAT.METAL, density: 220, ft: 40e6, fs: 30e6, fc: 60e6, joint: 0.8e6, yield: 0.5e6, stretch: 0.06, dust: 0, soft: 0.2, kind: 2, tint: [0.8, 0.8, 0.8] },
   { name: 'masonry', mat: MAT.BRICK, density: 1800, ft: 0.14e6, fs: 0.215e6, fc: 10e6, joint: 0.108e6, yield: 0, stretch: 0, dust: 1.1, soft: 0.6, kind: 0, tint: [0.62, 0.3, 0.22] }, // old bricks in lime mortar
   { name: 'thin', mat: MAT.CONCRETE, density: 2400, ft: 1.8e6, fs: 2.6e6, fc: 32e6, joint: 1.8e6, yield: 0.5e6, stretch: 0.2, dust: 0.55, soft: 1, kind: 0, tint: [0.8, 0.79, 0.77] }, // shell of a cooling tower: one net of bars
+  { name: 'cast', mat: MAT.CONCRETE, density: 2400, ft: 2.6e6, fs: 3.8e6, fc: 30e6, joint: 2.2e6, yield: 0.75e6, stretch: 0.07, dust: 1, soft: 1, kind: 0, tint: [0.8, 0.79, 0.77] }, // thick house walls with a net of bars on each side
+  { name: 'timber', mat: MAT.WOOD, density: 600, ft: 16e6, fs: 8e6, fc: 25e6, joint: 1.8e6, yield: 0.7e6, stretch: 0.02, dust: 0.05, soft: 0.8, kind: 2, tint: [0.72, 0.55, 0.38] }, // dry roof beams: they snap
 ]
 
-export type StuffName = 'concrete' | 'partition' | 'brick' | 'glass' | 'wood' | 'metal' | 'tile' | 'steel' | 'shell' | 'cloth' | 'window' | 'sheet' | 'masonry' | 'thin'
+export type StuffName = 'concrete' | 'partition' | 'brick' | 'glass' | 'wood' | 'metal' | 'tile' | 'steel' | 'shell' | 'cloth' | 'window' | 'sheet' | 'masonry' | 'thin' | 'cast' | 'timber'
 export const stuffId = (n: StuffName) => STUFF.findIndex(s => s.name === n)

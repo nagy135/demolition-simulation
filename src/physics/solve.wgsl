@@ -1,4 +1,5 @@
 const LAZY = 2u;
+const BRISK = 3.0;
 @group(0) @binding(4) var<storage, read> bondS: array<BondS>;
 @group(0) @binding(5) var<storage, read_write> bondD: array<BondD>;
 @group(0) @binding(6) var<storage, read> adj: array<vec2u>;
@@ -42,6 +43,7 @@ fn touch(s: Slot, qb: u32, p: vec3f, m: f32, step: f32) -> Touch {
   var o: Touch;
   o.p = p;
   let O = dyn[qb];
+  if (O.x.y < GONE) { return o; }
   let loc = irot(O.q, p - O.x.xyz);
   let gap = dot(s.n.xyz, loc) - s.n.w;
   let k = KC * select(m, min(m, O.x.w), O.x.w > 0.0) * P.invH2 * step;
@@ -65,7 +67,8 @@ fn primal(@builtin(global_invocation_id) g: vec3u) {
   let i = order[range.x + g.x];
   let S = stat[i];
   var D = dyn[i];
-  if (D.y.w > ASLEEP || (range.z >= LAZY && D.y.w > 0.5)) { return; } // what rests needs fewer sweeps
+  if (D.x.w <= 0.0 || D.y.w > ASLEEP || (range.z >= LAZY && D.y.w > 0.5)) { return; } // what rests needs fewer sweeps
+  if (S.e.w > 0.0 && f32(range.z) >= BRISK) { return; } // and fragments, which carry little
   let m = D.x.w;
   A = ident(m * P.invH2);
   B = ident(0.0);
@@ -111,6 +114,7 @@ fn primal(@builtin(global_invocation_id) g: vec3u) {
     guard++;
     let pt = points[s >> 1u];
     let O = dyn[idOf(pt.w)];
+    if (O.x.y < GONE) { s = atomicLoad(&links[base + s * 2u + 1u]); continue; }
     let p = O.x.xyz + rot(O.q, pt.xyz);
     let t = touch(slots[s], i, p, O.x.w, 1.0);
     if (t.on) { push(t.K, p - D.x.xyz, -t.f); }

@@ -1,5 +1,6 @@
 import { FPS, type Camera, type PlayerState, type SceneCard, type SoundTrack, type Vec3 } from '../contracts'
 import { add, cross, dot, norm, rng, smooth, sub } from '../math'
+import { silence } from '../track'
 import { Orbit } from './orbit'
 import { Sound } from './sound'
 import { UI } from './ui'
@@ -10,7 +11,7 @@ const DURATION = 20
 
 export function hotelTrack(): SoundTrack {
   const n = DURATION * FPS
-  const t: SoundTrack = { blasts: [], rumble: new Float32Array(n), crack: new Float32Array(n), glass: new Float32Array(n), center: new Float32Array(n * 3) }
+  const t = silence(n)
   const r = rng(3)
   // Seven delay numbers, half a second apart, each a volley over the width of the building.
   for (let k = 0; k < 7; k++)
@@ -29,7 +30,7 @@ export function hotelTrack(): SoundTrack {
 
 export function houseTrack(): SoundTrack {
   const n = DURATION * FPS
-  const t: SoundTrack = { blasts: [], rumble: new Float32Array(n), crack: new Float32Array(n), glass: new Float32Array(n), center: new Float32Array(n * 3) }
+  const t = silence(n)
   const r = rng(5)
   for (const [at, hard] of [[2, 0.5], [6.5, 0.8], [11, 0.65], [15.5, 1]])
     for (let f = Math.round(at * FPS), k = 0; f < n && k < 100; f++, k++) {

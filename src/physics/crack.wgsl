@@ -1,5 +1,8 @@
 const CHIPS = 1.0;
-struct Stats { energy: atomic<u32>, crack: atomic<u32>, glass: atomic<u32>, broken: atomic<u32>, wx: atomic<u32>, wy: atomic<u32>, wz: atomic<u32>, w: atomic<u32> }
+const SPRAY = 0.8; // how much of the speed of a charge its splinters keep
+const HITS = 128u;
+struct Hit { joules: atomic<u32>, who: atomic<u32>, at: atomic<u32> } // who: loudness of the loudest one << 18 | its number; at: place in quarter metres
+struct Stats { energy: atomic<u32>, crack: atomic<u32>, glass: atomic<u32>, broken: atomic<u32>, wx: atomic<u32>, wy: atomic<u32>, wz: atomic<u32>, w: atomic<u32>, wood: atomic<u32>, metal: atomic<u32>, a: u32, b: u32, hits: array<Hit, HITS> }
 @group(0) @binding(4) var<storage, read_write> kin: array<Kin>;
 @group(0) @binding(5) var<storage, read> bondS: array<BondS>;
 @group(0) @binding(6) var<storage, read_write> bondD: array<BondD>;
@@ -15,6 +18,15 @@ struct Live { x: u32, y: u32, z: u32, count: u32, id: array<u32> }
 fn emit(pos: vec3f, mass: f32, vel: vec3f, radius: f32, stuff: u32, chips: f32, seed: u32) {
   let k = atomicAdd(&emitters.count, 1u);
   if (k < arrayLength(&emitters.e)) { emitters.e[k] = Emit(pos, mass, vel, radius); emitInfo[k] = stuff | (u32(clamp(chips, 0.0, 60.0) + rand(seed)) << 8u); }
+}
+
+/// so many square metres of a stuff have just been torn
+fn heard(stuff: u32, area: f32) {
+  let kind = stuffs[stuff].b.z;
+  if (kind < 0.5) { atomicAdd(&stats.crack, u32(area * 1e3) + 1u); }
+  else if (kind < 1.5) { atomicAdd(&stats.glass, u32(area * 1e4) + 1u); }
+  else if (((WOODS >> stuff) & 1u) != 0u) { atomicAdd(&stats.wood, u32(area * 1e4) + 1u); }
+  else { atomicAdd(&stats.metal, u32(area * 1e4) + 1u); }
 }
 
 /// Turns the load each bond has just carried into stresses, and cracks it where the material can't take them.
@@ -65,19 +77,18 @@ fn crack(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) w: ve
       let pa = dyn[a].x.xyz + rot(dyn[a].q, S.ra.xyz);
       let vel = 0.5 * (kin[a].v.xyz + kin[b].v.xyz);
       let kind = M.b.z;
+      heard(S.id.z & 255u, area);
       if (kind > 0.5 && kind < 1.5) {
-        atomicAdd(&stats.glass, u32(area * 1e4) + 1u);
         kin[a].extra.y = 1.0;
         kin[b].extra.y = 1.0;
       }
-      else { atomicAdd(&stats.crack, u32(area * 1e3) + 1u); }
       atomicAdd(&stats.broken, 1u);
       // a wall that merely cracks stays clean; it is the tearing and rubbing in motion that makes the cloud
       let dust = M.b.y * area * (mix(0.015, 0.15, smoothstep(0.5, 6.0, length(vel))) + 2.4 * blown);
       let bits = area * select(select(5.0, 50.0, kind > 0.5 && kind < 1.5), 0.6, kind > 1.5) * (1.0 + 7.0 * blown) * CHIPS;
       if (dust > 0.001 || bits > 0.0) {
         let q = vec3f(rand(i), rand(i + 71717u), rand(i + 91813u)) * 2.0 - 1.0;
-        let push = n * select(-1.0, 1.0, rnd > 0.5) * 1.5 + q * 1.5 + blown * (stat[a].blast.xyz + stat[b].blast.xyz) * 0.8;
+        let push = n * select(-1.0, 1.0, rnd > 0.5) * 1.5 + q * 1.5 + blown * (stat[a].blast.xyz + stat[b].blast.xyz) * SPRAY;
         emit(pa, dust, vel + push, 0.35 + 0.5 * S.ra.w, S.id.z & 255u, bits, i + P.step * 31u);
       }
       let ca = min(0.3, area);
@@ -97,7 +108,7 @@ fn crack(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) w: ve
     if (U.m.w > max(M.b.x, 0.0) * (0.35 + 1.3 * rnd) || blown > 0.5) {
       U.l.w = 2.0;
       atomicAdd(&stats.broken, 1u);
-      atomicAdd(&stats.crack, u32(area * 1e3) + 1u);
+      heard(S.id.z & 255u, area);
       let pa = D.x.xyz + rot(D.q, S.ra.xyz);
       emit(pa, M.b.y * area * 0.15, 0.5 * (kin[a].v.xyz + kin[b].v.xyz), 0.4, S.id.z & 255u, area * 5.0 * CHIPS, i + P.step * 17u);
     }
@@ -127,7 +138,14 @@ fn impact(@builtin(global_invocation_id) g: vec3u) {
   if (hit < 0.8) { return; }
   let E = min(0.5 * N * P.h * hit, 0.25 * A.x.w * hit * hit); // joules
   let kJ = E * 0.001;
-  let k = u32(kJ * 10.0 + rand(i * 7u + P.step));
+  // It sounds like the lighter of the two; what stands on the ground is as heavy as the earth.
+  let ma = select(A.x.w, 1e9, A.x.w <= 0.0);
+  let mo = select(dyn[o].x.w, 1e9, dyn[o].x.w <= 0.0);
+  // A tile pinched in the heap takes great forces and trembles without going anywhere. No blow is worth more than the
+  // speed with which the two have really been coming together for the last tenth of a second.
+  let pace = length(kin[a].last.xyz - kin[o].last.xyz);
+  let loud = min(E, 1.2 * min(ma, mo) * pace * pace) * smoothstep(0.35, 1.2, pace);
+  let k = u32(loud * 0.01 + rand(i * 7u + P.step));
   if (k > 0u) {
     atomicAdd(&stats.energy, k);
     let c = vec3u(clamp(p + vec3f(512, 0, 512), vec3f(0), vec3f(1023)));
@@ -136,6 +154,16 @@ fn impact(@builtin(global_invocation_id) g: vec3u) {
     atomicAdd(&stats.wy, c.y * q / 16u);
     atomicAdd(&stats.wz, c.z * q / 16u);
     atomicAdd(&stats.w, q);
+  }
+  if (loud > 1.0) {
+    let who = select(o, a, ma <= mo);
+    let cell = hash(who) % HITS;
+    atomicAdd(&stats.hits[cell].joules, u32(loud));
+    let key = (u32(clamp(log2(loud) * 8.0, 0.0, 255.0)) << 18u) | who;
+    if (atomicMax(&stats.hits[cell].who, key) < key) {
+      let c = vec3u(clamp(p * 4.0 + vec3f(1024, 64, 1024), vec3f(0), vec3f(2047, 1023, 2047)));
+      atomicStore(&stats.hits[cell].at, c.x | (c.y << 11u) | (c.z << 21u));
+    }
   }
   let M = stuffs[stat[a].b.z];
   let dust = E * 6e-6 * M.b.y;

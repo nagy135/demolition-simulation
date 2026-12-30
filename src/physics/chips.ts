@@ -77,7 +77,7 @@ export class Splinters implements Drawn {
     this.poses = buffer(device, 'chip poses', count * 32)
     this.time = buffer(device, 'chip time', 16, GPUBufferUsage.UNIFORM)
     this.own = [chips, legs, counter, matsU, this.look, this.poses, this.time]
-    const src = solver.shared + flight + code
+    const src = solver.define(solver.shared + flight + code)
     const module = shader(device, 'chips', src)
     const raw = solver.raw
     const make = (entryPoint: string, use: Record<number, GPUBuffer>) => {
@@ -89,7 +89,7 @@ export class Splinters implements Drawn {
     this.own.push(now)
     this.now = now
     const a = make('spawn', { 0: now, 3: raw.stuffs, 8: raw.emitters, 9: raw.emitInfo, 10: chips, 11: legs, 12: this.look, 13: counter, 14: matsU })
-    const b = make('hop', { 0: now, 1: raw.dyn, 2: raw.stat, 4: raw.kin, 5: raw.planes, 6: raw.grid, 7: raw.nodes, 10: chips, 11: legs })
+    const b = make('hop', { 0: now, 1: raw.dyn, 2: raw.stat, 4: raw.kin, 5: raw.planes, 6: raw.grid, 7: raw.nodes, 10: chips, 11: legs, 15: raw.statics })
     this.spawn = a.pipeline
     this.hop = b.pipeline
     this.groups = [a.group, b.group]

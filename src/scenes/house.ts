@@ -1,17 +1,11 @@
-import { Builder } from '../build/builder'
+import type { Builder } from '../build/builder'
+import { LIFTED, MORTAR, BRICKS, Mason, WHITE, X, Y, Z, block, facing, joinery, keep, lay, tile, type P2, type Rect, type Wall } from '../build/mason'
 import { stuffId, type StuffName } from '../build/stuff'
 import { FLAG, MAT, type Vec3 } from '../contracts'
 import { add, clamp, cross, dot, len, mad, mul, norm, rng, sub } from '../math'
 import { MeshWriter, type Surface } from '../mesh'
 import { CRANE, craneBase, craneUpper, wreckingBall } from '../props/machines'
 import type { Demolition, Model } from './scene'
-
-type P2 = [number, number]
-type Rect = [number, number, number, number]
-
-const X: Vec3 = [1, 0, 0]
-const Y: Vec3 = [0, 1, 0]
-const Z: Vec3 = [0, 0, 1]
 
 // ---------------------------------------------------------------------------------------------------------------
 // The crane: the boom slews, the ball hangs from its head on a rope of fixed length and does the rest by itself
@@ -61,166 +55,14 @@ const COS = 0.8, SIN = 0.6
 const RIDGE = TOP + 0.2 + 4.35 * 0.75
 const WEST = -0.95, EAST = 1.3 // cross walls
 
-function keep(poly: P2[], x: number, y: number, nx: number, ny: number): P2[] {
-  const out: P2[] = []
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length]
-    const da = (a[0] - x) * nx + (a[1] - y) * ny, db = (b[0] - x) * nx + (b[1] - y) * ny
-    if (da <= 0) out.push(a)
-    if (da < 0 !== db < 0 && Math.abs(da - db) > 1e-9) out.push([a[0] + ((b[0] - a[0]) * da) / (da - db), a[1] + ((b[1] - a[1]) * da) / (da - db)])
-  }
-  return out.filter((p, i) => { const q = out[(i + 1) % out.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-4 })
-}
-const area = (p: P2[]) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - a[1] * b[0] }, 0) / 2
+/** below the roof; both gables run along z, one the other way round */
+const gable = (y0: number) => (poly: P2[]) => keep(keep(poly, HZ, RIDGE - y0, 0.6, 0.8), HZ, RIDGE - y0, -0.6, 0.8)
 
-class House extends Builder {
-  r = rng(5)
-  private g = 1e6
-  next() { return this.g++ }
-  span(a: number, b: number) { return a + (b - a) * this.r() }
-  pick<T>(a: T[]) { return a[Math.floor(this.r() * a.length)] }
-
-  /** A convex outline given a thickness. `look` draws the faces: 0 at w0, 1 at w1, then one per edge. */
-  prism(poly: P2[], O: Vec3, A: Vec3, B: Vec3, W: Vec3, w0: number, w1: number, stuff: StuffName, group: number, look?: (face: number) => Surface | null, fixed = false): number {
-    if (area(poly) * dot(cross(A, B), W) < 0) poly = [...poly].reverse()
-    const k = poly.length
-    const at = (p: P2, w: number) => mad(mad(mad(O, A, p[0]), B, p[1]), W, w)
-    const verts = [...poly.map(p => at(p, w0)), ...poly.map(p => at(p, w1))]
-    const faces: number[][] = [poly.map((_, i) => k - 1 - i), poly.map((_, i) => k + i)]
-    for (let i = 0; i < k; i++) faces.push([i, (i + 1) % k, k + ((i + 1) % k), k + i])
-    const id = this.convex(verts, faces, stuffId(stuff), group, fixed)
-    const com = this.pieces[id].com
-    if (look) faces.forEach((f, i) => { const s = look(i); if (s) this.mesh.polygon(f.map(v => sub(verts[v], com)), s, id) })
-    return id
-  }
-
-  box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, stuff: StuffName, s: Partial<Surface> = {}, group = this.next()): number {
-    const v: Vec3[] = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]
-    const id = this.convex(v, [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 4, 7, 3]], stuffId(stuff), group)
-    this.mesh.box([0, 0, 0], [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2], { mat: MAT.WOOD, rand: this.r(), ...s }, id)
-    return id
-  }
-  /** the same in several pieces no longer than `max` that belong together */
-  long(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, stuff: StuffName, s: Partial<Surface> = {}, max = 1.25): number[] {
-    const n = [x1 - x0, y1 - y0, z1 - z0].map(d => Math.max(1, Math.ceil(d / max - 0.01)))
-    const g = this.next(), ids: number[] = [], rand = this.r()
-    const cut = (a: number, b: number, k: number, i: number) => a + ((b - a) * i) / k
-    for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) for (let k = 0; k < n[2]; k++)
-      ids.push(this.box(cut(x0, x1, n[0], i), cut(x0, x1, n[0], i + 1), cut(y0, y1, n[1], j), cut(y0, y1, n[1], j + 1), cut(z0, z1, n[2], k), cut(z0, z1, n[2], k + 1), stuff, { rand, ...s }, g))
-    return ids
-  }
-  /** draws a box given in world coordinates on a piece */
-  deco(id: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, s: Partial<Surface>) {
-    const c = this.pieces[id].com
-    this.mesh.box([(x0 + x1) / 2 - c[0], (y0 + y1) / 2 - c[1], (z0 + z1) / 2 - c[2]], [Math.abs(x1 - x0) / 2, Math.abs(y1 - y0) / 2, Math.abs(z1 - z0) / 2], { mat: MAT.WOOD, rand: 0.5, ...s }, id)
-  }
-  bar(id: number, a: Vec3, b: Vec3, r: number, s: Surface, sides = 8, caps = true) {
-    const c = this.pieces[id].com
-    this.mesh.tube(sub(a, c), sub(b, c), r, r, s, sides, id, caps)
-  }
-}
-
-interface Wall {
-  O: Vec3 // lower corner on the outer face
-  A: Vec3 // along the wall
-  W: Vec3 // outwards
-}
 const WALLS: Record<'front' | 'back' | 'west' | 'east', Wall> = {
   front: { O: [-HX, Y0, HZ], A: X, W: Z },
   back: { O: [HX, Y0, -HZ], A: [-1, 0, 0], W: [0, 0, -1] },
   west: { O: [-HX, Y0, -HZ], A: Z, W: [-1, 0, 0] },
   east: { O: [HX, Y0, HZ], A: [0, 0, -1], W: X },
-}
-
-interface Masonry extends Wall {
-  w: P2 // from, to, along W
-  size: P2 // of one brick with its joints
-  rows: number
-  reach: (row: number) => P2
-  shift: (row: number) => number
-  holes: Rect[]
-  gable?: boolean
-  draw: (id: number, poly: P2[], open: boolean[], m: Masonry) => void
-}
-
-/** Whole bricks in courses, cut where the wall ends. */
-function lay(b: House, m: Masonry) {
-  const g = b.next()
-  const [L, H] = m.size
-  for (let r = 0; r < m.rows; r++) {
-    const v0 = r * H, v1 = v0 + H, mid = v0 + H / 2
-    let runs: P2[] = [m.reach(r)]
-    for (const h of m.holes) {
-      if (mid < h[1] || mid > h[3]) continue
-      runs = runs.flatMap(([a, e]): P2[] => (h[0] >= e || h[2] <= a ? [[a, e]] : [[a, h[0]], [h[2], e]].filter(q => q[1] - q[0] > 0.02) as P2[]))
-    }
-    for (const [a, e] of runs) {
-      const cuts = [a]
-      for (let k = Math.ceil((a - m.shift(r)) / L); k * L + m.shift(r) < e; k++) {
-        const u = k * L + m.shift(r)
-        if (u - cuts[cuts.length - 1] > L * 0.3 && e - u > L * 0.3) cuts.push(u)
-      }
-      cuts.push(e)
-      for (let k = 0; k + 1 < cuts.length; k++) {
-        let poly: P2[] = [[cuts[k], v0], [cuts[k + 1], v0], [cuts[k + 1], v1], [cuts[k], v1]]
-        const full = area(poly)
-        if (m.gable) {
-          // both walls run along z, one the other way round
-          const y = RIDGE - m.O[1], u = HZ
-          poly = keep(keep(poly, u, y, 0.6, 0.8), u, y, -0.6, 0.8)
-          if (poly.length < 3 || area(poly) < full * 0.25) continue
-        }
-        const id = b.prism(poly, m.O, m.A, Y, m.W, m.w[0], m.w[1], 'masonry', g)
-        const n = poly.length
-        m.draw(id, poly, poly.map((p, i) => Math.abs(p[0] - poly[(i + 1) % n][0]) < 1e-6 && (Math.abs(p[0] - a) < 1e-6 || Math.abs(p[0] - e) < 1e-6)), m)
-      }
-    }
-  }
-}
-
-const BRICKS: Vec3[] = [[1, 0.95, 0.9], [0.95, 0.86, 0.82], [1, 0.9, 0.78], [0.86, 0.74, 0.7], [1, 0.98, 0.95], [0.74, 0.64, 0.62]]
-const MORTAR: Vec3 = [0.93, 0.9, 0.84]
-const WHITE: Vec3 = [0.97, 0.96, 0.93]
-
-/** A facing brick: fired body, mortar a little behind its face, and mortar left on some of its sides. */
-function facing(b: House) {
-  return (id: number, poly: P2[], open: boolean[], m: Masonry) => {
-    const com = b.pieces[id].com
-    const at = (p: P2, w: number) => sub(mad(mad(mad(m.O, m.A, p[0]), Y, p[1]), m.W, w), com)
-    const rand = b.r()
-    const t = mul(b.pick(BRICKS), b.span(0.84, 1.04))
-    const brick: Surface = { mat: MAT.BRICK, tint: t, rand }
-    const mortar: Surface = { mat: MAT.MORTAR, tint: mul(MORTAR, b.span(0.92, 1.04)), rand }
-    const n = poly.length
-    let inner = poly
-    poly.forEach((p, i) => {
-      if (open[i]) return
-      const q = poly[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1])
-      const nx = (q[1] - p[1]) / l, ny = (p[0] - q[0]) / l
-      inner = keep(inner, p[0] - nx * 0.005, p[1] - ny * 0.005, nx, ny)
-    })
-    const [w0, w1] = m.w
-    const out = w1 + (b.r() - 0.5) * 0.004
-    b.mesh.polygon(inner.map(p => at(p, out)), brick, id)
-    b.mesh.polygon(poly.map(p => at(p, w1 - 0.006)), mortar, id)
-    b.mesh.polygon([...poly].reverse().map(p => at(p, w0)), mortar, id)
-    inner.forEach((p, i) => { const q = inner[(i + 1) % inner.length]; b.mesh.polygon([at(p, w0), at(q, w0), at(q, out), at(p, out)], brick, id) })
-    poly.forEach((p, i) => { const q = poly[(i + 1) % n]; if (!open[i] && b.r() < 0.55) b.mesh.polygon([at(p, w0), at(q, w0), at(q, w1 - 0.006), at(p, w1 - 0.006)], mortar, id) })
-  }
-}
-/** A larger block with plaster on one or both sides. */
-function block(b: House, inside: (c: Vec3) => Surface, outside?: (c: Vec3) => Surface) {
-  return (id: number, poly: P2[], _: boolean[], m: Masonry) => {
-    const com = b.pieces[id].com
-    const at = (p: P2, w: number) => sub(mad(mad(mad(m.O, m.A, p[0]), Y, p[1]), m.W, w), com)
-    const rand = b.r()
-    const body: Surface = { mat: MAT.BRICK, tint: mul([1, 0.98, 0.92], b.span(0.85, 1.05)), rand }
-    const mortar: Surface = { mat: MAT.MORTAR, tint: MORTAR, rand }
-    const [w0, w1] = m.w
-    b.mesh.polygon(poly.map(p => at(p, w1)), outside?.(com) ?? mortar, id)
-    b.mesh.polygon([...poly].reverse().map(p => at(p, w0)), inside(com), id)
-    poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length]; b.mesh.polygon([at(p, w0), at(q, w0), at(q, w1), at(p, w1)], b.r() < 0.5 ? body : mortar, id) })
-  }
 }
 
 /** Colours of the rooms: storey, front or back, west to east. */
@@ -243,7 +85,7 @@ const OPEN: Record<keyof typeof WALLS, Opening[]> = {
   east: [[2, 3.25, 10, 26, 'window'], [5.75, 7, 44, 60, 'window'], [4, 5, 78, 90, 'window']],
 }
 
-function shell(b: House) {
+function shell(b: Mason) {
   const rnd = (r: number) => r % 2
   for (const name of ['front', 'back', 'west', 'east'] as const) {
     const wall = WALLS[name]
@@ -252,12 +94,12 @@ function shell(b: House) {
     const holes = OPEN[name].flatMap(([a, e, r0, r1]): Rect[] => [[a, r0 * COURSE, e, r1 * COURSE], [a - 0.125, r1 * COURSE, e + 0.125, (r1 + 2) * COURSE]])
     // facing bricks, toothed at the corners
     lay(b, {
-      ...wall, w: [-0.115, 0], size: [0.25, COURSE], rows: side ? 112 : ROWS, gable: side, holes, draw: facing(b),
+      ...wall, w: [-0.115, 0], size: [0.25, COURSE], rows: side ? 112 : ROWS, trim: side ? gable(wall.O[1]) : undefined, holes, draw: facing(b),
       reach: r => (side && r >= ROWS) || rnd(r) === (side ? 1 : 0) ? [0, len_] : [0.115, len_ - 0.115],
       shift: r => (rnd(r) === (side ? 1 : 0) ? 0 : 0.125),
     })
     lay(b, {
-      ...wall, w: [-0.24, -0.115], size: [0.375, COURSE * 2], rows: side ? 56 : ROWS / 2, gable: side, holes, draw: block(b, paper),
+      ...wall, w: [-0.24, -0.115], size: [0.375, COURSE * 2], rows: side ? 56 : ROWS / 2, trim: side ? gable(wall.O[1]) : undefined, holes, draw: block(b, paper),
       reach: r => (side ? (r >= ROWS / 2 ? [0, len_] : [0.24, len_ - 0.24]) : [0.115, len_ - 0.115]),
       shift: r => rnd(r) * 0.1875,
     })
@@ -271,7 +113,7 @@ function shell(b: House) {
 }
 
 /** Frame, glass, sills; doors as three boards. */
-function opening(b: House, wall: Wall, u0: number, v0: number, u1: number, v1: number, kind: Opening[4]) {
+function opening(b: Mason, wall: Wall, u0: number, v0: number, u1: number, v1: number, kind: Opening[4]) {
   const g = b.next()
   const f = 0.065
   const out = -0.09, back = -0.155
@@ -330,7 +172,7 @@ const STACK: Rect = [1.3975, -0.62, 1.8875, -0.13]
 const STAIR: Rect = [0.3, 0.5, 1.25, 4]
 const TIMBER: Vec3 = [0.92, 0.84, 0.74]
 
-function boards(b: House, x0: number, x1: number, z0: number, z1: number, y: number, holes: Rect[], tint: Vec3) {
+function boards(b: Mason, x0: number, x1: number, z0: number, z1: number, y: number, holes: Rect[], tint: Vec3) {
   const n = Math.round((z1 - z0) / 0.2), w = (z1 - z0) / n
   for (let j = 0; j < n; j++) {
     const a = z0 + j * w, e = a + w
@@ -351,7 +193,7 @@ function boards(b: House, x0: number, x1: number, z0: number, z1: number, y: num
   }
 }
 
-function timber(b: House) {
+function timber(b: Mason) {
   const wood = { tint: TIMBER }
   for (const x of RAFTER)
     for (const s of [1, -1]) {
@@ -453,7 +295,7 @@ function timber(b: House) {
 const EAVES = 6.22, FIRST = 0.075, COURSES = 18, GAUGE = (EAVES - FIRST) / COURSES
 const VERGE = 5.68, COLS = 38, COVER = (VERGE * 2) / COLS
 
-function roof(b: House) {
+function roof(b: Mason) {
   for (const s of [1, -1]) {
     const Q: Vec3 = [0, -SIN, s * COS], P: Vec3 = [0, COS, s * SIN], O: Vec3 = [0, RIDGE, 0]
     const hits = (q0: number, q1: number) => s < 0 && q0 * COS < -STACK[1] + 0.02 && q1 * COS > -STACK[3] - 0.05
@@ -471,7 +313,7 @@ function roof(b: House) {
         const x = -VERGE + k * COVER
         if (hits(q, q + GAUGE) && x + COVER > STACK[0] - 0.01 && x < STACK[2] + 0.01) continue
         const id = b.prism([[x + 0.0066, q + 0.0066], [x + COVER - 0.0066, q + 0.0066], [x + COVER - 0.0066, q + GAUGE - 0.0066], [x + 0.0066, q + GAUGE - 0.0066]], O, X, Q, P, 0.03, 0.052, 'tile', b.next())
-        tile(b, id, x, q, O, Q, P, s)
+        tile(b, id, x, q, O, Q, P, COVER, GAUGE)
       }
     }
     // fascia, half-round gutter, downpipes
@@ -540,36 +382,7 @@ function roof(b: House) {
   }
 }
 
-/** Pantile with two rolls; its lower end lies on the next one. */
-function tile(b: House, id: number, x: number, q: number, O: Vec3, Q: Vec3, P: Vec3, side: number) {
-  const n = 14
-  const w = b.mesh, com = b.pieces[id].com
-  const old = b.r()
-  const s: Surface = { mat: MAT.ROOF_TILE, tint: old < 0.08 ? [0.62, 0.6, 0.55] : mul([1, 0.94, 0.9], 0.76 + 0.3 * old), rand: b.r() }
-  const h = (t: number) => 0.024 * (0.5 - 0.5 * Math.cos(t * 4 * Math.PI)) ** 1.3
-  const at = (t: number, end: number, p: number): Vec3 => sub(mad(mad(mad(O, X, x + t * (COVER + 0.012)), Q, q + end * (GAUGE + 0.045)), P, 0.034 + end * 0.02 + h(t) + p), com)
-  const slope = (t: number) => (h(t + 0.01) - h(t - 0.01)) / (0.02 * COVER)
-  const flip = side > 0
-  for (const p of [0, -0.014]) {
-    const first = w.vertexCount
-    for (let i = 0; i <= n; i++) {
-      const t = i / n
-      const nn = norm(mad(P, X, -slope(t)))
-      for (const e of [0, 1]) w.vertex(at(t, e, p), p ? mul(nn, -1) : nn, s, id, [t * COVER, e * GAUGE])
-    }
-    for (let i = 0; i < n; i++) {
-      const a = first + i * 2
-      if (flip === !p) { w.triangle(a, a + 1, a + 3); w.triangle(a, a + 3, a + 2) } else { w.triangle(a, a + 3, a + 1); w.triangle(a, a + 2, a + 3) }
-    }
-  }
-  for (let i = 0; i < n; i++) {
-    const a = i / n, e = (i + 1) / n
-    const lip = [at(a, 1, 0), at(a, 1, -0.014), at(e, 1, -0.014), at(e, 1, 0)]
-    w.polygon(flip ? lip : lip.reverse(), s, id)
-  }
-}
-
-function chimney(b: House) {
+function chimney(b: Mason) {
   const [x0, z0, x1, z1] = STACK
   const H = COURSE, top = RIDGE + 0.95
   const n = Math.round((top - Y0) / H), t = 0.125
@@ -601,58 +414,10 @@ function chimney(b: House) {
 // ---------------------------------------------------------------------------------------------------------------
 // What people leave behind
 
-function furniture(b: House) {
+function furniture(b: Mason) {
   const oak: Vec3 = [0.85, 0.66, 0.46], dark: Vec3 = [0.5, 0.36, 0.27], pine: Vec3 = [1, 0.88, 0.7]
-  const GAP = 0.014
-  /** hollow cupboard; front: which side its doors are on */
-  const cupboard = (x0: number, x1: number, y: number, h: number, z0: number, z1: number, front: 'x' | '-x' | 'z' | '-z', t: Vec3, doors: number, mat: number = MAT.WOOD, shelves = 0) => {
-    const T = 0.025, s = { mat, tint: t }
-    const y0 = y + GAP, y1 = y0 + h
-    const along = front === 'z' || front === '-z'
-    b.long(x0, x1, y0, y0 + T, z0, z1, 'wood', s)
-    b.long(x0, x1, y1 - T, y1, z0, z1, 'wood', s)
-    for (let i = 1; i <= shelves; i++) b.long(x0 + T, x1 - T, y0 + (h * i) / (shelves + 1), y0 + (h * i) / (shelves + 1) + 0.02, z0 + T, z1 - T, 'wood', s)
-    const faces: [string, number, number, number, number][] = [['-x', x0, x0 + T, z0, z1], ['x', x1 - T, x1, z0, z1], ['-z', x0 + T, x1 - T, z0, z0 + T], ['z', x0 + T, x1 - T, z1 - T, z1]]
-    for (const [k, a, e, c, d] of faces) {
-      const ids = k === front && doors
-        ? Array.from({ length: doors }, (_, i) => (along ? b.long(a + ((e - a) * i) / doors, a + ((e - a) * (i + 1)) / doors, y0 + T, y1 - T, c, d, 'wood', s) : b.long(a, e, y0 + T, y1 - T, c + ((d - c) * i) / doors, c + ((d - c) * (i + 1)) / doors, 'wood', s))).flat()
-        : k === front ? [] : b.long(a, e, y0 + T, y1 - T, c, d, 'wood', s)
-      if (k !== front) continue
-      for (const id of ids) {
-        const c = b.pieces[id].com, r = 0.45
-        const [hx, hz] = along ? [(e - a) / doors / 2 - 0.035, 0] : [0, (d - z0 - T) / doors / 2 - 0.035]
-        const o = front.length > 1 ? -1 : 1
-        const p: Vec3 = along ? [c[0], c[1], c[2] + o * 0.018] : [c[0] + o * 0.018, c[1], c[2]]
-        b.deco(id, p[0] - (hx || 0.006), p[0] + (hx || 0.006), p[1] - Math.min(r, h * 0.22), p[1] + Math.min(r, h * 0.22), p[2] - (hz || 0.006), p[2] + (hz || 0.006), { mat, tint: mul(t, 0.93) })
-      }
-    }
-  }
-  const table = (x0: number, x1: number, y: number, h: number, z0: number, z1: number, t: Vec3) => {
-    b.long(x0, x1, y + h - 0.035, y + h, z0, z1, 'wood', { tint: t })
-    for (const [x, z] of [[x0 + 0.03, z0 + 0.03], [x1 - 0.09, z0 + 0.03], [x0 + 0.03, z1 - 0.09], [x1 - 0.09, z1 - 0.09]]) b.box(x, x + 0.06, y, y + h - 0.035, z, z + 0.06, 'wood', { tint: t })
-  }
-  const chair = (x: number, z: number, y: number, dx: number, dz: number, t: Vec3) => {
-    const g = b.next()
-    b.box(x - 0.21, x + 0.21, y + 0.42, y + 0.46, z - 0.21, z + 0.21, 'wood', { tint: t }, g)
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(x + sx * 0.19 - 0.02, x + sx * 0.19 + 0.02, y, y + 0.42, z + sz * 0.19 - 0.02, z + sz * 0.19 + 0.02, 'wood', { tint: t }, g)
-    if (dx) b.box(x + dx * 0.19 - 0.02, x + dx * 0.19 + 0.02, y + 0.46, y + 0.95, z - 0.21, z + 0.21, 'wood', { tint: t }, g)
-    else b.box(x - 0.21, x + 0.21, y + 0.46, y + 0.95, z + dz * 0.19 - 0.02, z + dz * 0.19 + 0.02, 'wood', { tint: t }, g)
-  }
-  const cloth = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, t: Vec3) => b.long(x0, x1, y0, y1, z0, z1, 'cloth', { mat: MAT.FABRIC, tint: t }, 0.85)
-  const bed = (x0: number, x1: number, z0: number, z1: number, y: number, t: Vec3, sheet: Vec3) => {
-    // head at z0
-    b.long(x0, x1, y + GAP, y + 0.24, z0, z1, 'cloth', { mat: MAT.WOOD, tint: t }, 0.9)
-    cloth(x0 + 0.04, x1 - 0.04, y + 0.24, y + 0.46, z0 + 0.04, z1 - 0.04, [0.95, 0.94, 0.9])
-    cloth(x0 + 0.02, x1 - 0.02, y + 0.46, y + 0.53, z0 + 0.6, z1 - 0.04, sheet)
-    const n = x1 - x0 > 1.3 ? 2 : 1
-    for (let i = 0; i < n; i++) { const a = x0 + 0.1 + ((x1 - x0 - 0.2) * i) / n; b.box(a, a + (x1 - x0 - 0.3) / n, y + 0.46, y + 0.57, z0 + 0.1, z0 + 0.5, 'cloth', { mat: MAT.FABRIC, tint: WHITE }) }
-    b.long(x0, x1, y + GAP, y + 0.95, z0 - 0.045, z0 - 0.0, 'wood', { tint: t }, 1.1)
-  }
-  const sofa = (x0: number, x1: number, y: number, z0: number, z1: number, t: Vec3) => {
-    cloth(x0 + 0.2, x1 - 0.2, y + GAP, y + 0.42, z0 + 0.24, z1, t)
-    cloth(x0, x1, y + GAP, y + 0.82, z0, z0 + 0.24, mul(t, 0.95))
-    for (const [a, e] of [[x0, x0 + 0.2], [x1 - 0.2, x1]]) cloth(a, e, y + GAP, y + 0.6, z0 + 0.24, z1, mul(t, 0.9))
-  }
+  const GAP = LIFTED
+  const { cupboard, table, chair, bed, sofa } = joinery(b)
   const up = FLOOR
   // living room
   sofa(-4.6, -2.5, Y0, 0.3, 1.2, [0.55, 0.62, 0.5])
@@ -727,7 +492,7 @@ function tilted(b: Builder, id: number, up: Vec3, draw: (w: MeshWriter, body: nu
  *  given what it needs to go through one the way the real thing does. */
 const BALL = 16000
 
-function crane(b: House) {
+function crane(b: Mason) {
   const base = ghost(b, [SITE[0], 0, SITE[2]])
   craneBase(b.mesh, base)
   // rubble comes to rest against the tracks
@@ -784,7 +549,7 @@ function crane(b: House) {
 }
 
 function build(): Model {
-  const b = new House(11)
+  const b = new Mason(11)
   // the slab the house stands on stays
   b.panel({ at: [-HX, Y0 / 2, HZ], u: X, v: [0, 0, -1], size: [HX * 2, HZ * 2, Y0], stuff: 'concrete', grain: 0.95, detail: 0.3, fixed: () => true, front: { mat: MAT.WOOD, tint: [0.8, 0.68, 0.52] }, back: {}, edge: { mat: MAT.CONCRETE, tint: [0.85, 0.83, 0.8] } })
   shell(b)
@@ -817,7 +582,7 @@ export const houseScene: Demolition = {
     Bedroom: { eye: [-1.25, 4.75, 0.6], target: [-5.2, 4.3, 3.4], fov: 1.15 },
   },
   film: [[0, 'Crane cab'], [1.5, 'Bedroom'], [3.1, 'The hit'], [6.5, 'Street'], [10, 'Garden'], [12, 'The hit'], [15, 'Above'], [19, 'Crane cab'], [21.6, 'Street'], [24, 'Above']],
-  dust: { min: [-30, -0.3, -25], cells: [224, 88, 184], cell: 0.27, albedo: [0.72, 0.6, 0.5] },
+  dust: { min: [-30, -0.3, -25], cells: [224, 88, 184], cell: 0.27, wind: [1.6, 0, -0.6], albedo: [0.72, 0.6, 0.5] },
   fallout: { from: [-6, 0], to: [3, 0], start: 3, lasts: 16, reach: 12, strength: 0.6 },
   place: { kind: 'suburb', clear: { x: 30, z: 17 } },
   build: () => build(),

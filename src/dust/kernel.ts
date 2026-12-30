@@ -29,6 +29,12 @@ export class Kernel {
     pass.setBindGroup(0, group)
     pass.dispatchWorkgroups(Math.ceil(x), Math.ceil(y), Math.ceil(z))
   }
+  /** As many workgroups as the graphics card itself has written down. */
+  indirect(pass: GPUComputePassEncoder, args: GPUBuffer, offset = 0, group = this.group) {
+    pass.setPipeline(this.pipeline)
+    pass.setBindGroup(0, group)
+    pass.dispatchWorkgroupsIndirect(args, offset)
+  }
 }
 
 export function volume(device: GPUDevice, label: string, size: number[], format: GPUTextureFormat, mipLevelCount = 1): GPUTexture {
@@ -40,6 +46,4 @@ export function volume(device: GPUDevice, label: string, size: number[], format:
 
 /** One- and two-channel half floats need texture-formats-tier1 to be written by shaders. */
 export const halfFormat = (device: GPUDevice, channels: 1 | 2): GPUTextureFormat =>
-  !device.features.has('texture-formats-tier1' as GPUFeatureName) ? 'rgba16float' : channels === 1 ? 'r16float' : 'rg16float'
-export const byteFormat = (device: GPUDevice, channels: 1 | 2): GPUTextureFormat =>
-  !device.features.has('texture-formats-tier1' as GPUFeatureName) ? 'rgba8unorm' : channels === 1 ? 'r8unorm' : 'rg8unorm'
+  !device.features.has('texture-formats-tier1' as GPUFeatureName) ? (channels === 1 && device.features.has('float32-filterable') ? 'r32float' : 'rgba16float') : channels === 1 ? 'r16float' : 'rg16float'

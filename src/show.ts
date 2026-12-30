@@ -5,6 +5,7 @@ import { DustRecorder } from './dust/recorder'
 import { DustSim } from './dust/sim'
 import { buffer } from './gpu'
 import { Splinters } from './physics/chips'
+import { silence } from './track'
 import { Ears, Solver, Tape } from './physics/solver'
 import type { Place } from './props'
 import type { Renderer } from './render/renderer'
@@ -36,6 +37,8 @@ export class Show {
   private painter: DustVolumePainter
   private raw: { peak: number }
   private tonnes: number
+  /** kilojoules lost in a frame at the height of the fall, going by weight and height */
+  private full: number
   private gone = false
 
   static async load(device: GPUDevice, renderer: Renderer, scene: Demolition, stop: AbortSignal, say: (s: string) => void): Promise<Show | null> {
@@ -68,14 +71,16 @@ export class Show {
     this.solver = new Solver(device, built, { ...scene.solver(model), colliders: place.colliders })
     this.tape = new Tape(device, built.count, this.frames)
     this.chips = new Splinters(device, this.solver, this.tape.poses, 170000)
-    this.ears = new Ears(device, this.frames, model.blasts)
-    this.sim = new DustSim(device, scene.dust, this.solver)
+    this.ears = new Ears(device, built, this.frames, model.blasts)
+    this.sim = new DustSim(device, scene.dust, this.solver, {}, place.colliders)
     this.recorder = new DustRecorder(device, this.sim, this.frames)
     this.painter = new DustVolumePainter(device, this.recorder.view, scene.dust)
-    const n = this.frames
-    this.track = { blasts: model.blasts, rumble: new Float32Array(n), crack: new Float32Array(n), glass: new Float32Array(n), center: this.ears.track.center }
+    this.track = { ...silence(this.frames, model.blasts), center: this.ears.track.center, hits: this.ears.track.hits, heavy: 32 }
     this.raw = { peak: 1 }
-    this.tonnes = built.mass.reduce((a, b) => a + b, 0) / 1000
+    const mass = built.mass.map((m, i) => (built.from[i] ? 0 : m))
+    this.tonnes = mass.reduce((a, b) => a + b, 0) / 1000
+    this.full = 0.004 * mass.reduce((a, m, i) => a + m * Math.max(0, built.com[i * 4 + 1]), 0) * 9.81e-3
+    this.track.heavy = 32 * Math.max(1, Math.sqrt(this.full / 90))
   }
 
   /** Simulates and records one more frame. Resolves when it is done. The work comes in portions, so that the picture
@@ -110,9 +115,11 @@ export class Show {
   private level(frame: number) {
     const t = this.ears.track
     const curve = (x: number, full: number) => Math.min(1.2, (x / full) ** 0.45)
-    this.track.rumble[frame] = curve(t.rumble[frame], 1.2 * this.tonnes)
+    this.track.rumble[frame] = curve(t.rumble[frame], this.full)
     this.track.crack[frame] = curve(t.crack[frame], 0.38 * this.tonnes ** 0.667)
     this.track.glass[frame] = curve(t.glass[frame], 2 + 0.02 * this.tonnes ** 0.667)
+    this.track.wood[frame] = curve(t.wood[frame], 1.2)
+    this.track.metal[frame] = curve(t.metal[frame], 1.2)
     this.raw.peak = Math.max(this.raw.peak, t.rumble[frame])
   }
   get loudest() { return { ...this.raw, crack: Math.max(...this.ears.track.crack), glass: Math.max(...this.ears.track.glass), broken: this.ears.broken } }
@@ -131,7 +138,7 @@ export class Show {
     const out: Flash[] = []
     for (const b of this.track.blasts) {
       const t = time - b.time
-      if (t >= 0 && t < 0.09) out.push({ pos: b.pos, strength: 0.35 * Math.exp(-t / 0.018) * Math.min(1.5, b.charge) }) // drilled into the concrete, little of it gets out
+      if (t >= 0 && t < 0.09) out.push({ pos: b.pos, strength: 0.14 * Math.exp(-t / 0.018) * Math.min(1.5, b.charge) }) // drilled into the concrete, little of it gets out
     }
     return out.sort((a, b) => b.strength - a.strength).slice(0, 16)
   }

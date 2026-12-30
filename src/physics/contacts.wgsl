@@ -32,7 +32,7 @@ fn clearGrid(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) w
 fn fillGrid(@builtin(global_invocation_id) g: vec3u) {
   let i = g.x;
   if (i >= P.count || i == 0u) { return; }
-  if (stat[i].r.x == stat[i].r.y) { return; } // only there to be seen
+  if (stat[i].r.x == stat[i].r.y || dyn[i].x.y < GONE) { return; } // only there to be seen, or not there
   let p = dyn[i].x.xyz;
   nodes[i] = Node(p, atomicExchange(&grid[cellId(cellOf(p))], i), kin[i].v.xyz, stat[i].i0.w);
 }
@@ -193,6 +193,7 @@ fn collide(i: u32, o: u32, np: u32, X: vec3f, q: vec4f, v: vec3f, w: vec3f, firs
   let qr = qmul(conj(O.q), q);
   let fast = 0.012 + min(length(v - kin[o].v.xyz) + length(w) * ri + length(kin[o].w.xyz) * stat[o].i0.w, 30.0) * P.h * 1.1;
   if (apart(c, qr, stat[i].e.xyz, stat[o].e.xyz, fast)) { return; }
+  let small = stat[i].e.w > 0.0 || stat[o].e.w > 0.0; // fragments are many: most of their corners are not worth a closer look
   for (var f = T.z; f < T.w; f++) {
     let pl = planes[f];
     if (dot(pl.xyz, c) - pl.w > ri + 0.12) { return; }
@@ -203,6 +204,7 @@ fn collide(i: u32, o: u32, np: u32, X: vec3f, q: vec4f, v: vec3f, w: vec3f, firs
   for (var k = 0u; k < np; k++) {
     let r = rot(qr, points[first + k].xyz);
     let l = c + r;
+    if (small && any(abs(l) > stat[o].e.xyz + fast)) { continue; }
     let u = vl + cross(wl, r) - cross(wo, l);
     // The face the point is nearest to leaving through, judged a moment ago when it was further out, so that fast
     // points are sent back where they came from.

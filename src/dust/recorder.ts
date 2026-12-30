@@ -1,176 +1,124 @@
 import { FPS, type DustView, type Vec3 } from '../contracts'
 import { buffer } from '../gpu'
-import { norm, smooth } from '../math'
+import { norm } from '../math'
 import { halfFormat, Kernel, volume, type Args } from './kernel'
-import type { DustSim } from './sim'
+import { ROW, type DustSim } from './sim'
 
-/** One moment of the cloud, ready to be drawn.
- *  density: x times the uniform `scale` is the extinction per metre, y = share of the space that is dusty.
- *  light: b = openness towards the ground, a = sunlight past the nearest three cells */
+/** One moment of the cloud, ready to be drawn. Nothing in it is made up for the picture: every wisp is dust that was
+ *  carried there.
+ *  density: times the uniform `scale` it is the extinction per metre.
+ *  light: b = openness towards the ground */
 export interface DustVolume extends DustView {
-  /** xyz: how far the grains here have come since the detail pattern was laid out, for two overlapping generations that
-   *  live long and two that are renewed quickly. w of the first: 0 .. 1, how much to use of the quick ones, which is
-   *  where the air shears so much that the pattern would be drawn out into threads. w of the second and fourth: by
-   *  how many mip levels the flow has squeezed the pattern of that pair */
-  flow: GPUTextureView[]
-  /** distance to the nearest block of 4^3 cells that has dust, in blocks */
+  /** sunlight that comes through the dust more than two cells of the air away */
+  sun: GPUTextureView
+  /** distance to the nearest brick of 8^3 cells that has dust, in bricks */
   empty: GPUTextureView
-  /** half the resolution of density */
+  /** a quarter of the resolution of density */
   lightSize: Vec3
 }
 
 export const VIEW = /* wgsl */ `
 struct View {
-  min: vec3f, cell: f32,
+  min: vec3f, cell: f32, // cells of the air; those of the density are half as wide
   dims: vec3f, scale: f32,
-  gen: array<vec4f, 4>, // per generation: offset of its pattern, weight
   sun: vec3f, time: f32,
 }
 `
 
 /** m2 of shadow per kilogram of airborne dust */
-export const OPACITY = 40
+const OPACITY = 14
 
-/** extinction per metre that dense dust approaches */
-const THICK = 5
+/** optical depth of a cell that dense dust approaches. More cannot be told from it by eye, but would show the cells. */
+const THICK = 1.1
 
-/** share of dusty space that is not worth drawing */
-export const EMPTY = 0.01
+/** share of THICK that is not worth drawing */
+const EMPTY = 4e-4
 
-const KEY = 2 // recorded frames per stored moment
-const KEY_DT = KEY / FPS
-const QUICK = 6 // so many times shorter do the quick generations live
-const BRICK = 72 // words per brick of 8^3: eight blocks of 4^3, each two 16-bit end points and 64 4-bit weights
-const CHUNK = 48 << 20
+const BRICK = 74 // words per brick of 8^3: its place, its speed, and eight blocks of 4^3, each two 16-bit end points and 64 4-bit weights
+const CHUNK = 64 << 20
 const VMAX = 60
-
-const HISTORY = /* wgsl */ `
-struct R { q: vec3i, tilesY: i32, key: f32, period: f32, keys: f32, h: f32, base0: u32, base1: u32, r0: u32, r1: u32, min: vec3f, r2: f32, sun: vec3f, r3: f32 }
-fn past1(p: vec3f, k: i32) -> vec3f {
-  let q = vec3f(r.q);
-  let o = vec3f(0, f32(k % r.tilesY), f32(k / r.tilesY)) * q;
-  let c = clamp(p, vec3f(.5), q - .5) + o;
-  let s = textureSampleLevel(H, lin, c / vec3f(textureDimensions(H)), 0.).xyz;
-  return s * abs(s) * ${VMAX}.;
-}
-fn past(p: vec3f, key: f32) -> vec3f { // velocity; p in quarter cells
-  let k = clamp(key, 0., r.keys - 1.);
-  let a = i32(floor(k));
-  return mix(past1(p, a), past1(p, min(a + 1, i32(r.keys) - 1)), k - floor(k));
-}
-`
+/** From this size on only every second frame is kept; the dust has calmed down by then. */
+const PLENTY = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 8 ? 400e6 : 1000e6
+/** square root of the extinction per metre, in units of 8, below which dust is left out */
+const THIN = 0.004
 
 export class DustRecorder {
   readonly view: DustVolume
   private owned: { destroy(): void }[] = []
   private pools: GPUBuffer[] = []
-  private table: GPUBuffer
   private counter: GPUBuffer
-  private ru: GPUBuffer
   private uniforms: GPUBuffer
-  private history: GPUTexture
-  private q: Vec3
+  private moment: GPUBuffer
+  private list: GPUBuffer
+  private args: GPUBuffer
   private bricks: Vec3
-  private tilesY: number
+  private starts: GPUBuffer
   private keyPool: number[] = []
-  private keys = 0
+  /** the frame that each kept moment shows */
+  private frames: number[] = []
+  private last: number
   private used = 0
   private pending = 0
   private lastKey = 0
-  private largest = 256 << 10
+  private largest = 1 << 20
   private reads: { buf: GPUBuffer; pool: number }[] = []
   private free: GPUBuffer[] = []
   private decoded = [-1, -1]
-  private asked = -1
-  private shown = -1
-  private fresh = false
+  private shown = ''
   private k: Record<string, Kernel> = {}
-  private encodeGroups = new Map<string, GPUBindGroup>()
-  private decodeGroups = new Map<string, GPUBindGroup>()
+  private groups = new Map<string, GPUBindGroup>()
   private encodeArgs: (pool: GPUBuffer, odd: number) => Args
+  private where: GPUBuffer[]
+  private whereArgs: (pool: GPUBuffer, slot: number) => Args
   private decodeArgs: (pool: GPUBuffer, slot: number) => Args
   private slotU: GPUBuffer[]
 
-  constructor(private device: GPUDevice, private sim: DustSim, frames: number) {
-    const n = sim.cells
+  constructor(private device: GPUDevice, private sim: DustSim, count: number) {
+    const n = sim.cells, N = sim.fine, B = (this.bricks = sim.bricks)
     const own = <T extends { destroy(): void }>(x: T) => (this.owned.push(x), x)
-    const maxKeys = Math.ceil(frames / KEY) + 1
-    this.q = n.map(x => x / 4) as Vec3
-    this.bricks = n.map(x => x / 8) as Vec3
-    const nb = this.bricks[0] * this.bricks[1] * this.bricks[2]
-    const q = this.q
-    this.tilesY = Math.min(maxKeys, Math.floor(2048 / q[1]))
-    let tilesZ = Math.ceil(maxKeys / this.tilesY)
-    this.tilesY = Math.ceil(maxKeys / tilesZ)
-    this.history = own(volume(device, 'dust history', [q[0], q[1] * this.tilesY, q[2] * tilesZ], 'rgba8snorm'))
-    this.table = own(buffer(device, 'dust bricks', nb * maxKeys * 4))
+    const nb = B[0] * B[1] * B[2], maxKeys = count
+    this.last = count - 1
+    this.starts = own(buffer(device, 'dust starts', (maxKeys + 1) * 8)) // first word and number of bricks of every moment
     this.counter = own(buffer(device, 'dust counter', 16))
-    this.ru = own(buffer(device, 'dust recorder', 96, GPUBufferUsage.UNIFORM))
-    this.uniforms = own(buffer(device, 'dust view', 112, GPUBufferUsage.UNIFORM))
+    this.moment = own(buffer(device, 'dust moment', 32, GPUBufferUsage.UNIFORM))
+    this.uniforms = own(buffer(device, 'dust view', 48, GPUBufferUsage.UNIFORM))
     this.slotU = [0, 1, 2].map(i => own(buffer(device, `dust slot ${i}`, 32, GPUBufferUsage.UNIFORM)))
+    // where each brick of the two unpacked moments is, 0 = nowhere, and how fast it moves
+    const where = [0, 1].map(i => own(buffer(device, `dust where ${i}`, nb * 4)))
+    const speed = [0, 1].map(i => own(volume(device, `dust speed ${i}`, B, 'rgba16float')))
+    // three lists of bricks: to unpack for either slot, and to show; each with its indirect arguments
+    this.list = own(buffer(device, 'dust lists', (nb + 64) * 4 * 3))
+    this.args = own(buffer(device, 'dust lists args', 96, GPUBufferUsage.INDIRECT))
+    const state = own(buffer(device, 'dust state', nb * 4)) // bit 0, 1: unpacked in that slot; bit 2: shown
     this.pools.push(buffer(device, 'dust pool 0', CHUNK))
     const f1 = halfFormat(device, 1)
-    const A = [0, 1].map(i => own(volume(device, `dust key ${i}`, n, f1)))
-    const f2 = halfFormat(device, 2) // 8 bits would show their steps in a thin veil
-    const density = own(volume(device, 'dust density', n, f2, 4))
-    const raw = [0, 1].map(i => own(volume(device, `dust raw ${i}`, n, f2)))
-    const empty = [0, 1].map(i => own(volume(device, `dust empty ${i}`, q, f1)))
+    const A = [0, 1].map(i => own(volume(device, `dust key ${i}`, N, f1)))
+    const density = own(volume(device, 'dust density', N, f1, 4))
+    const empty = [0, 1].map(i => own(volume(device, `dust empty ${i}`, B, f1)))
     const half = n.map(x => x / 2) as Vec3
     const light = own(volume(device, 'dust light', half, 'rgba16float'))
-    const flow = [0, 1, 2, 3].map(i => own(volume(device, `dust flow ${i}`, q, 'rgba16float')))
-    const path = [0, 1, 2, 3].map(i => own(volume(device, `dust path ${i}`, q, 'rgba16float')))
+    const sun = own(volume(device, 'dust sun', n, f1))
     const lin = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' })
     const mip = (l: number) => density.createView({ baseMipLevel: l, mipLevelCount: 1 })
-    this.view = {
-      density: density.createView(), light: light.createView(), uniforms: this.uniforms,
-      flow: flow.map(f => f.createView()), empty: empty[1].createView(), lightSize: half,
-    }
-    const ru = { buffer: this.ru }
+    this.view = { density: density.createView(), light: light.createView(), uniforms: this.uniforms, sun: sun.createView(), empty: empty[1].createView(), lightSize: half }
+
+    const at = `const B = vec3i(${B.join(', ')});\nfn at(b: vec3i) -> u32 { return u32(b.x + B.x * (b.y + B.y * b.z)); }\nfn brick(i: i32) -> vec3i { return vec3i(i % B.x, (i / B.x) % B.y, i / (B.x * B.y)); }\nfn cell(li: u32) -> vec3i { return vec3i(vec3u(li & 3u, (li >> 2u) & 3u, li >> 4u)); }\n`
 
     // Recording
-    const SLOT = `struct Slot { bricks: vec3u, base: u32, words: u32, a: u32, b: u32, c: u32 }\n`
+    const SLOT = `struct Slot { key: u32, words: u32, a: u32, b: u32 }\n`
     this.encodeArgs = (pool, odd) => ({
       '<uniform> s: Slot': { buffer: this.slotU[2] },
+      '<storage, read> list: array<u32>': { buffer: sim.list },
       'D: texture_3d<f32>': sim.dustPair[odd].createView(),
-      '<storage, read_write> bricks: array<u32>': { buffer: this.table },
+      'V: texture_3d<f32>': sim.velocity.createView(),
+      'lin: sampler': lin,
       '<storage, read_write> pool: array<u32>': { buffer: pool },
       '<storage, read_write> count: atomic<u32>': { buffer: this.counter },
     })
-    this.k.encode = new Kernel(device, 'dust encode', this.encodeArgs(this.pools[0], 0), SLOT + /* wgsl */ `
+    this.k.encode = new Kernel(device, 'dust encode', this.encodeArgs(this.pools[0], 0), SLOT + at + /* wgsl */ `
 var<workgroup> top: array<f32, 8>;
-var<workgroup> at: u32;
-@compute @workgroup_size(8) fn main(@builtin(workgroup_id) w: vec3u, @builtin(local_invocation_index) li: u32) {
-  let o = w * 8u + 4u * vec3u(li & 1u, (li >> 1u) & 1u, li >> 2u);
-  var v: array<f32, 64>;
-  var lo = 1.; var hi = 0.;
-  for (var i = 0u; i < 64u; i++) {
-    let x = sqrt(min(textureLoad(D, o + vec3u(i & 3u, (i >> 2u) & 3u, i >> 4u), 0).x * ${OPACITY}. / 64., 1.));
-    v[i] = x; lo = min(lo, x); hi = max(hi, x);
-  }
-  top[li] = hi;
-  workgroupBarrier();
-  if (li == 0u) {
-    var m = 0.;
-    for (var i = 0; i < 8; i++) { m = max(m, top[i]); }
-    var a = 0u;
-    if (m > .006) {
-      let c = atomicAdd(&count, ${BRICK}u);
-      if (c + ${BRICK}u <= s.words) { a = c + 1u; }
-    }
-    at = a;
-    bricks[s.base + w.x + s.bricks.x * (w.y + s.bricks.y * w.z)] = a;
-  }
-  let a = workgroupUniformLoad(&at);
-  if (a == 0u) { return; }
-  let p = a - 1u + li * 9u;
-  pool[p] = pack2x16unorm(vec2f(lo, hi));
-  for (var k = 0u; k < 8u; k++) {
-    var bits = 0u;
-    for (var i = 0u; i < 8u; i++) { bits |= u32(round(saturate((v[k * 8u + i] - lo) / max(hi - lo, 1e-6)) * 15.)) << (4u * i); }
-    pool[p + 1u + k] = bits;
-  }
-}`)
-    this.k.air = new Kernel(device, 'dust record air', this.airArgs(0), SLOT + /* wgsl */ `
+var<workgroup> put: u32;
+var<workgroup> many: u32;
 fn vel(p: vec3f) -> vec3f {
   let q = 1. / vec3f(textureDimensions(V));
   return vec3f(
@@ -178,88 +126,198 @@ fn vel(p: vec3f) -> vec3f {
     textureSampleLevel(V, lin, (p + vec3f(0, .5, 0)) * q, 0.).y,
     textureSampleLevel(V, lin, (p + vec3f(0, 0, .5)) * q, 0.).z);
 }
-@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
-  let n = vec3f(textureDimensions(V));
-  var sum = vec4f(0);
-  for (var i = 0; i < 8; i++) {
-    let p = vec3f(g) * 4. + 1. + 2. * vec3f(vec3i(i & 1, (i >> 1) & 1, i >> 2));
-    sum += vec4f(vel(p), 1) * (.01 + textureSampleLevel(D, lin, p / n, 0.).x);
+@compute @workgroup_size(8) fn main(@builtin(workgroup_id) w: vec3u, @builtin(local_invocation_index) li: u32) {
+  if (li == 0u) { many = list[0]; }
+  let j = w.x + w.y * ${ROW}u;
+  if (j >= workgroupUniformLoad(&many)) { return; }
+  let b = brick(i32(list[1u + j]));
+  let o = b * 8 + 4 * vec3i(vec3u(li & 1u, (li >> 1u) & 1u, li >> 2u));
+  var v: array<f32, 64>;
+  var lo = 1.; var hi = 0.;
+  for (var i = 0u; i < 64u; i++) {
+    let r = sqrt(min(textureLoad(D, o + cell(i), 0).x * ${OPACITY}. / 64., 1.));
+    let x = r * smoothstep(${THIN}, ${THIN * 2.5}, r); // fades out what is too thin to keep, so that no brick ends in an edge
+    v[i] = x; lo = min(lo, x); hi = max(hi, x);
   }
-  let v = clamp(sum.xyz / sum.w / ${VMAX}., vec3f(-1), vec3f(1));
-  textureStore(H, vec3u(g.x, g.y + s.a, g.z + s.b), vec4f(sign(v) * sqrt(abs(v)), 0));
+  top[li] = hi;
+  workgroupBarrier();
+  if (li == 0u) {
+    var m = 0.;
+    for (var i = 0; i < 8; i++) { m = max(m, top[i]); }
+    put = 0u;
+    if (m > ${THIN}) {
+      let c = atomicAdd(&count, ${BRICK}u);
+      if (c + ${BRICK}u <= s.words) {
+        put = c + 1u;
+        var sum = vec4f(0); // the speed of the dust rather than of the air around it
+        for (var i = 0; i < 8; i++) {
+          let p = vec3f(b) * 4. + 1. + 2. * vec3f(vec3i(i & 1, (i >> 1) & 1, i >> 2));
+          sum += vec4f(vel(p), 1) * (.001 + textureSampleLevel(D, lin, p / vec3f(textureDimensions(V)), 0.).x);
+        }
+        let q = clamp(sum.xyz / sum.w / ${VMAX}., vec3f(-1), vec3f(1));
+        let k = vec3u(round((sign(q) * sqrt(abs(q)) * .5 + .5) * 1023.));
+        pool[c] = u32(at(b));
+        pool[c + 1u] = k.x | (k.y << 10u) | (k.z << 20u);
+      }
+    }
+  }
+  let a = workgroupUniformLoad(&put);
+  if (a == 0u) { return; }
+  let p = a + 1u + li * 9u;
+  pool[p] = pack2x16unorm(vec2f(lo, hi));
+  for (var k = 0u; k < 8u; k++) {
+    var bits = 0u;
+    for (var i = 0u; i < 8u; i++) { bits |= u32(round(saturate((v[k * 8u + i] - lo) / max(hi - lo, 1e-6)) * 15.)) << (4u * i); }
+    pool[p + 1u + k] = bits;
+  }
+}`)
+    // The bricks of a moment lie one after the other. Written down before and after: where they start, and how many.
+    this.k.start = new Kernel(device, 'dust start', {
+      '<uniform> s: Slot': { buffer: this.slotU[2] }, '<storage, read> count: array<u32>': { buffer: this.counter }, '<storage, read_write> starts: array<vec2u>': { buffer: this.starts },
+    }, SLOT + '@compute @workgroup_size(1) fn main() { starts[s.key] = vec2u(count[0], 0u); }')
+    this.k.end = new Kernel(device, 'dust end', {
+      '<uniform> s: Slot': { buffer: this.slotU[2] }, '<storage, read_write> count: array<u32>': { buffer: this.counter }, '<storage, read_write> starts: array<vec2u>': { buffer: this.starts },
+    }, SLOT + `@compute @workgroup_size(1) fn main() { // what no longer fitted was not written
+  let whole = s.words / ${BRICK}u;
+  count[0] = min(count[0], whole * ${BRICK}u);
+  starts[s.key].y = (count[0] - starts[s.key].x) / ${BRICK}u;
 }`)
 
-    // Playback
-    this.decodeArgs = (pool, slot) => ({
+    // Playback. The bricks that a moment has, and those that the one before left behind, are written; all others stay.
+    this.whereArgs = (pool, slot) => ({
       '<uniform> s: Slot': { buffer: this.slotU[slot] },
-      '<storage, read> bricks: array<u32>': { buffer: this.table },
+      '<storage, read> starts: array<vec2u>': { buffer: this.starts },
+      '<storage, read> pool: array<u32>': { buffer: pool },
+      '<storage, read_write> places: array<u32>': { buffer: where[slot] },
+      'O: texture_storage_3d<rgba16float, write>': speed[slot].createView(),
+    })
+    this.decodeArgs = (pool, slot) => ({
+      '<storage, read> list: array<u32>': { buffer: this.list },
+      '<storage, read> places: array<u32>': { buffer: where[slot] },
       '<storage, read> pool: array<u32>': { buffer: pool },
       [`O: texture_storage_3d<${f1}, write>`]: A[slot].createView(),
     })
-    this.k.decode = new Kernel(device, 'dust decode', this.decodeArgs(this.pools[0], 0), SLOT + /* wgsl */ `
+    this.where = where
+    const LISTS = at + `const PART = ${nb + 64}u;\nstruct Lists { x: array<atomic<u32>> }\n`
+    for (const slot of [0, 1]) {
+      this.k[`where${slot}`] = new Kernel(device, 'dust where', this.whereArgs(this.pools[0], slot), SLOT + at + /* wgsl */ `
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) g: vec3u) {
+  let part = starts[s.key];
+  if (g.x >= part.y) { return; }
+  let a = part.x + g.x * ${BRICK}u;
+  let q = vec3f((vec3u(pool[a + 1u]) >> vec3u(0u, 10u, 20u)) & vec3u(1023u)) / 511.5 - 1.;
+  places[pool[a]] = a + 3u;
+  textureStore(O, brick(i32(pool[a])), vec4f(q * abs(q) * ${VMAX}., 1));
+}`)
+      this.k[`still${slot}`] = new Kernel(device, 'dust still', { 'O: texture_storage_3d<rgba16float, write>': speed[slot].createView() },
+        '@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) { textureStore(O, g, vec4f(0)); }')
+      this.k[`plan${slot}`] = new Kernel(device, 'dust plan', {
+        '<storage, read> places: array<u32>': { buffer: where[slot] },
+        '<storage, read_write> state: array<u32>': { buffer: state }, '<storage, read_write> lists: Lists': { buffer: this.list },
+      }, LISTS + /* wgsl */ `
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
-  let w = g / 8u;
-  let a = bricks[s.base + w.x + s.bricks.x * (w.y + s.bricks.y * w.z)];
+  let b = vec3i(g);
+  if (any(b >= B)) { return; }
+  let i = at(b);
+  let now = select(0u, ${1 << slot}u, places[i] > 0u);
+  if ((now | (state[i] & ${1 << slot}u)) > 0u) { atomicStore(&lists.x[${slot}u * PART + 1u + atomicAdd(&lists.x[${slot}u * PART], 1u)], i); }
+  state[i] = (state[i] & ${7 - (1 << slot)}u) | now;
+}`)
+    }
+    this.k.plan2 = new Kernel(device, 'dust plan', { '<storage, read_write> state: array<u32>': { buffer: state }, '<storage, read_write> lists: Lists': { buffer: this.list } }, LISTS + /* wgsl */ `
+@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
+  let b = vec3i(g);
+  if (any(b >= B)) { return; }
+  let i = at(b);
+  var on = 0u;
+  for (var k = 0; k < 27; k++) {
+    let c = b + vec3i(k % 3, (k / 3) % 3, k / 9) - 1;
+    if (all(c >= vec3i(0)) && all(c < B)) { on |= was[at(c)] & 3u; }
+  }
+  if (on > 0u || (was[i] & 4u) > 0u) { atomicStore(&lists.x[2u * PART + 1u + atomicAdd(&lists.x[2u * PART], 1u)], i); }
+  state[i] = (was[i] & 3u) | select(0u, 4u, on > 0u);
+}`.replace(/was\[/g, 'state['))
+    this.k.count = new Kernel(device, 'dust count', { '<storage, read> lists: array<u32>': { buffer: this.list }, '<storage, read_write> args: array<vec4u, 6>': { buffer: this.args } }, /* wgsl */ `
+@compute @workgroup_size(1) fn main() {
+  for (var i = 0u; i < 3u; i++) {
+    let n = lists[i * ${nb + 64}u];
+    args[2u * i] = vec4u(${ROW}u, (n * 8u + ${ROW - 1}u) / ${ROW}u, 1u, 0u);
+    args[2u * i + 1u] = vec4u(${ROW}u, (n + ${ROW - 1}u) / ${ROW}u, 1u, 0u);
+  }
+}`)
+    /** cells of a brick in blocks of 4^3, eight workgroups to a brick */
+    const cells = (part: number) => at + /* wgsl */ `
+struct Place { brick: i32, block: u32, cell: vec3i }
+fn place(w: vec3u, li: u32) -> Place {
+  let i = w.x + w.y * ${ROW}u;
+  if (i / 8u >= list[${part * (nb + 64)}u]) { return Place(-1, 0u, vec3i(0)); }
+  let b = i32(list[${part * (nb + 64) + 1}u + i / 8u]);
+  let s = i & 7u;
+  return Place(b, s, brick(b) * 8 + 4 * vec3i(vec3u(s & 1u, (s >> 1u) & 1u, s >> 2u)) + cell(li));
+}
+`
+    for (const slot of [0, 1])
+      this.k[`decode${slot}`] = new Kernel(device, 'dust decode', this.decodeArgs(this.pools[0], slot), cells(slot) + /* wgsl */ `
+@compute @workgroup_size(64) fn main(@builtin(workgroup_id) w: vec3u, @builtin(local_invocation_index) li: u32) {
+  let q = place(w, li);
+  if (q.brick < 0) { return; }
+  let a = places[q.brick];
   var v = 0.;
   if (a > 0u) {
-    let c = (g / 4u) & vec3u(1);
-    let p = a - 1u + 9u * (c.x + 2u * c.y + 4u * c.z);
+    let p = a - 1u + 9u * q.block;
     let e = unpack2x16unorm(pool[p]);
-    let l = g & vec3u(3);
-    let i = l.x + 4u * l.y + 16u * l.z;
-    v = mix(e.x, e.y, f32((pool[p + 1u + i / 8u] >> (4u * (i % 8u))) & 15u) / 15.);
+    v = mix(e.x, e.y, f32((pool[p + 1u + li / 8u] >> (4u * (li % 8u))) & 15u) / 15.);
   }
-  textureStore(O, g, vec4f(v * v * 64., 0, 0, 0));
+  textureStore(O, q.cell, vec4f(v * v * 64., 0, 0, 0));
 }`)
+    const SHOWN = { '<storage, read> list: array<u32>': { buffer: this.list } }
     this.k.blend = new Kernel(device, 'dust moment', {
-      '<uniform> r: R': ru,
-      'H: texture_3d<f32>': this.history.createView(),
+      '<uniform> r: R': { buffer: this.moment },
+      ...SHOWN,
+      'H0: texture_3d<f32>': speed[0].createView(),
+      'H1: texture_3d<f32>': speed[1].createView(),
       'A: texture_3d<f32>': A[0].createView(),
-      'B: texture_3d<f32>': A[1].createView(),
+      'B1: texture_3d<f32>': A[1].createView(),
       'lin: sampler': lin,
-      [`O: texture_storage_3d<${f2}, write>`]: raw[0].createView(),
-    }, HISTORY + /* wgsl */ `
-@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
-  let p = vec3f(g) + .5;
-  let n = vec3f(textureDimensions(A));
-  let f = fract(r.key);
-  let v = past(p / 4., r.key) * ${KEY_DT} / r.h;
-  let a = textureSampleLevel(A, lin, (p - v * f) / n, 0.).x;
-  let b = textureSampleLevel(B, lin, (p + v * (1. - f)) / n, 0.).x;
-  // More than this cannot be told from it by eye, but would make steps of the cells at the edges.
-  let top = ${THICK} * .9 / r.h;
-  let s = 1. - exp(-mix(a, b, f) / top);
-  textureStore(O, g, vec4f(s, 1. - exp(-s * ${THICK / 0.22}), 0, 0));
+      [`O: texture_storage_3d<${f1}, write>`]: mip(0),
+    }, cells(2) + /* wgsl */ `
+struct R { ago: vec2f, part: vec2f, h: f32 } // seconds until the two moments come, and their shares
+@compute @workgroup_size(64) fn main(@builtin(workgroup_id) w: vec3u, @builtin(local_invocation_index) li: u32) {
+  let g = place(w, li);
+  if (g.brick < 0) { return; }
+  let p = vec3f(g.cell) + .5;
+  let n = vec3f(B) * 8.;
+  let part = r.part;
+  // Between two moments the dust goes on with the wind instead of fading from one to the other.
+  let s = part.x * textureSampleLevel(H0, lin, p / n, 0.) + part.y * textureSampleLevel(H1, lin, p / n, 0.);
+  let v = s.xyz / max(s.w, 1e-3) / r.h;
+  var x = 0.;
+  if (part.x > 0.) { x += part.x * textureSampleLevel(A, lin, (p + v * r.ago.x) / n, 0.).x; }
+  if (part.y > 0.) { x += part.y * textureSampleLevel(B1, lin, (p + v * r.ago.y) / n, 0.).x; }
+  textureStore(O, g.cell, vec4f(1. - exp(-x * r.h / ${THICK}), 0, 0, 0));
 }`)
-    // Two small blurs give the painter an edge several cells wide to carve billows into, free of the grid.
-    for (const i of [0, 1])
-      this.k[`blur${i}`] = new Kernel(device, 'dust blur', {
-        'A: texture_3d<f32>': raw[i].createView(), 'lin: sampler': lin, [`O: texture_storage_3d<${f2}, write>`]: i ? mip(0) : raw[1].createView(),
-      }, /* wgsl */ `
-@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
-  let q = 1. / vec3f(textureDimensions(A));
-  let p = vec3f(g) + .5;
-  var s = vec4f(0);
-  for (var i = 0; i < 8; i++) {
-    s += textureSampleLevel(A, lin, (p + ${i ? 1.25 : 0.85} * (2. * vec3f(vec3i(i & 1, (i >> 1) & 1, i >> 2)) - 1.)) * q, 0.);
-  }
-  textureStore(O, g, s / 8.);
+    this.k.mip1 = new Kernel(device, 'dust mip', { ...SHOWN, 'A: texture_3d<f32>': mip(0), 'lin: sampler': lin, [`O: texture_storage_3d<${f1}, write>`]: mip(1) }, at + /* wgsl */ `
+@compute @workgroup_size(64) fn main(@builtin(workgroup_id) w: vec3u, @builtin(local_invocation_index) li: u32) {
+  let i = w.x + w.y * ${ROW}u;
+  if (i >= list[${2 * (nb + 64)}u]) { return; }
+  let g = brick(i32(list[${2 * (nb + 64) + 1}u + i])) * 4 + cell(li);
+  textureStore(O, g, textureSampleLevel(A, lin, (vec3f(g) + .5) / vec3f(B * 4), 0.));
 }`)
-    for (let l = 1; l < 4; l++)
+    for (let l = 2; l < 4; l++)
       this.k[`mip${l}`] = new Kernel(device, 'dust mip', {
-        'A: texture_3d<f32>': mip(l - 1), 'lin: sampler': lin, [`O: texture_storage_3d<${f2}, write>`]: mip(l),
+        'A: texture_3d<f32>': mip(l - 1), 'lin: sampler': lin, [`O: texture_storage_3d<${f1}, write>`]: mip(l),
       }, /* wgsl */ `
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
   textureStore(O, g, textureSampleLevel(A, lin, (vec3f(g) + .5) / vec3f(textureDimensions(O)), 0.));
 }`)
     this.k.full = new Kernel(device, 'dust full', {
-      'A: texture_3d<f32>': mip(0), [`O: texture_storage_3d<${f1}, write>`]: empty[0].createView(),
+      'A: texture_3d<f32>': mip(1), [`O: texture_storage_3d<${f1}, write>`]: empty[0].createView(),
     }, /* wgsl */ `
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
   let n = vec3i(textureDimensions(A)) - 1;
   var m = 0.;
   for (var z = -1; z < 5; z++) { for (var y = -1; y < 5; y++) { for (var x = -1; x < 5; x++) { // and the cells around, which the filter mixes in
-    m = max(m, textureLoad(A, clamp(vec3i(g) * 4 + vec3i(x, y, z), vec3i(0), n), 0).y);
+    m = max(m, textureLoad(A, clamp(vec3i(g) * 4 + vec3i(x, y, z), vec3i(0), n), 0).x);
   } } }
   textureStore(O, g, vec4f(select(9., 0., m > ${EMPTY}), 0, 0, 0));
 }`)
@@ -278,103 +336,46 @@ fn vel(p: vec3f) -> vec3f {
   textureStore(O, g, vec4f(d, 0, 0, 0));
 }`)
     })
-    for (const quick of [0, 1])
-      this.k[`flow${quick}`] = new Kernel(device, 'dust flow', {
-        '<uniform> r: R': ru,
-        'H: texture_3d<f32>': this.history.createView(),
-        'lin: sampler': lin,
-        'O0: texture_storage_3d<rgba16float, write>': path[quick * 2].createView(),
-        'O1: texture_storage_3d<rgba16float, write>': path[quick * 2 + 1].createView(),
-      }, HISTORY + /* wgsl */ `
-fn walk(start: vec3f, age: f32) -> vec3f { // metres travelled during the last \`age\` keys
-  let N = ${quick ? 8 : 20};
-  let ds = age / f32(N);
-  let s = ds * ${KEY_DT} / (4. * r.h);
-  var p = start;
-  var k = r.key;
-  for (var i = 0; i < N; i++) {
-    let m = p - .5 * s * past(p, k - .25 * ds);
-    p -= s * past(m, k - .5 * ds);
-    k -= ds;
-  }
-  return (p - start) * 4. * r.h;
-}
-@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
-  let p = vec3f(g) + .5;
-  let period = r.period${quick ? ` / ${QUICK}.` : ''};
-  let x = past(p + vec3f(1, 0, 0), r.key) - past(p - vec3f(1, 0, 0), r.key);
-  let y = past(p + vec3f(0, 1, 0), r.key) - past(p - vec3f(0, 1, 0), r.key);
-  let z = past(p + vec3f(0, 0, 1), r.key) - past(p - vec3f(0, 0, 1), r.key);
-  let shear = sqrt(dot(x, x) + dot(y, y) + dot(z, z)) / (8. * r.h);
-  let life = r.period * ${KEY_DT};
-  textureStore(O0, g, vec4f(walk(p, fract(r.key / period) * period), smoothstep(.9, 2.8, shear * life)));
-  textureStore(O1, g, vec4f(walk(p, fract(r.key / period + .5) * period), 0));
-}`)
-    for (const quick of [0, 1])
-      this.k[`squeeze${quick}`] = new Kernel(device, 'dust squeeze', {
-        '<uniform> r: R': ru,
-        'A: texture_3d<f32>': path[quick * 2].createView(),
-        'B: texture_3d<f32>': path[quick * 2 + 1].createView(),
-        'O0: texture_storage_3d<rgba16float, write>': flow[quick * 2].createView(),
-        'O1: texture_storage_3d<rgba16float, write>': flow[quick * 2 + 1].createView(),
-      }, /* wgsl */ `
-struct R { q: vec3i, tilesY: i32, key: f32, period: f32, keys: f32, h: f32 }
-@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
-  let p = vec3i(g);
-  var m = 1.;
-  for (var i = 0; i < 3; i++) {
-    var e = vec3i(0);
-    e[i] = 1;
-    let a = max(p - e, vec3i(0)); let b = min(p + e, r.q - 1);
-    let d = 1. / (4. * r.h * f32(b[i] - a[i]));
-    m = max(m, length(vec3f(e) + d * (textureLoad(A, b, 0).xyz - textureLoad(A, a, 0).xyz)));
-    m = max(m, length(vec3f(e) + d * (textureLoad(B, b, 0).xyz - textureLoad(B, a, 0).xyz)));
-  }
-  textureStore(O0, g, textureLoad(A, p, 0));
-  textureStore(O1, g, vec4f(textureLoad(B, p, 0).xyz, min(log2(m), 5.)));
-}`)
-    this.k.light = new Kernel(device, 'dust light', {
-      '<uniform> r: R': ru,
-      'D: texture_3d<f32>': density.createView(),
-      'lin: sampler': lin,
-      'O: texture_storage_3d<rgba16float, write>': light.createView(),
-    }, /* wgsl */ `
-struct R { q: vec3i, tilesY: i32, key: f32, period: f32, keys: f32, h: f32, base0: u32, base1: u32, r0: u32, r1: u32, min: vec3f, r2: f32, sun: vec3f, r3: f32 }
-fn depth(p0: vec3f, dir: vec3f, start: f32, first: f32, grow: f32, steps: i32) -> f32 { // optical depth; lengths in cells
+    const DEPTH = VIEW + /* wgsl */ `
+fn depth(p0: vec3f, dir: vec3f, start: f32, first: f32, grow: f32, steps: i32) -> f32 { // optical depth; lengths in cells of the density
   let n = vec3f(textureDimensions(D));
   var t = start; var l = first; var sum = 0.;
   for (var i = 0; i < steps; i++) {
     let p = p0 + dir * (t + .5 * l);
-    if (any(p < vec3f(0)) || any(p > n) || sum > 30.) { break; }
+    if (any(p < vec3f(0)) || any(p > n) || sum > 16.) { break; }
     sum += textureSampleLevel(D, lin, p / n, clamp(log2(l * .8), 0., 3.)).x * l;
     t += l; l *= grow;
   }
-  return sum * ${THICK} * .9;
+  return sum * ${THICK};
 }
+`
+    this.k.light = new Kernel(device, 'dust light', {
+      '<uniform> v: View': { buffer: this.uniforms },
+      'D: texture_3d<f32>': density.createView(),
+      'lin: sampler': lin,
+      'O: texture_storage_3d<rgba16float, write>': light.createView(),
+    }, DEPTH + /* wgsl */ `
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
-  let p = (vec3f(g) + .5) * 2.;
-  let sun = exp(-depth(p, r.sun, .6, 1.3, 1.14, 26));
-  var sky = .3 * exp(-.6 * depth(p, vec3f(0, 1, 0), .5, 2., 1.5, 9));
+  let p = (vec3f(g) + .5) * 4.;
+  let sun = exp(-depth(p, v.sun, 1.2, 2.6, 1.14, 26));
+  var sky = .3 * exp(-.6 * depth(p, vec3f(0, 1, 0), 1., 4., 1.5, 9));
   for (var i = 0; i < 5; i++) {
     let a = f32(i) * 1.2566 + .4;
-    sky += .14 * exp(-.6 * depth(p, vec3f(.8 * cos(a), .6, .8 * sin(a)), .5, 2., 1.5, 9));
+    sky += .14 * exp(-.6 * depth(p, vec3f(.8 * cos(a), .6, .8 * sin(a)), 1., 4., 1.5, 9));
   }
-  let ground = exp(-.6 * depth(p, vec3f(0, -1, 0), .5, 2., 1.5, 7));
-  // The painter looks for itself at what is nearer than three cells.
-  let far = exp(-depth(p, r.sun, 3., 1.6, 1.16, 22));
-  textureStore(O, g, vec4f(sun, sky, ground, far));
+  let ground = exp(-.6 * depth(p, vec3f(0, -1, 0), 1., 4., 1.5, 7));
+  textureStore(O, g, vec4f(sun, sky, ground, 1));
 }`)
-  }
-
-  private airArgs(odd: number): Args {
-    const lin = this.device.createSampler({ magFilter: 'linear', minFilter: 'linear' })
-    return {
-      '<uniform> s: Slot': { buffer: this.slotU[2] },
-      'V: texture_3d<f32>': this.sim.velocity.createView(),
-      'D: texture_3d<f32>': this.sim.dustPair[odd].createView(),
-      'lin: sampler': lin,
-      'H: texture_storage_3d<rgba8snorm, write>': this.history.createView(),
-    }
+    this.k.sun = new Kernel(device, 'dust sun', {
+      '<uniform> v: View': { buffer: this.uniforms }, ...SHOWN, 'D: texture_3d<f32>': density.createView(), 'lin: sampler': lin, [`O: texture_storage_3d<${f1}, write>`]: sun.createView(),
+    }, DEPTH + at + /* wgsl */ `
+@compute @workgroup_size(64) fn main(@builtin(workgroup_id) w: vec3u, @builtin(local_invocation_index) li: u32) {
+  let i = w.x + w.y * ${ROW}u;
+  if (i >= list[${2 * (nb + 64)}u]) { return; }
+  let g = brick(i32(list[${2 * (nb + 64) + 1}u + i])) * 4 + cell(li);
+  // The painter looks for itself at what is nearer than two cells of the air.
+  textureStore(O, g, vec4f(exp(-depth((vec3f(g) + .5) * 2., v.sun, 4., 1.6, 1.17, 24)), 0, 0, 0));
+}`)
   }
 
   private put(enc: GPUCommandEncoder, dst: GPUBuffer, data: ArrayBuffer) {
@@ -383,11 +384,14 @@ fn depth(p0: vec3f, dir: vec3f, start: f32, first: f32, grow: f32, steps: i32) -
     b.unmap()
     enc.copyBufferToBuffer(b, 0, dst, 0, data.byteLength)
   }
-
+  private group(id: string, make: () => GPUBindGroup) {
+    let g = this.groups.get(id)
+    if (!g) this.groups.set(id, (g = make()))
+    return g
+  }
   record(enc: GPUCommandEncoder, frame: number): void {
-    if (frame % KEY) return
-    const key = frame / KEY
-    const [bx, by, bz] = this.bricks
+    const key = this.frames.length
+    if (this.bytes > PLENTY && frame < this.last && frame === this.frames[key - 1] + 1) return
     // Start a new pool while the worst that may still be on its way fits into this one.
     if (this.used + (this.pending + 1.5) * this.largest * 1.5 > CHUNK) {
       this.pools.push(buffer(this.device, `dust pool ${this.pools.length}`, CHUNK))
@@ -395,27 +399,21 @@ fn depth(p0: vec3f, dir: vec3f, start: f32, first: f32, grow: f32, steps: i32) -
       this.used = 0
       this.pending = 0
       this.lastKey = 0
-      if (this.bytes > 520e6) console.warn(`[dust] recording has grown to ${(this.bytes / 1e6).toFixed(0)} MB`)
     }
     const pool = this.pools.length - 1
     const odd = this.sim.dust === this.sim.dustPair[1] ? 1 : 0
-    const u = new Uint32Array(8)
-    u.set([bx, by, bz, key * bx * by * bz, CHUNK / 4, (key % this.tilesY) * this.q[1], Math.floor(key / this.tilesY) * this.q[2]])
-    this.put(enc, this.slotU[2], u.buffer)
-    const id = `${pool} ${odd}`
-    if (!this.encodeGroups.has(id)) this.encodeGroups.set(id, this.k.encode.bind(this.encodeArgs(this.pools[pool], odd)))
-    if (!this.encodeGroups.has(`air ${odd}`)) this.encodeGroups.set(`air ${odd}`, this.k.air.bind(this.airArgs(odd)))
+    this.put(enc, this.slotU[2], new Uint32Array([key, CHUNK / 4, 0, 0]).buffer)
     const p = enc.beginComputePass({ label: 'dust record' })
-    this.k.encode.run(p, bx, by, bz, this.encodeGroups.get(id))
-    this.k.air.run(p, this.q[0] / 4, this.q[1] / 4, this.q[2] / 4, this.encodeGroups.get(`air ${odd}`))
+    this.k.start.run(p, 1)
+    this.k.encode.indirect(p, this.sim.args, 16, this.group(`${pool} ${odd}`, () => this.k.encode.bind(this.encodeArgs(this.pools[pool], odd))))
+    this.k.end.run(p, 1)
     p.end()
     const buf = this.free.pop() ?? this.device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST })
     enc.copyBufferToBuffer(this.counter, 0, buf, 0, 16)
     this.reads.push({ buf, pool })
     this.pending++
     this.keyPool[key] = pool
-    this.keys = key + 1
-    this.decoded = this.decoded.map(k => (k >= key ? -1 : k))
+    this.frames.push(frame)
   }
 
   async afterSubmit(): Promise<void> {
@@ -427,79 +425,64 @@ fn depth(p0: vec3f, dir: vec3f, start: f32, first: f32, grow: f32, steps: i32) -
       buf.unmap()
       this.free.push(buf)
       if (pool !== this.pools.length - 1) return
-      this.largest = Math.max(256 << 10, now - this.lastKey, this.largest * 0.97)
+      this.largest = Math.max(1 << 20, now - this.lastKey, this.largest * 0.97)
       this.lastKey = this.used = Math.max(this.used, now)
       this.pending--
     }))
   }
 
   seek(enc: GPUCommandEncoder, frame: number, sunDir: Vec3): void {
-    if (!this.keys) return
-    // While the film runs, every second picture shows the cloud of the one before: nobody can tell, and it saves a third
-    // of what dust costs. As soon as the film stands still the cloud is exact again.
-    const runs = frame !== this.asked && Math.abs(frame - this.shown) < 2.5
-    this.asked = frame
-    this.fresh = !(runs && this.fresh)
-    if (!this.fresh) return
-    this.shown = frame
-    const key = Math.min(Math.max(frame / KEY, 0), this.keys - 1)
-    const a = Math.floor(key)
-    const b = Math.min(a + 1, this.keys - 1)
-    const [bx, by, bz] = this.bricks
-    const d = this.sim.domain
-    const h = d.cell
-    const sun = norm(sunDir)
-    // One generation of the detail pattern lives this many keys; small eddies turn faster than large ones.
-    const period = Math.round((2 * Math.sqrt(h / 0.9)) / KEY_DT)
-    const r = new ArrayBuffer(96)
-    new Int32Array(r).set([...this.q, this.tilesY], 0)
-    new Float32Array(r).set([key, period, this.keys, h], 4)
-    new Float32Array(r).set([...d.min, 0, ...sun, 0], 12)
-    this.put(enc, this.ru, r)
-    const generations = [0, 0.5, 0, 0.5].flatMap((lag, i) => {
-      const phase = (key / period) * (i > 1 ? QUICK : 1) + lag
-      const c = Math.floor(phase) * 4 + i + 1 // every generation gets another part of the pattern
-      // One of the two leads most of the time: an even mix of both would wash out the creases.
-      const lead = smooth(0.12, 0.38, Math.min(phase % 1, 1 - (phase % 1)))
-      return [...[7.31, 3.77, 11.93].map(x => (c * x * h) % (1000 * h)), Math.sin((Math.PI / 2) * lead)]
-    })
-    this.put(enc, this.uniforms, new Float32Array([
-      ...d.min, h, ...this.sim.cells, (THICK * 0.9) / h, ...generations, ...sun, key * KEY_DT,
-    ]).buffer)
-    const p0 = [a, b]
-    // The two decoded moments change places while playing, so usually only one has to be unpacked.
-    p0.forEach((k, slot) => {
-      if (this.decoded[slot] === k) return
-      const u = new Uint32Array(8)
-      u.set([bx, by, bz, k * bx * by * bz])
-      this.put(enc, this.slotU[slot], u.buffer)
-    })
-    const [x, y, z] = this.sim.cells.map(c => c / 4)
-    const p = enc.beginComputePass({ label: 'dust moment' })
-    p0.forEach((k, slot) => {
-      if (this.decoded[slot] === k) return
+    const kept = this.frames
+    if (!kept.length) return
+    const at = Math.min(Math.max(frame, 0), kept[kept.length - 1])
+    const id = [at, kept.length, ...sunDir].join()
+    if (id === this.shown) return
+    this.shown = id
+    let a = Math.min(Math.floor(at), kept.length - 1)
+    while (kept[a] > at) a--
+    const b = Math.min(a + 1, kept.length - 1)
+    // Moments with even numbers go to one slot and the others to the other, so that only one is unpacked at a time.
+    const want = a === b ? [a, a] : a % 2 ? [b, a] : [a, b]
+    const B = this.bricks, nb = B[0] * B[1] * B[2], d = this.sim.domain, sun = norm(sunDir)
+    const ago = want.map(k => (kept[k] - at) / FPS), span = Math.max(kept[b] - kept[a], 1)
+    const part = a === b ? [1, 0] : ago.map(x => 1 - (Math.abs(x) * FPS) / span)
+    this.put(enc, this.moment, new Float32Array([...ago, ...part, d.cell / 2, 0, 0, 0]).buffer)
+    this.put(enc, this.uniforms, new Float32Array([...d.min, d.cell, ...this.sim.cells, THICK / (d.cell / 2), ...sun, at / FPS]).buffer)
+    const fresh = want.map((k, slot) => this.decoded[slot] !== k)
+    want.forEach((k, slot) => {
+      if (!fresh[slot]) return
+      this.put(enc, this.slotU[slot], new Uint32Array([k, 0, 0, 0]).buffer)
+      enc.clearBuffer(this.where[slot])
       this.decoded[slot] = k
-      const id = `${this.keyPool[k]} ${slot}`
-      if (!this.decodeGroups.has(id)) this.decodeGroups.set(id, this.k.decode.bind(this.decodeArgs(this.pools[this.keyPool[k]], slot)))
-      this.k.decode.run(p, x, y, z, this.decodeGroups.get(id))
     })
-    this.k.blend.run(p, x, y, z)
-    this.k.blur0.run(p, x, y, z)
-    this.k.blur1.run(p, x, y, z)
-    for (let l = 1; l < 4; l++) this.k[`mip${l}`].run(p, x / 2 ** l, y / 2 ** l, z / 2 ** l)
+    for (let i = 0; i < 3; i++) enc.clearBuffer(this.list, i * (nb + 64) * 4, 4)
+    const [x, y, z] = B
+    const p = enc.beginComputePass({ label: 'dust moment' })
+    fresh.forEach((f, slot) => {
+      if (!f) return
+      const pool = this.keyPool[want[slot]], k = this.k[`where${slot}`]
+      this.k[`still${slot}`].run(p, x / 4, y / 4, z / 4)
+      k.run(p, nb / 64, 1, 1, this.group(`${pool} at ${slot}`, () => k.bind(this.whereArgs(this.pools[pool], slot))))
+      this.k[`plan${slot}`].run(p, x / 4, y / 4, z / 4)
+    })
+    this.k.plan2.run(p, x / 4, y / 4, z / 4)
+    this.k.count.run(p, 1)
+    fresh.forEach((f, slot) => {
+      if (!f) return
+      const pool = this.keyPool[want[slot]], k = this.k[`decode${slot}`]
+      k.indirect(p, this.args, slot * 32, this.group(`${pool} from ${slot}`, () => k.bind(this.decodeArgs(this.pools[pool], slot))))
+    })
+    this.k.blend.indirect(p, this.args, 64)
+    this.k.mip1.indirect(p, this.args, 80)
+    this.k.mip2.run(p, x / 2, y / 2, z / 2)
+    this.k.mip3.run(p, x / 4, y / 4, z / 4)
     for (const name of ['full', 'empty0', 'empty1', 'empty2']) this.k[name].run(p, x / 4, y / 4, z / 4)
-    this.k.flow0.run(p, x / 4, y / 4, z / 4)
-    this.k.flow1.run(p, x / 4, y / 4, z / 4)
-    this.k.squeeze0.run(p, x / 4, y / 4, z / 4)
-    this.k.squeeze1.run(p, x / 4, y / 4, z / 4)
+    this.k.sun.indirect(p, this.args, 80)
     this.k.light.run(p, x / 2, y / 2, z / 2)
     p.end()
   }
 
-  get bytes() {
-    const q = this.q
-    return this.pools.length * CHUNK + this.table.size + this.history.height * this.history.depthOrArrayLayers * q[0] * 4
-  }
+  get bytes() { return this.pools.length * CHUNK }
 
   destroy() {
     for (const o of [...this.owned, ...this.pools, ...this.free]) o.destroy()

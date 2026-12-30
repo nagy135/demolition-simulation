@@ -1,5 +1,5 @@
 // Fetches the Poly Haven scans listed below and converts them into public/. Needed only when the list changes.
-// node src/render/tools/assets.mjs <cache folder> [textures|sky]      needs ffmpeg and cwebp
+// node src/render/tools/assets.mjs <cache folder> [textures|sky] [id,id]      needs ffmpeg and cwebp; with ids only those
 import { execFile } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { promisify } from 'node:util'
@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 const run = promisify(execFile)
 const cache = process.argv[2]
 const only = process.argv[3]
+const ids = process.argv[4]?.split(',')
 const out = new URL('../../../public/', import.meta.url).pathname
 const half = new Float32Array(1)
 const halfBits = new Uint32Array(half.buffer)
@@ -22,9 +23,9 @@ export const TEXTURES = [
   ['concrete_wall_007', 2.2], ['painted_plaster_wall', 2], ['rough_concrete', 1.2], ['gravel_embedded_concrete', 2],
   ['granular_concrete', 2.4], ['brick_wall_001', 3], ['rust_coarse_01', 2.2], ['rough_wood', 0.5],
   ['clay_roof_tiles_02', 2.5], ['asphalt_04', 4], ['concrete_pavement_02', 1.8], ['leafy_grass', 2], ['dirt', 2],
-  ['bark_brown_02', 1],
+  ['bark_brown_02', 1], ['forest_leaves_03', 1.6],
 ]
-const SKIES = ['qwantani_afternoon_puresky', 'kloofendal_48d_partly_cloudy_puresky', 'kloofendal_28d_misty_puresky', 'qwantani_late_afternoon_puresky']
+const SKIES = ['qwantani_afternoon_puresky', 'kloofendal_48d_partly_cloudy_puresky', 'kloofendal_28d_misty_puresky', 'qwantani_late_afternoon_puresky', 'belfast_sunset_puresky']
 
 async function get(url, file) {
   if (existsSync(file)) return
@@ -157,5 +158,13 @@ async function sky(id) {
   return { id, width: bw, height: BH, rows: rows / h, sun, sunColor: E.map(v => +(v * scale).toFixed(4)) }
 }
 
-if (only !== 'sky') writeFileSync(out + 'textures/index.json', JSON.stringify(await Promise.all(TEXTURES.map(texture)), null, 1))
-if (only !== 'textures') writeFileSync(out + 'sky/index.json', JSON.stringify(await Promise.all(SKIES.map(sky)), null, 1))
+if (only !== 'sky') {
+  const had = ids ? JSON.parse(readFileSync(out + 'textures/index.json', 'utf8')) : []
+  const made = await Promise.all(TEXTURES.filter(t => !ids || ids.includes(t[0])).map(texture))
+  writeFileSync(out + 'textures/index.json', JSON.stringify(TEXTURES.map(([id]) => made.find(t => t.id === id) ?? had.find(t => t.id === id)), null, 1))
+}
+if (only !== 'textures') {
+  const had = ids ? JSON.parse(readFileSync(out + 'sky/index.json', 'utf8')) : []
+  const made = await Promise.all((ids ?? SKIES).map(sky))
+  writeFileSync(out + 'sky/index.json', JSON.stringify([...had.filter(s => !ids.includes(s.id)), ...made], null, 1))
+}

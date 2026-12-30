@@ -18,6 +18,7 @@ All from [Poly Haven](https://polyhaven.com), released under [CC0](https://polyh
 - [leafy_grass](https://polyhaven.com/a/leafy_grass): grass
 - [dirt](https://polyhaven.com/a/dirt): soil
 - [bark_brown_02](https://polyhaven.com/a/bark_brown_02): bark
+- [forest_leaves_03](https://polyhaven.com/a/forest_leaves_03): ground under fallen leaves
 
 ## Skies
 
@@ -25,3 +26,4 @@ All from [Poly Haven](https://polyhaven.com), released under [CC0](https://polyh
 - [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)
 - [kloofendal_28d_misty_puresky](https://polyhaven.com/a/kloofendal_28d_misty_puresky)
 - [qwantani_late_afternoon_puresky](https://polyhaven.com/a/qwantani_late_afternoon_puresky)
+- [belfast_sunset_puresky](https://polyhaven.com/a/belfast_sunset_puresky)

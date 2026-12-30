@@ -1,8 +1,9 @@
 import type { Built } from '../build/builder'
 import { STUFF } from '../build/stuff'
-import { EMITTERS, FPS, POSE_STRIDE, type DustInputs, type SoundTrack, type Vec3 } from '../contracts'
+import { EMITTERS, FPS, MAT, POSE_STRIDE, type DustInputs, type Hit, type SoundTrack, type Vec3 } from '../contracts'
 import { buffer, shader } from '../gpu'
-import common from './solver.wgsl?raw'
+import { silence } from '../track'
+import shared from './solver.wgsl?raw'
 import solve from './solve.wgsl?raw'
 import move from './move.wgsl?raw'
 import contacts from './contacts.wgsl?raw'
@@ -29,6 +30,13 @@ export interface Mover {
   body: number
   at: (time: number) => { p: Vec3; q: [number, number, number, number] }
 }
+
+/** blows told apart in one frame, and the size of all that is counted */
+const HITS = 128
+const STATS = 48 + HITS * 12
+/** what each stuff sounds like */
+const sounds = STUFF.map((s): Hit['kind'] => (s.kind === 1 ? 'glass' : s.kind === 2 ? (s.name === 'cloth' ? 'soft' : s.mat === MAT.WOOD ? 'wood' : 'metal') : s.name === 'tile' ? 'tile' : 'stone'))
+const common = `const WOODS = ${sounds.reduce((m, k, i) => m | (k === 'wood' ? 1 << i : 0), 0)}u; // one bit for each stuff that snaps like timber\n` + shared
 
 export interface SolverOptions {
   colliders?: Collider[]
@@ -106,6 +114,14 @@ export class Solver implements DustInputs {
       stat.set(built.blast.subarray(i * 4, i * 4 + 4), s + 16)
       for (let p = built.pointStart[i]; p < built.pointStart[i + 1]; p++)
         for (let k = 0; k < 3; k++) stat[s + 20 + k] = Math.max(stat[s + 20 + k], Math.abs(built.points[p * 4 + k]))
+      // a fragment waits with its mass turned negative
+      const whole = built.from[i]
+      if (whole) {
+        stat[s + 23] = whole
+        if (!stat[whole * 24 + 23]) stat[whole * 24 + 23] = -i
+        dyn[o + 3] *= -1
+        dyn[o + 1] = dyn[o + 9] = -63
+      }
       if (built.mass[i] > 0) big = Math.max(big, built.com[i * 4 + 3])
     }
     // a few large pieces must not make everybody search far: they look for the others themselves
@@ -138,8 +154,7 @@ export class Solver implements DustInputs {
     const points = built.points.slice()
     for (let i = 0; i < N; i++) for (let p = built.pointStart[i]; p < built.pointStart[i + 1]; p++) points[p * 4 + 3] = i
     const slots = built.pointStart[N] * 2
-    const kin = new Float32Array(N * 28)
-    for (let i = 0; i < N; i++) { kin[i * 28 + 7] = 1; kin[i * 28 + 11] = this.start[i * 16 + 1] }
+    const kin = this.still()
 
     let lo: Vec3 = options.reach?.min ?? [Infinity, 0, Infinity]
     let hi: Vec3 = options.reach?.max ?? [-Infinity, 0, -Infinity]
@@ -180,7 +195,7 @@ export class Solver implements DustInputs {
     B.near = buffer(device, 'near', N * 48 * 4)
     B.statics = buffer(device, 'statics', statics, GPUBufferUsage.UNIFORM)
     B.order = buffer(device, 'order', built.order)
-    B.stats = buffer(device, 'stats', 32)
+    B.stats = buffer(device, 'stats', STATS)
     B.emitters = this.emitters = buffer(device, 'emitters', 16 + EMITTERS * 32)
     B.emitInfo = buffer(device, 'emitInfo', EMITTERS * 4)
     B.bodyPos = this.bodyPos = buffer(device, 'bodyPos', N * 16)
@@ -199,8 +214,7 @@ export class Solver implements DustInputs {
     this.rangeGroup = device.createBindGroup({ layout: rangeLayout, entries: [{ binding: 0, resource: { buffer: this.ranges, size: 16 } }] })
 
     const make = (label: string, code: string, entries: string[]) => {
-      let src = common + code
-      for (const [k, v] of Object.entries(options.define ?? {})) src = src.replace(new RegExp(`const ${k} = [^;]*;`), `const ${k} = ${v.toFixed(8)};`)
+      const src = this.define(common + code)
       const module = shader(device, label, src)
       const used = [...src.matchAll(/@group\(0\) @binding\((\d+)\) var<(uniform|storage, read_write|storage, read)> (\w+)/g)]
       for (const entry of entries) {
@@ -234,7 +248,7 @@ export class Solver implements DustInputs {
       }
     }
     make('solve', solve, ['primal', 'dualContact', 'preload'])
-    make('move', move, ['share', 'predict', 'finish'])
+    make('move', move, ['burst', 'share', 'predict', 'finish'])
     make('contacts', contacts, ['clearGrid', 'fillGrid', 'gather', 'narrow'])
     make('link', link, ['clearLinks', 'link'])
     make('crack', crack, ['crack', 'impact'])
@@ -311,6 +325,7 @@ export class Solver implements DustInputs {
       run('link', N, 64)
     }
     next('start')
+    if (fracture && this.stepIndex % 4 === 3) run('burst', N, 64)
     run('share', N, 64)
     run('predict', N, 64)
     const start = this.built.colorStart
@@ -367,9 +382,18 @@ export class Solver implements DustInputs {
   /** Everything back to where it was built, at rest. */
   private place() {
     this.device.queue.writeBuffer(this.buffers.dyn, 0, this.start)
-    const kin = new Float32Array(this.bodies * 28)
-    for (let i = 0; i < this.bodies; i++) { kin[i * 28 + 7] = 1; kin[i * 28 + 11] = this.start[i * 16 + 1] }
-    this.device.queue.writeBuffer(this.buffers.kin, 0, kin)
+    this.device.queue.writeBuffer(this.buffers.kin, 0, this.still())
+  }
+  /** everybody at rest, fragments with their place inside the piece they are part of */
+  private still() {
+    const { com, from, count } = this.built
+    const kin = new Float32Array(count * 28)
+    for (let i = 0; i < count; i++) {
+      kin[i * 28 + 7] = 1
+      kin[i * 28 + 11] = com[i * 4 + 1]
+      if (from[i]) for (let k = 0; k < 3; k++) kin[i * 28 + 16 + k] = com[i * 4 + k] - com[from[i] * 4 + k]
+    }
+    return kin
   }
 
   private lead() {
@@ -412,6 +436,11 @@ export class Solver implements DustInputs {
     p.end()
   }
 
+  /** puts the scene's own numbers in place of the constants of a shader */
+  define(src: string) {
+    for (const [k, v] of Object.entries(this.options.define ?? {})) src = src.replace(new RegExp(`const ${k} = [^;]*;`), `const ${k} = ${v.toFixed(8)};`)
+    return src
+  }
   /** declarations that shaders working on the solver's buffers start with */
   readonly shared = common
   /** the parameters of the last substep */
@@ -511,15 +540,17 @@ export class Tape {
 export class Ears {
   readonly track: SoundTrack
   private free: GPUBuffer[] = []
+  /** what has just landed, fading, to tell a blow from things that keep grinding */
+  private recent: Hit[] = []
   pending = 0
   broken = 0
-  constructor(private device: GPUDevice, frames: number, blasts: SoundTrack['blasts']) {
-    this.track = { blasts, rumble: new Float32Array(frames), crack: new Float32Array(frames), glass: new Float32Array(frames), center: new Float32Array(frames * 3) }
+  constructor(private device: GPUDevice, private built: Built, frames: number, blasts: SoundTrack['blasts']) {
+    this.track = silence(frames, blasts)
   }
 
   listen(enc: GPUCommandEncoder, stats: GPUBuffer, frame: number): () => void {
-    const b = this.free.pop() ?? this.device.createBuffer({ size: 32, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST })
-    enc.copyBufferToBuffer(stats, 0, b, 0, 32)
+    const b = this.free.pop() ?? this.device.createBuffer({ size: STATS, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST })
+    enc.copyBufferToBuffer(stats, 0, b, 0, STATS)
     this.pending++
     return () =>
       b.mapAsync(GPUMapMode.READ).then(() => {
@@ -529,11 +560,43 @@ export class Ears {
         this.pending--
         const t = this.track
         t.rumble[frame] = u[0] / 10 // kilojoules; scaled for the ear by the caller
-        t.crack[frame] = u[1] / 1e3
+        t.crack[frame] = u[1] / 1e3 // square metres
         t.glass[frame] = u[2] / 1e4
+        t.wood[frame] = u[8] / 1e4
+        t.metal[frame] = u[9] / 1e4
         this.broken += u[3]
         const w = Math.max(1, u[7]) / 16
         t.center.set(u[7] ? [u[4] / w - 512, u[5] / w, u[6] / w - 512] : [0, 5, 0], frame * 3)
+        t.hits[frame] = this.blows(u)
       }, () => {})
+  }
+
+  /** Pieces of one slab land together and are heard as one. */
+  private blows(u: Uint32Array): Hit[] {
+    const all: (Hit & { most: number })[] = []
+    for (let k = 0; k < HITS; k++) {
+      const [joules, who, at] = u.subarray(12 + k * 3, 15 + k * 3)
+      if (joules < 5) continue
+      const id = who & 0x3ffff, mass = this.built.mass[id] || 100
+      all.push({ pos: [(at & 2047) / 4 - 256, ((at >>> 11) & 1023) / 4 - 16, (at >>> 21) / 4 - 256], energy: Math.min(joules, 400 * mass) / 1000, mass, kind: sounds[this.built.stuff[id]], most: 0 })
+    }
+    all.sort((a, b) => b.energy - a.energy)
+    const out: typeof all = []
+    for (const h of all) {
+      const near = out.find(o => (o.kind === h.kind || h.energy < o.most * 0.2) && Math.hypot(o.pos[0] - h.pos[0], o.pos[1] - h.pos[1], o.pos[2] - h.pos[2]) < 2.5)
+      if (!near) { out.push({ ...h, most: h.energy }); continue }
+      near.energy += h.energy
+      near.mass += h.mass
+    }
+    // what goes on where something has just landed is still the same blow, unless it is harder
+    const heard = out.filter(h => {
+      const last = this.recent.find(r => Math.hypot(r.pos[0] - h.pos[0], r.pos[1] - h.pos[1], r.pos[2] - h.pos[2]) < 2.5 && (r.kind === h.kind || r.energy > h.energy * 2))
+      if (last && last.energy > h.energy * 0.7) return false
+      this.recent.push({ ...h })
+      return true
+    })
+    for (const r of this.recent) r.energy *= 0.8
+    this.recent = this.recent.filter(r => r.energy > 0.02)
+    return heard.filter(h => h.energy > 0.02).sort((a, b) => b.energy - a.energy).slice(0, 12).map(({ most: _, ...h }) => h)
   }
 }

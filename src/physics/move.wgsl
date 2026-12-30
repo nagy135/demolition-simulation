@@ -2,7 +2,30 @@ const HELD = 0.8;
 // The same sideways, for towers that tip over: without it they gain speed across far too slowly. 0 = off, 0.95 = nearly
 // the true fall. A scene switches it on with `define`.
 const SIDE = 0.0;
+// What small shaking leaves of its speed in a step while a piece still stands where it was built; masonry swallows
+// vibrations. Without it a wall that nobody touches can shake itself loose after ten seconds. 1 = off, see `define`.
+const STAND = 1.0;
 @group(0) @binding(4) var<storage, read_write> kin: array<Kin>;
+
+/// Charges: a piece breaks into the fragments that were part of it, each with its share of the motion and of the blast.
+/// They wait for the moment just before neighbours are looked up again, or they would fly through things unseen.
+@compute @workgroup_size(64)
+fn burst(@builtin(global_invocation_id) g: vec3u) {
+  let i = g.x;
+  if (i >= P.count || P.step % 4u != 3u) { return; }
+  let S = stat[i];
+  if (S.e.w <= 0.0 || dyn[i].x.w >= 0.0 || S.blast.w > P.time) { return; }
+  let whole = u32(S.e.w);
+  let D = dyn[whole];
+  let r = rot(D.q, kin[i].last.xyz);
+  let v = kin[whole].v.xyz + cross(kin[whole].w.xyz, r) + rot(D.q, S.blast.xyz);
+  let spin = vec3f(rand(i * 3u), rand(i * 3u + 1u), rand(i * 3u + 2u)) * 2.0 - 1.0;
+  dyn[i] = Dyn(vec4f(D.x.xyz + r, -dyn[i].x.w), D.q, vec4f(D.x.xyz + r, 0), D.q);
+  kin[i].v = vec4f(v, kin[i].v.w);
+  kin[i].w = vec4f(spin * length(S.blast.xyz) * 0.22 / max(S.i0.w, 0.05), 0);
+  kin[i].last = vec4f(v, 0);
+  kin[i].extra = vec4f(0.1, 0, 1, 1);
+}
 
 /// Where a body would go by itself.
 @compute @workgroup_size(64)
@@ -15,7 +38,15 @@ fn predict(@builtin(global_invocation_id) g: vec3u) {
   K.q0 = D.q;
   if (D.x.w > 0.0) {
     let b = stat[i].blast;
-    if (P.fracture > 0.0 && b.w > P.time - P.h && b.w <= P.time) { K.v = vec4f(K.v.xyz + b.xyz, K.v.w); }
+    // its fragments have taken over
+    if (stat[i].e.w < 0.0 && dyn[u32(-stat[i].e.w)].x.w > 0.0 && P.step % 4u == 0u) {
+      dyn[i].x = vec4f(D.x.x, GONE - 13.0, D.x.z, 0.0);
+      dyn[i].y = dyn[i].x;
+      kin[i].v = vec4f(0, 0, 0, K.v.w);
+      kin[i].w = vec4f(0);
+      return;
+    }
+    if (stat[i].e.w == 0.0 && P.fracture > 0.0 && b.w > P.time - P.h && b.w <= P.time) { K.v = vec4f(K.v.xyz + b.xyz, K.v.w); }
     // Rubble comes to rest: what has fallen, touches something and has hardly moved for a while, among others that
     // don't move either, is left alone until something near it does.
     let around = near[i * 48u];
@@ -23,7 +54,9 @@ fn predict(@builtin(global_invocation_id) g: vec3u) {
     let calm = (around >> 31u) != 0u && fell;
     // pieces grinding in a heap crush each other's corners, which eats up their speed
     let grinds = fell && (around & 0xffffu) > 5u && length(K.v.xyz) < 3.0;
-    let v = K.v.xyz * select(select(1.0, 0.98, grinds), 0.95, calm);
+    let shakes = !fell && length(K.v.xyz) < 0.05;
+    let v = K.v.xyz * select(select(select(1.0, 0.98, grinds), 0.95, calm), STAND, shakes);
+    if (shakes) { K.w = vec4f(K.w.xyz * STAND, K.w.w); }
     K.last = vec4f(mix(K.last.xyz, v, 0.05), K.last.w);
     let still = calm && (around & 0xffffu) != 0u && length(K.last.xyz) < 0.35;
     K.last.w = select(0.0, K.last.w + P.h, still);
@@ -70,10 +103,14 @@ fn finish(@builtin(global_invocation_id) g: vec3u) {
   v *= P.damp / (1.0 + P.h * 0.0012 * length(v) / max(r, 0.05));
   w *= P.damp * (1.0 - 0.25 * P.h);
   // squeezed splinters must not leave like bullets: nothing here can throw things faster than this, sideways or up
+  // except a charge, and that only the fragments it has just thrown
+  let S = stat[i];
+  let thrown = S.e.w > 0.0 && P.time - S.blast.w < 1.5;
   let side = length(v.xz);
-  let e = P.eject;
+  let e = max(P.eject, select(0.0, length(S.blast.xyz), thrown));
+  let up = max(P.eject * 0.5, select(0.0, S.blast.y + 1.0, thrown));
   if (side > e) { v = vec3f(v.x, v.y, v.z) * vec3f((e + (side - e) * 0.6) / side, 1.0, (e + (side - e) * 0.6) / side); }
-  if (v.y > e * 0.5) { v.y = e * 0.5 + (v.y - e * 0.5) * 0.6; }
+  if (v.y > up) { v.y = up + (v.y - up) * 0.6; }
   v *= min(1.0, 60.0 / max(length(v), 1e-6));
   w *= min(1.0, 8.0 / max(r, 0.2) / max(length(w), 1e-6)); // no corner of a piece runs much faster than 8 m/s around its middle
   kin[i].extra.z = clamp(-(v.y - K.v.y) / (P.h * max(P.gravity, 0.1)), -2.0, 2.0);

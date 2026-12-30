@@ -1,11 +1,13 @@
-import { FPS, type SoundTrack, type Vec3 } from '../contracts'
+import { FPS, type Hit, type SoundTrack, type Vec3 } from '../contracts'
 import { clamp, cross, dot, len, norm, rng, sub } from '../math'
-import { makeGrains, type Grains } from './grains'
+import { loadBank, outdoors, type Bank, type Loop } from './bank'
 
 const AIR = 343 // m/s
 const AHEAD = 0.15 // seconds of sound handed over in advance, to outlast a slow picture
-const REACH = 2.6 // seconds of the longest grain
-const VOICES = 170
+const REACH = 2.2 // seconds of the longest single blow
+const VOICES = 150
+const BEDS = ['roar', 'rubble', 'trickle', 'ground'] as const
+type Bed = (typeof BEDS)[number]
 
 /** One uninterrupted stretch of playing. Anything else (a seek, a pause, another speed) ends it and starts a new one. */
 interface Take {
@@ -13,24 +15,35 @@ interface Take {
   air: BiquadFilterNode
   dull: BiquadFilterNode
   level: GainNode
-  voices: Set<AudioBufferSourceNode>
+  voices: Set<AudioScheduledSourceNode>
+  beds: Record<Bed, AudioParam>
+  birds: AudioParam
+  /** context time up to which the beds have been told how loud to be */
+  told: number
   speed: number
   /** simulated time at context time 0, for this speed */
   origin: number
   frame: number
-  fired: Set<number>
+  volleys: number
   /** metres the sound travels; follows the camera no faster than the ear forgives */
   distance: number
   clock: number
 }
+type Blow = { pos: Vec3; time: number; n: number; charge: number }
+type Play = (list: AudioBuffer[], arrives: number, gain: number, rnd: () => number, from: Vec3, o?: { spread?: number; detune?: number; rate?: number }) => void
+
+/** Loudness of a blow by its energy; 1 is a heavy one. */
+const force = (share: number) => Math.min(1.5, share ** 0.45)
 
 export class Sound {
   private on = true
   private ctx: BaseAudioContext | null = null
   private live: AudioContext | null = null
   private master: AudioNode | null = null
-  private grains: Grains | null = null
+  private space: AudioNode | null = null
+  private bank: Bank | null = null
   private track: SoundTrack | null = null
+  private volleys: Blow[] = []
   private take: Take | null = null
   private seen = { time: -1, clock: 0 }
 
@@ -55,12 +68,23 @@ export class Sound {
     if (track === this.track) return
     this.cut()
     this.track = track
+    // Charges a few hundredths of a second apart are one bang to the ear, only a fatter one.
+    this.volleys = []
+    for (const b of [...(track?.blasts ?? [])].sort((a, b) => a.time - b.time)) {
+      const v = this.volleys.at(-1)
+      if (!v || b.time - v.time > 0.028) this.volleys.push({ pos: [...b.pos], time: b.time, n: 1, charge: b.charge || 1 })
+      else {
+        v.n++
+        v.charge += b.charge || 1
+        for (let i = 0; i < 3; i++) v.pos[i] += (b.pos[i] - v.pos[i]) / v.n
+      }
+    }
   }
 
   /** `time`: the moment shown. `ear`: where the camera is, `facing`: where it looks. */
   update(time: number, playing: boolean, speed: number, ear: Vec3, facing?: Vec3) {
-    const { ctx, track, grains, seen } = this
-    if (!ctx || !grains || !track) return
+    const { ctx, track, bank, seen } = this
+    if (!ctx || !bank || !track) return
     const clock = ctx.currentTime
     if (time !== seen.time) {
       seen.time = time
@@ -68,7 +92,7 @@ export class Sound {
     }
     if (!this.on || !playing || !(speed > 0) || (this.live && this.live.state !== 'running')) return this.cut()
     // The picture stands still although it is meant to play: the simulation has been caught up with, or it ended.
-    if (clock - seen.clock > 0.2) return this.cut(0.25)
+    if (clock - seen.clock > 0.2) return this.cut(0.5)
 
     let take = this.take
     if (take) {
@@ -81,26 +105,26 @@ export class Sound {
     const f = clamp(Math.floor(time * FPS), 0, track.rumble.length - 1)
     const at: Vec3 = [track.center[f * 3] || 0, track.center[f * 3 + 1] || 0, track.center[f * 3 + 2] || 0]
     const distance = len(sub(at, ear))
-    take ??= this.start(ctx, time, clock, speed, distance)
+    take ??= this.start(ctx, bank, time, clock, speed, distance)
     const slew = 0.35 * AIR * speed * (clock - take.clock)
     take.clock = clock
     take.distance += clamp(distance - take.distance, -slew, slew)
 
     // Air swallows the treble first, spreading weakens everything. Both slow down with the picture.
-    const treble = clamp(14000 / (1 + distance / 60), 900, 14000) * speed
+    const treble = clamp(15000 / (1 + distance / 70), 900, 15000) * speed
     take.air.frequency.setTargetAtTime(treble, clock, 0.05)
-    take.dull.frequency.setTargetAtTime(Math.min(treble * 1.8, 16000), clock, 0.05)
+    take.dull.frequency.setTargetAtTime(Math.min(treble * 1.8, 18000), clock, 0.05)
     take.level.gain.setTargetAtTime(Math.min(1.7, (95 / (distance + 28)) ** 0.85), clock, 0.05)
 
     const right = facing ? norm(cross(facing, [0, 1, 0])) : null
     const now = take.origin + clock * speed
     const horizon = now + AHEAD * speed
     const delay = take.distance / AIR
-    const play = (list: AudioBuffer[], arrives: number, gain: number, rnd: () => number, from: Vec3, spread = 0, detune = 0.25) => {
+    const play: Play = (list, arrives, gain, rnd, from, { spread = 0, detune = 0.2, rate: base = 1 } = {}) => {
       const buffer = list[Math.floor(rnd() * list.length)]
-      const rate = Math.pow(2, (rnd() * 2 - 1) * detune)
+      const rate = base * Math.pow(2, (rnd() * 2 - 1) * detune)
       const side = rnd() * 2 - 1
-      if (gain < 0.0015) return
+      if (gain < 0.004) return
       let when = clock + (arrives - now) / speed
       let offset = 0
       if (when < clock) {
@@ -108,7 +132,7 @@ export class Sound {
         when = clock
         if (offset > buffer.duration - 0.02) return
       }
-      if (take.voices.size > VOICES && gain < 0.25) return
+      if (take.voices.size > (gain < 0.45 ? VOICES : VOICES * 1.5)) return
       const s = new AudioBufferSourceNode(ctx, { buffer, playbackRate: speed * rate })
       const g = new GainNode(ctx, { gain: offset ? 0 : gain })
       if (offset) g.gain.setTargetAtTime(gain, when, 0.008)
@@ -128,85 +152,136 @@ export class Sound {
       s.start(when, offset)
     }
 
-    track.blasts.forEach((b, i) => {
-      if (take.fired.has(i)) return
-      const d = len(sub(b.pos, ear))
-      const arrives = b.time + (d - distance) / AIR + delay
-      if (arrives > horizon) return
-      take.fired.add(i)
-      if (arrives < now - REACH) return
+    for (; take.volleys < this.volleys.length; take.volleys++) {
+      const i = take.volleys, v = this.volleys[i]
+      const d = len(sub(v.pos, ear))
+      const arrives = v.time + (d - distance) / AIR + delay
+      if (arrives > horizon) break
+      if (arrives < now - 7) continue
       const rnd = rng(i * 104729 + 17)
-      const strength = clamp(Math.cbrt((b.charge || 1) / 2), 0.45, 1.5) * (0.8 + 0.4 * rnd())
-      play(grains.crack, arrives, 1.15 * strength, rnd, b.pos, 0, 0.3)
-      // Farther away the houses around are as near as the charge.
-      play(grains.echo, arrives, strength * 0.42 * Math.sqrt((d + 40) / 140), rnd, b.pos, 0, 0.12)
-    })
+      const strength = clamp(Math.cbrt(v.charge / v.n / 2), 0.5, 1.4) * Math.min(1.7, v.n ** 0.3)
+      play(bank.shot, arrives, strength * (i ? 0.55 + 0.9 * rnd() ** 2 : 1.6), rnd, v.pos, { detune: 0.22 })
+      // The hills and houses answer once to the lot of them, and again if it goes on.
+      const last = this.volleys.findLastIndex((w, k) => k < i && w.n > 0 && v.time - w.time > 0.45)
+      const first = i === 0 || v.time - this.volleys[i - 1].time > 0.3
+      if (first || (last >= 0 && Math.floor(v.time / 0.6) !== Math.floor(this.volleys[i - 1].time / 0.6)))
+        play(bank.echo, arrives + 0.05, 0.24 * strength * Math.sqrt((d + 60) / 110), rnd, v.pos, { detune: 0.1 })
+    }
 
-    for (; take.frame < track.rumble.length && take.frame / FPS + delay < horizon; take.frame++)
-      this.frame(track, grains, take.frame, take.frame / FPS + delay, play)
+    for (; take.frame < track.rumble.length && take.frame / FPS + delay < horizon; take.frame++) {
+      const heard = take.frame / FPS + delay
+      if (heard > now - REACH) this.frame(track, bank, take.frame, heard, play)
+      const when = clock + (heard - now) / speed
+      if (when > take.told + 0.005) {
+        const loud = this.beds(track, take.frame)
+        for (const b of BEDS) take.beds[b].linearRampToValueAtTime(loud[b], when)
+        take.birds.linearRampToValueAtTime(loud.birds, when)
+        take.told = when
+      }
+    }
   }
 
   // -------------------------------------------------------------------------------------------------------------
 
-  /** Turns one recorded frame into grains: the same ones each time the frame is played. */
-  private frame(
-    { rumble, crack, glass, center, blasts }: SoundTrack,
-    grains: Grains,
-    f: number,
-    at: number,
-    play: (list: AudioBuffer[], at: number, gain: number, rnd: () => number, from: Vec3, spread?: number, detune?: number) => void,
-  ) {
-    // What has been set moving goes on for a while: the ground for a second, loose debris for several.
-    let shaking = 0
-    let loose = 0
-    for (let k = 0; k < 170 && k <= f; k++) {
-      const r = rumble[f - k]
-      shaking = Math.max(shaking, r * Math.exp(-k / 20))
-      loose = Math.max(loose, (r + crack[f - k] * 0.3) * Math.exp(-k / 52))
-    }
-    const r = Math.min(rumble[f], 2)
-    const c = Math.min(crack[f], 2)
-    const g = Math.min(glass[f], 2)
-    if (loose < 1e-5 && c + g < 1e-5) return
+  /** Single blows of one recorded frame: the same ones each time it is played. */
+  private frame({ hits, heavy, rumble, crack, glass, wood, metal, center }: SoundTrack, bank: Bank, f: number, at: number, play: Play) {
     const rnd = rng(f * 7919 + 13)
-    const from: Vec3 = [center[f * 3] || 0, center[f * 3 + 1] || 0, center[f * 3 + 2] || 0]
+    const middle: Vec3 = [center[f * 3] || 0, center[f * 3 + 1] || 0, center[f * 3 + 2] || 0]
+    const when = () => at + rnd() / FPS
+    const room = { great: 3, small: 3 } // more can't be told apart in one frame
+    for (const h of hits[f] ?? []) {
+      const share = h.energy / heavy
+      if (room[share > 0.08 ? 'great' : 'small']-- > 0) this.land(bank, h, share, when, rnd, play)
+    }
+    // Many tonnes stopping at once: one great blow over all the single ones.
+    let before = 0
+    for (let k = 2; k <= 14 && k <= f; k++) before = Math.max(before, rumble[f - k])
+    const jump = Math.min(rumble[f], 1.2) - before * 1.25
+    if (jump > 0.12 && rumble[f] > 0.4 && !(rumble[f - 1] - before * 1.25 > 0.12 && rumble[f - 1] > 0.4)) {
+      const g = Math.min(1.5, 1.9 * rumble[f])
+      play(bank.slam, at, g, rnd, middle, { rate: 0.7, detune: 0.08 })
+      play(bank.soft, at, g, rnd, middle, { rate: 0.55, detune: 0.08 })
+    }
     const some = (rate: number, make: () => void) => {
       for (let n = Math.floor(rate + rnd()); n > 0; n--) make()
     }
-    const when = () => at + rnd() / FPS
     /** Few loud ones among many quiet ones. */
-    const size = () => Math.min(3, rnd() ** -0.5) * 0.5
-    const R = 0.78 * Math.sqrt(r)
-    const C = 0.6 * Math.sqrt(c)
-    const G = 0.75 * Math.sqrt(g)
-    const S = 0.85 * Math.sqrt(Math.min(shaking, 2))
-
-    some(shaking > 1e-4 ? 0.45 : 0, () => play(grains.rumble, when(), S * (0.08 + 0.08 * rnd()), rnd, from, 10, 0.3))
-    some(0.75 * Math.min(1, 2.5 * R), () => play(grains.grind, when(), R * 0.13 * size(), rnd, from, 22, 0.5))
-    some(0.24 * r, () => play(grains.slab, when(), R * 0.34 * size(), rnd, from, 22, 0.4))
-    some(0.4 * R, () => play(grains.large, when(), R * 0.2 * size(), rnd, from, 25, 0.3))
-    some(1.1 * R, () => play(grains.mid, when(), R * 0.24 * size(), rnd, from, 28, 0.3))
-    some(1.5 * R, () => play(grains.small, when(), R * 0.2 * size(), rnd, from, 32, 0.3))
-    some(2.1 * C, () => play(grains.snap, when(), C * 0.26 * size(), rnd, from, 25, 0.35))
-    some(1.1 * G, () => play(grains.glass, when(), G * 0.24 * size(), rnd, from, 30, 0.3))
-    some(0.75 * Math.min(1, loose * 12) ** 0.5, () => play(grains.trickle, when(), 0.08 * Math.min(1, loose * 3) ** 0.4 * size(), rnd, from, 30, 0.4))
-
-    // A sudden jump is one heavy blow, heard on time.
-    let before = 0
-    for (let k = 1; k <= 12 && k <= f; k++) before = Math.max(before, rumble[f - k])
-    const jump = r - before * 1.3
-    if (jump > 0.03) play(blasts.length ? grains.slab : grains.thud, at, Math.min(1.2, 1.25 * Math.sqrt(jump)), rnd, from, 4, 0.12)
+    const size = () => Math.min(3.4, rnd() ** -0.7) * 0.36
+    const c = Math.min(crack[f], 1.2), w = Math.min(wood[f], 1.2), m = Math.min(metal[f], 1.2), g = Math.min(glass[f], 1.2)
+    some(0.55 * c, () => play(bank.crunch, when(), 0.75 * Math.sqrt(c) * size(), rnd, middle, { spread: 10, detune: 0.35 }))
+    some(0.6 * w, () => play(bank.snap, when(), 0.75 * Math.sqrt(w) * size(), rnd, middle, { spread: 10, detune: 0.3 }))
+    some(0.35 * m, () => play(bank.metal, when(), 0.45 * Math.sqrt(m) * size(), rnd, middle, { spread: 10, detune: 0.3 }))
+    some(0.6 * g, () => play(bank.glass, when(), 0.7 * Math.sqrt(g) * size(), rnd, middle, { spread: 10, detune: 0.2 }))
   }
 
-  private start(ctx: BaseAudioContext, time: number, clock: number, speed: number, distance: number): Take {
+  private land(bank: Bank, h: Hit, share: number, when: () => number, rnd: () => number, play: Play) {
+    const t = when(), g = force(share)
+    /** heavier things sound lower */
+    const by = (kg: number) => clamp((h.mass / kg) ** -0.1, 0.72, 1.35)
+    if (h.kind === 'wood') {
+      play(bank.wood, t, g * 0.95, rnd, h.pos, { rate: by(60) })
+      if (share > 0.06) play(bank.soft, t, g * 0.5, rnd, h.pos, { rate: by(200) })
+    } else if (h.kind === 'tile') {
+      play(bank.tile, t, g * 0.8, rnd, h.pos, { rate: by(12) })
+      if (share > 0.025) play(bank.grit, t + 0.02, g * 0.6, rnd, h.pos)
+    } else if (h.kind !== 'stone') play(bank[h.kind], t, g * 0.7, rnd, h.pos, { rate: by(40) })
+    else if (share > 0.12) {
+      play(bank.slam, t, g * 1.7, rnd, h.pos, { rate: by(1200), detune: 0.12 })
+      if (share > 0.4) play(bank.crunch, t + 0.01, g * 0.5, rnd, h.pos, { rate: 0.85 })
+    } else if (share > 0.022) {
+      play(bank.stone, t, g * 0.65, rnd, h.pos, { rate: by(200) * 0.72 })
+      play(bank.soft, t, g * 0.95, rnd, h.pos, { rate: by(300) * 0.9 })
+      play(bank.crunch, t + 0.01, g * 0.4, rnd, h.pos, { rate: by(200) })
+      play(bank.grit, t + 0.03, g * 0.4, rnd, h.pos)
+    } else play(bank.stone, t, g * 0.85, rnd, h.pos, { rate: by(80) })
+  }
+
+  /** What goes on for longer than a blow. Things set moving keep on for a while: loose debris for several seconds. */
+  private beds({ rumble, crack }: SoundTrack, f: number) {
+    // One thing landing is heard by itself; it takes many, one after the other, to make a roar.
+    let falling = 0, loose = 0, shaking = 0, all = 0
+    for (let k = 0; k < 200 && k <= f; k++) {
+      const c = Math.min(crack[f - k], 1.2)
+      const e = Math.min(rumble[f - k], 1.2) ** 2.2 + 0.09 * c * c
+      if (k < 9) falling += e / 9
+      shaking += (e * Math.exp(-k / 18)) / 18
+      loose += (e * Math.exp(-k / 14)) / 14
+      all += (e * Math.exp(-k / 45)) / 45
+    }
+    const begun = this.volleys.length ? f / FPS >= this.volleys[0].time : all > 0.05
+    return {
+      roar: Math.min(0.62, 1.5 * falling ** 0.9),
+      rubble: Math.min(0.42, 0.95 * loose ** 0.85),
+      trickle: 0.4 * all ** 0.6,
+      ground: Math.min(0.75, 1.7 * shaking ** 0.9),
+      birds: begun ? 0.1 * Math.max(0, 1 - all * 50) : 0.5, // they fall silent for a good while
+    }
+  }
+
+  private start(ctx: BaseAudioContext, bank: Bank, time: number, clock: number, speed: number, distance: number): Take {
     const out = new GainNode(ctx, { gain: 0 })
     out.gain.setTargetAtTime(1, clock, 0.004)
     const level = new GainNode(ctx, { gain: 1 })
     const air = new BiquadFilterNode(ctx, { type: 'lowpass', Q: -3 })
     const dull = new BiquadFilterNode(ctx, { type: 'lowpass', Q: -3 })
-    air.connect(dull).connect(level).connect(out).connect(this.master!)
+    air.connect(dull).connect(level).connect(out)
+    out.connect(this.master!)
+    level.connect(new GainNode(ctx, { gain: 1 })).connect(this.space!)
+    const voices = new Set<AudioScheduledSourceNode>()
+    const run = ({ buffer, from, to }: Loop, rate: number, into: AudioNode) => {
+      const s = new AudioBufferSourceNode(ctx, { buffer, loop: true, loopStart: from, loopEnd: to, playbackRate: rate })
+      const g = new GainNode(ctx, { gain: 0 })
+      s.connect(g).connect(into)
+      g.gain.setValueAtTime(0, clock)
+      s.start(clock, from + (Math.max(0, time) % (to - from)))
+      s.onended = () => g.disconnect()
+      voices.add(s)
+      return g.gain
+    }
+    const beds = Object.fromEntries(BEDS.map(b => [b, run(bank[b], speed, air)])) as Take['beds']
+    const birds = run(bank.air, 1, out)
     const frame = Math.max(0, Math.floor((time - distance / AIR - REACH) * FPS))
-    return (this.take = { out, air, dull, level, voices: new Set(), speed, origin: time - clock * speed, frame, fired: new Set(), distance, clock })
+    return (this.take = { out, air, dull, level, voices, beds, birds, told: clock, speed, origin: time - clock * speed, frame, volleys: 0, distance, clock })
   }
 
   /** Down to silence within hundredths of a second: fast enough to be a cut, slow enough not to click. */
@@ -217,10 +292,15 @@ export class Sound {
     const t = ctx.currentTime
     take.out.gain.cancelScheduledValues(t)
     take.out.gain.setTargetAtTime(0, t, seconds / 3)
+    take.level.gain.cancelScheduledValues(t)
+    take.level.gain.setTargetAtTime(0, t, seconds / 3)
     const end = t + seconds * 3
     for (const v of take.voices) v.stop(end)
     const last = new ConstantSourceNode(ctx, { offset: 0 })
-    last.onended = () => take.out.disconnect()
+    last.onended = () => {
+      take.out.disconnect()
+      take.level.disconnect()
+    }
     last.connect(take.out)
     last.start(t)
     last.stop(end)
@@ -234,15 +314,20 @@ export class Sound {
 
   private open(ctx: BaseAudioContext) {
     this.ctx = ctx
-    // A recorder's limiter: the first crack pushes everything down, the rumble comes up behind it.
-    const limit = new DynamicsCompressorNode(ctx, { threshold: -9, knee: 8, ratio: 4, attack: 0.003, release: 0.25 })
-    const curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 1.5) / Math.tanh(1.5))
-    const clip = new WaveShaperNode(ctx, { curve })
-    const trim = new GainNode(ctx, { gain: 0.62 })
-    limit.connect(trim).connect(clip).connect(ctx.destination)
-    this.master = limit
-    this.loaded = makeGrains(ctx.sampleRate).then(g => void (this.grains = g))
+    // A recorder on the street: the first bang drives it into its limits, then the roar comes up behind it.
+    const floor = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 24, Q: -3 })
+    const glue = new DynamicsCompressorNode(ctx, { threshold: -10, knee: 8, ratio: 2, attack: 0.015, release: 0.2 })
+    const curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 1.8) / Math.tanh(1.8))
+    const drive = new GainNode(ctx, { gain: 0.52 })
+    const clip = new WaveShaperNode(ctx, { curve, oversample: '2x' })
+    const trim = new GainNode(ctx, { gain: 0.95 })
+    floor.connect(glue).connect(drive).connect(clip).connect(trim).connect(ctx.destination)
+    this.master = floor
+    const space = new ConvolverNode(ctx, { buffer: outdoors(ctx, rng(5)), disableNormalization: true })
+    space.connect(new GainNode(ctx, { gain: 0.26 })).connect(floor)
+    this.space = space
+    this.loaded = loadBank(ctx).then(b => void (this.bank = b), e => console.warn('No sound:', e))
   }
-  /** Resolves when the sounds have been computed. */
+  /** Resolves when the sounds have been read. */
   loaded: Promise<void> = Promise.resolve()
 }

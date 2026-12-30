@@ -10,7 +10,7 @@ export const TUNING = {
   /** momentum that emitted dust gives to the air, relative to its own */
   emitDrag: 2.5,
   /** pull on dust-laden air, 1 = as heavy as it is */
-  weight: 0.8,
+  weight: 0.9,
   /** upward acceleration per kg/m3 of freshly released dust, m/s2: heat of the blast and of the friction */
   warmth: 5,
   /** how fast that warmth is lost */
@@ -18,17 +18,20 @@ export const TUNING = {
   /** vorticity confinement, 0 .. 0.5 */
   swirl: 0.22,
   /** random stirring inside the cloud */
-  stir: 0.5,
+  stir: 0.25,
+  /** speed of the eddies too small for the air's grid, relative to the shear across a cell that feeds them; for cells
+   *  of 27 cm, more in larger ones */
+  eddies: 1.3,
+  /** seconds in which such eddies die down when nothing feeds them any more */
+  calm: 1.6,
   /** sinking speed of the grains, m/s */
-  settle: 0.12,
-  /** share of the dust that falls out per second while it is fresh */
-  fallout: 0.02,
-  /** the same once it is old. Real clouds stay for minutes; this lets the rubble be seen before the film ends */
-  clearing: 2,
-  /** seconds after its release from which dust counts as old; fully so 1.6 times later */
-  old: 2.7,
-  /** kg/m3 that stay in the air as a veil */
-  veil: 0.0003,
+  settle: 0.06,
+  /** share of the dust that falls out per second */
+  fallout: 0.03,
+  /** the same where it is dense, per kg/m3: grains that are close together form clumps, which drop */
+  crowd: 0.45,
+  /** how uneven fresh dust comes out, 0 .. 1 */
+  clumps: 1.2,
   /** friction of the ground */
   ground: 0.03,
   /** V-cycles per step */
@@ -43,8 +46,9 @@ struct U {
   wind: vec3f, time: f32,
   solidDrag: f32, emitDrag: f32, weight: f32, warmth: f32,
   cooling: f32, swirl: f32, stir: f32, settle: f32,
-  fallout: f32, ground: f32, bodies: u32, clearing: f32,
-  old: f32, veil: f32, pad0: f32, pad1: f32,
+  fallout: f32, ground: f32, bodies: u32, eddies: f32,
+  calm: f32, clumps: f32, fine: f32, crowd: f32,
+  gen: vec4f, // how strong the two generations of small eddies are, and which of them starts anew
 }
 const E = array<vec3f, 3>(vec3f(.5, 0, 0), vec3f(0, .5, 0), vec3f(0, 0, .5));
 fn windAt(y: f32) -> vec3f { return u.wind * clamp(.35 + .28 * log(max(y, .3)), 0., 1.6); }
@@ -66,6 +70,12 @@ const STENCIL = /* wgsl */ `
 struct L { n: vec3i, pad: i32 }
 `
 
+/** Solid box, half sizes, turned about y. */
+type Solid = { c: Vec3; h: Vec3; yaw: number }
+
+/** Bricks along x in one row of an indirect dispatch */
+export const ROW = 256
+
 interface Level { n: Vec3; u: GPUBuffer; p: GPUBuffer; b: GPUBuffer; red: Kernel; black: Kernel; down?: Kernel; up?: Kernel }
 
 export class DustSim {
@@ -81,29 +91,50 @@ export class DustSim {
   private odd = false
   private time = 0
   private started = false
+  private steps = 0
   readonly velocity: GPUTexture
   readonly tuning: DustTuning
+  /** cells of the dust, two for each of the air along every side */
+  readonly fine: Vec3
+  /** The dust is only computed where there is some, or may be soon: in bricks of 8^3 of its cells. Their number, then
+   *  their places. */
+  readonly list: GPUBuffer
+  readonly bricks: Vec3
+  /** for indirect dispatches in rows of ROW: eight workgroups per brick, and from byte 16 on one per brick */
+  readonly args: GPUBuffer
 
-  /** kg/m3 in x, warmth in y */
+  /** kg/m3 */
   get dust() { return this.dustTex[this.odd ? 1 : 0] }
   get dustPair() { return this.dustTex }
 
-  constructor(private device: GPUDevice, readonly domain: DustDomain, private inputs: DustInputs, tuning: Partial<DustTuning> = {}) {
+  constructor(private device: GPUDevice, readonly domain: DustDomain, private inputs: DustInputs, tuning: Partial<DustTuning> = {}, readonly solids: Solid[] = []) {
     this.tuning = { ...TUNING, ...tuning }
     const n = (this.cells = domain.cells)
     const half = n.map(x => x / 2)
     const count = n[0] * n[1] * n[2]
     const own = <T extends { destroy(): void }>(x: T) => (this.owned.push(x), x)
-    const f2 = halfFormat(device, 2)
-    this.u = own(buffer(device, 'dust sim', 128, GPUBufferUsage.UNIFORM))
+    const f1 = halfFormat(device, 1), f2 = halfFormat(device, 2)
+    const N = (this.fine = n.map(x => x * 2) as Vec3)
+    const B = (this.bricks = n.map(x => x / 4) as Vec3)
+    const nb = B[0] * B[1] * B[2]
+    this.u = own(buffer(device, 'dust sim', 144, GPUBufferUsage.UNIFORM))
     this.couple = own(buffer(device, 'dust coupling', (count / 8) * 16))
     this.source = own(buffer(device, 'dust source', count * 4))
+    const still = own(buffer(device, 'dust solids', this.still(solids)))
     const V = own(volume(device, 'air', n, 'rgba16float'))
     const T = own(volume(device, 'air 2', n, 'rgba16float'))
     const W = own(volume(device, 'air 3', n, 'rgba16float'))
     const F = own(volume(device, 'force', n, 'rgba16float'))
     const C = own(volume(device, 'coupling', half, 'rgba16float'))
-    const D = [0, 1, 2].map(i => own(volume(device, `dust ${i}`, n, f2)))
+    const D = [0, 1, 2].map(i => own(volume(device, `dust ${i}`, N, f1)))
+    const mean = own(volume(device, 'dust mean', n, f1)) // the same in the cells of the air
+    const fresh = own(volume(device, 'dust fresh', n, f1)) // kg/m3 released in this step
+    const G = [0, 1].map(i => own(volume(device, `gas ${i}`, n, f2))) // warmth, and the speed of small eddies
+    const X = [0, 1].map(i => [0, 1].map(k => own(volume(device, `way ${i}${k}`, n, 'rgba16float'))))
+    const curls = own(this.curls())
+    this.list = own(buffer(device, 'dust list', (nb + 1) * 4))
+    this.args = own(buffer(device, 'dust args', 32, GPUBufferUsage.INDIRECT))
+    const dusty = own(buffer(device, 'dust there', nb * 4)), around = own(buffer(device, 'dust around', nb * 4)), age = own(buffer(device, 'dust age', nb * 4))
     this.velocity = V
     this.dustTex = [D[0], D[1]]
     const noise = own(this.noise())
@@ -159,7 +190,9 @@ struct Em { count: u32, a: u32, b: u32, c: u32, e: array<Emitter> }
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) g: vec3u) {
   if (g.x >= min(em.count, ${EMITTERS}u)) { return; }
   let e = em.e[g.x];
-  let p = (e.pos - u.min) / u.h;
+  // Released at any time within the step, or fast jets would come out in slices.
+  let born = fract(sin(f32(g.x) * 12.9898 + u.time * 78.233) * 43758.5453);
+  let p = (e.pos + clamp(e.vel, vec3f(-30), vec3f(30)) * u.dt * born - u.min) / u.h;
   if (!(e.mass > 0.) || any(p < vec3f(0)) || any(p >= u.dims)) { return; }
   let H = 2. * u.h;
   add(p * .5, e.radius / H, e.mass / (H * H * H) / 1.2 * u.emitDrag, clamp(e.vel, vec3f(-70), vec3f(70)));
@@ -181,11 +214,13 @@ struct Em { count: u32, a: u32, b: u32, c: u32, e: array<Emitter> }
 }`),
       couple: kernel('dust couple', {
         '<storage, read> Q: array<vec4i>': { buffer: this.couple },
+        '<storage, read> solid: array<f32>': { buffer: still },
         'C: texture_storage_3d<rgba16float, write>': C.createView(),
       }, /* wgsl */ `
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
   let n = vec3u(u.dims * .5);
-  textureStore(C, g, vec4f(Q[g.x + n.x * (g.y + n.y * g.z)]) / 4096.);
+  let i = g.x + n.x * (g.y + n.y * g.z);
+  textureStore(C, g, vec4f(Q[i]) / 4096. + vec4f(0, 0, 0, solid[i]));
 }`),
       curl: kernel('dust curl', {
         'V: texture_3d<f32>': V.createView(),
@@ -205,7 +240,8 @@ fn f(p: vec3f, c: u32) -> f32 { return textureSampleLevel(V, lin, (p + E[c]) / u
       force: kernel('dust force', {
         'W: texture_3d<f32>': T.createView(),
         'V: texture_3d<f32>': V.createView(),
-        'D: texture_3d<f32>': D[0].createView(),
+        'D: texture_3d<f32>': mean.createView(),
+        'G: texture_3d<f32>': G[1].createView(),
         'N: texture_3d<f32>': noise.createView(),
         'lin: sampler': lin,
         'wrap: sampler': wrap,
@@ -214,7 +250,7 @@ fn f(p: vec3f, c: u32) -> f32 { return textureSampleLevel(V, lin, (p + E[c]) / u
 fn m(p: vec3i) -> f32 { return textureLoad(W, clamp(p, vec3i(0), vec3i(u.dims) - 1), 0).w; }
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
   let i = vec3i(g);
-  let d = textureLoad(D, i, 0).xy;
+  let d = vec2f(textureLoad(D, i, 0).x, textureLoad(G, i, 0).x);
   let w = textureLoad(W, i, 0);
   let x = vec3i(1, 0, 0); let y = vec3i(0, 1, 0); let z = vec3i(0, 0, 1);
   let gr = vec3f(m(i + x) - m(i - x), m(i + y) - m(i - y), m(i + z) - m(i - z));
@@ -422,65 +458,236 @@ fn at(q: vec3i, m: vec3i) -> f32 {
   textureStore(O, g, vec4f(windAt((f32(g.y) + .5) * u.h), 0));
 }`)
 
-    // Dust
-    const TRACE = VEL + /* wgsl */ `
-fn trace(p: vec3f, s: f32) -> vec3f { // where the grains at p came from (s > 0) or go to
-  let k = s * u.dt / u.h;
-  let fall = vec3f(0, u.settle, 0);
-  let a = vel(p) - fall;
-  return p - k * (vel(p - .5 * k * a) - fall);
-}
-`
-    const advectArgs = (from: GPUTexture): Args => ({
-      '<uniform> u: U': u, 'V: texture_3d<f32>': V.createView(), 'D: texture_3d<f32>': from.createView(), 'lin: sampler': lin,
-      [`O: texture_storage_3d<${f2}, write>`]: D[2].createView(),
+    // What goes along with the air: warmth, eddies too small for its grid, and the pattern of those eddies
+    const gasArgs = (o: number): Args => ({
+      '<uniform> u: U': u, 'V: texture_3d<f32>': V.createView(), 'W: texture_3d<f32>': T.createView(), 'G: texture_3d<f32>': G[o].createView(), 'S: texture_3d<f32>': fresh.createView(), 'lin: sampler': lin,
+      [`O: texture_storage_3d<${f2}, write>`]: G[1 - o].createView(),
     })
-    const correctArgs = (from: GPUTexture, to: GPUTexture): Args => ({
-      '<uniform> u: U': u, 'V: texture_3d<f32>': V.createView(), 'D: texture_3d<f32>': from.createView(), 'T: texture_3d<f32>': D[2].createView(), 'lin: sampler': lin,
-      '<storage, read> S: array<u32>': { buffer: this.source },
-      [`O: texture_storage_3d<${f2}, write>`]: to.createView(),
-    })
-    this.k.dust = new Kernel(device, 'dust advect', advectArgs(D[0]), U + TRACE + /* wgsl */ `
-@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
-  let b = trace(vec3f(g) + .5, 1.);
-  let in = all(b > vec3f(0)) && all(b < u.dims);
-  textureStore(O, g, vec4f(select(vec2f(0), textureSampleLevel(D, lin, b / u.dims, 0.).xy, in), 0, 0));
-}`)
-    this.k.dust2 = new Kernel(device, 'dust correct', correctArgs(D[0], D[1]), U + TRACE + /* wgsl */ `
+    this.k.gas = new Kernel(device, 'dust gas', gasArgs(0), U + VEL + /* wgsl */ `
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
   let p = vec3f(g) + .5;
+  let k = u.dt / u.h;
+  let b = p - k * vel(p - .5 * k * vel(p));
+  let d = select(vec2f(0), textureSampleLevel(G, lin, b / u.dims, 0.).xy, all(b > vec3f(0)) && all(b < u.dims));
+  let shear = textureLoad(W, g, 0).w * u.h;
+  textureStore(O, g, vec4f(min(d.x * exp(-u.dt * u.cooling) + textureLoad(S, g, 0).x, 50.), max(d.y * exp(-u.dt / u.calm), min(shear, 12.)), 0, 0));
+}`)
+    const wayArgs = (o: number): Args => ({
+      '<uniform> u: U': u, 'V: texture_3d<f32>': V.createView(), 'X0: texture_3d<f32>': X[o][0].createView(), 'X1: texture_3d<f32>': X[o][1].createView(), 'lin: sampler': lin,
+      'O0: texture_storage_3d<rgba16float, write>': X[1 - o][0].createView(), 'O1: texture_storage_3d<rgba16float, write>': X[1 - o][1].createView(),
+    })
+    this.k.way = new Kernel(device, 'dust way', wayArgs(0), U + VEL + /* wgsl */ `
+@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) { // metres gone since the pattern was laid out
+  let p = vec3f(g) + .5;
+  let k = u.dt / u.h;
+  let b = p - k * vel(p - .5 * k * vel(p));
+  let q = clamp(b, vec3f(.5), u.dims - .5) / u.dims;
+  let s = (p - b) * u.h;
+  textureStore(O0, g, vec4f(s + u.gen.z * textureSampleLevel(X0, lin, q, 0.).xyz, 0));
+  textureStore(O1, g, vec4f(s + u.gen.w * textureSampleLevel(X1, lin, q, 0.).xyz, 0));
+}`)
+    this.k.fresh = kernel('dust fresh', {
+      '<storage, read> S: array<u32>': { buffer: this.source }, [`O: texture_storage_3d<${f1}, write>`]: fresh.createView(),
+    }, /* wgsl */ `
+@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
   let n = vec3u(u.dims);
-  let b = trace(p, 1.);
-  var d = textureLoad(T, g, 0).xy;
+  textureStore(O, g, vec4f(f32(S[g.x + n.x * (g.y + n.y * g.z)]) / 65536. / (u.h * u.h * u.h), 0, 0, 0));
+}`)
+
+    // Which bricks have dust, or will be reached by some in this step
+    const BRICKS = `const B = vec3i(${B.join(', ')});\nfn at(b: vec3i) -> u32 { return u32(b.x + B.x * (b.y + B.y * b.z)); }\n`
+    this.k.there = new Kernel(device, 'dust there', {
+      'D: texture_3d<f32>': mean.createView(), 'S: texture_3d<f32>': fresh.createView(), '<storage, read_write> there: array<u32>': { buffer: dusty },
+    }, BRICKS + /* wgsl */ `
+var<workgroup> any1: atomic<u32>;
+@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u, @builtin(workgroup_id) w: vec3u, @builtin(local_invocation_index) li: u32) {
+  if (textureLoad(D, g, 0).x > 2e-5 || textureLoad(S, g, 0).x > 0.) { atomicStore(&any1, 1u); }
+  workgroupBarrier();
+  if (li == 0u) { there[at(vec3i(w))] = atomicLoad(&any1); }
+}`)
+    this.k.around = new Kernel(device, 'dust around', { '<storage, read> there: array<u32>': { buffer: dusty }, '<storage, read_write> around: array<u32>': { buffer: around } }, BRICKS + /* wgsl */ `
+@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
+  let b = vec3i(g);
+  if (any(b >= B)) { return; }
+  var m = 0u;
+  for (var k = 0; k < 27; k++) {
+    let c = b + vec3i(k % 3, (k / 3) % 3, k / 9) - 1;
+    if (all(c >= vec3i(0)) && all(c < B)) { m |= there[at(c)]; }
+  }
+  around[at(b)] = m;
+}`)
+    this.k.list = kernel('dust list', {
+      'V: texture_3d<f32>': V.createView(), 'lin: sampler': lin, '<storage, read> around: array<u32>': { buffer: around },
+      '<storage, read_write> age: array<u32>': { buffer: age }, '<storage, read_write> list: List': { buffer: this.list },
+    }, VEL + BRICKS + /* wgsl */ `
+struct List { count: atomic<u32>, at: array<u32> }
+@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
+  let b = vec3i(g);
+  if (any(b >= B)) { return; }
+  let i = at(b);
+  var on = around[i] > 0u;
+  for (var k = 0; k < 8 && !on; k++) { // does the wind of this step bring any here?
+    let p = (vec3f(b) + vec3f(vec3i(k & 1, (k >> 1) & 1, k >> 2))) * 4.;
+    let c = vec3i(floor((p - vel(p) * u.dt / u.h) / 4.));
+    if (all(c >= vec3i(0)) && all(c < B)) { on = around[at(c)] > 0u; }
+  }
+  // once more for each of the textures that take turns after the last dust has left
+  let a = select(max(age[i], 1u) - 1u, 3u, on);
+  age[i] = a;
+  if (a > 0u) { list.at[atomicAdd(&list.count, 1u)] = i; }
+}`)
+    this.k.args = new Kernel(device, 'dust args', { '<storage, read> list: array<u32>': { buffer: this.list }, '<storage, read_write> args: array<u32, 8>': { buffer: this.args } }, /* wgsl */ `
+@compute @workgroup_size(1) fn main() {
+  let n = list[0];
+  args = array<u32, 8>(${ROW}u, (n * 8u + ${ROW - 1}u) / ${ROW}u, 1u, 0u, ${ROW}u, (n + ${ROW - 1}u) / ${ROW}u, 1u, 0u);
+}`)
+
+    // Dust
+    const TRACE = BRICKS + VEL + /* wgsl */ `
+fn place(w: vec3u, li: u32) -> vec3i { // cell of this invocation, -1 beyond the end of the list
+  let i = w.x + w.y * ${ROW}u;
+  if (i / 8u >= list[0]) { return vec3i(-1); }
+  let b = i32(list[1u + i / 8u]);
+  let s = i & 7u;
+  return vec3i(b % B.x, (b / B.x) % B.y, b / (B.x * B.y)) * 8 + 4 * vec3i(vec3u(s & 1u, (s >> 1u) & 1u, s >> 2u)) + vec3i(vec3u(li & 3u, (li >> 2u) & 3u, li >> 4u));
+}
+// Eddies too small for the grid of the air. Their pattern goes along with it, so that they wind the dust up instead of
+// shaking it; before the flow has stretched the pattern too much another one takes over, which the dust doesn't notice.
+fn eddy(p: vec3f) -> vec3f { // p in cells of the air
+  let q = p / u.dims;
+  let e = textureSampleLevel(G, lin, q, 0.).y * u.eddies;
+  if (e < .02) { return vec3f(0); }
+  let a = p * u.h - textureSampleLevel(X0, lin, q, 0.).xyz;
+  let b = p * u.h - textureSampleLevel(X1, lin, q, 0.).xyz;
+  var s = vec3f(0);
+  var L = 44. * u.h; var k = 1.;
+  for (var i = 0; i < 3; i++) {
+    s += k * (u.gen.x * textureSampleLevel(C, wrap, a / L, 0.).xyz + u.gen.y * textureSampleLevel(C, wrap, b.zxy / L + .37, 0.).yzx);
+    L *= .5; k *= .8;
+  }
+  return s * e * 1.6;
+}
+fn trace(p: vec3f, v: vec3f, s: f32) -> vec3f { // where the grains at p came from (s > 0) or go to; v: eddy and fall
+  let k = s * u.dt / u.h;
+  return p - k * (vel(p - .5 * k * (vel(p) + v)) + v);
+}
+`
+    const LIST = { '<storage, read> list: array<u32>': { buffer: this.list } }
+    const carried = (o: number): Args => ({
+      '<uniform> u: U': u, ...LIST, 'V: texture_3d<f32>': V.createView(), 'D: texture_3d<f32>': D[o].createView(), 'G: texture_3d<f32>': G[1 - o].createView(),
+      'X0: texture_3d<f32>': X[1 - o][0].createView(), 'X1: texture_3d<f32>': X[1 - o][1].createView(), 'C: texture_3d<f32>': curls.createView(), 'lin: sampler': lin, 'wrap: sampler': wrap,
+    })
+    const advectArgs = (o: number): Args => ({ ...carried(o), [`O: texture_storage_3d<${f1}, write>`]: D[2].createView() })
+    const correctArgs = (o: number): Args => ({
+      ...carried(o), 'T: texture_3d<f32>': D[2].createView(), 'S: texture_3d<f32>': fresh.createView(), 'N: texture_3d<f32>': noise.createView(),
+      [`O: texture_storage_3d<${f1}, write>`]: D[1 - o].createView(),
+    })
+    this.k.dust = new Kernel(device, 'dust advect', advectArgs(0), U + TRACE + /* wgsl */ `
+@compute @workgroup_size(64) fn main(@builtin(workgroup_id) w: vec3u, @builtin(local_invocation_index) li: u32) {
+  let g = place(w, li);
+  if (g.x < 0) { return; }
+  let p = (vec3f(g) + .5) * .5;
+  let b = trace(p, eddy(p) - vec3f(0, u.settle, 0), 1.);
+  let in = all(b > vec3f(0)) && all(b < u.dims);
+  textureStore(O, g, vec4f(select(0., textureSampleLevel(D, lin, b / u.dims, 0.).x, in), 0, 0, 0));
+}`)
+    this.k.dust2 = new Kernel(device, 'dust correct', correctArgs(0), U + TRACE + /* wgsl */ `
+@compute @workgroup_size(64) fn main(@builtin(workgroup_id) w: vec3u, @builtin(local_invocation_index) li: u32) {
+  let g = place(w, li);
+  if (g.x < 0) { return; }
+  let p = (vec3f(g) + .5) * .5;
+  let v = eddy(p) - vec3f(0, u.settle, 0);
+  let b = trace(p, v, 1.);
+  var d = textureLoad(T, g, 0).x;
   if (all(b > vec3f(1)) && all(b < u.dims - 1.)) {
-    let q = vec3i(floor(b - .5));
-    var lo = vec2f(1e9); var hi = vec2f(-1e9);
+    let q = vec3i(floor(b * 2. - .5));
+    var lo = 1e9; var hi = -1e9;
     for (var k = 0; k < 8; k++) {
-      let x = textureLoad(D, clamp(q + vec3i(k & 1, (k >> 1) & 1, k >> 2), vec3i(0), vec3i(n) - 1), 0).xy;
+      let x = textureLoad(D, clamp(q + vec3i(k & 1, (k >> 1) & 1, k >> 2), vec3i(0), B * 8 - 1), 0).x;
       lo = min(lo, x); hi = max(hi, x);
     }
-    if (hi.x > 0.) {
-      let e = trace(p, -1.);
-      let back = textureSampleLevel(T, lin, e / u.dims, 0.).xy;
-      d = clamp(d + .5 * (textureLoad(D, g, 0).xy - back), lo, hi);
-    }
+    if (hi > 0.) { d = clamp(d + .5 * (textureLoad(D, g, 0).x - textureSampleLevel(T, lin, trace(p, v, -1.) / u.dims, 0.).x), lo, hi); }
   }
-  let add = f32(S[g.x + n.x * (g.y + n.y * g.z)]) / 65536. / (u.h * u.h * u.h);
-  // Warmth is released in proportion to the dust and fades at a known rate, so the two together tell its age.
-  let age = log(max(d.x, 1e-6) / max(d.y, 1e-6)) / u.cooling;
-  let out = u.fallout + u.clearing * smoothstep(u.old, 1.6 * u.old, age) * saturate(1. - u.veil / max(d.x, 1e-6));
-  d *= exp(-u.dt * (out + vec2f(0, u.cooling)));
-  d += add;
-  d = select(d, vec2f(0), d < vec2f(1e-5));
-  textureStore(O, g, vec4f(min(d, vec2f(50)), 0, 0));
+  // The cloud is thinned out before it reaches the open sides, or it would end there as if cut off.
+  let e = min(min(p.x, u.dims.x - p.x), min(min(p.z, u.dims.z - p.z), u.dims.y - p.y));
+  let thin = saturate(1. - e / 14.);
+  d *= exp(-u.dt * (u.fallout + 3. * thin * thin)) / (1. + u.dt * u.crowd * d);
+  let add = textureSampleLevel(S, lin, p / u.dims, 0.).x;
+  if (add > 0.) {
+    let x = p * u.h / u.fine;
+    let n = textureSampleLevel(N, wrap, x / 110. + u.time * .37, 0.).x + .7 * textureSampleLevel(N, wrap, x.zxy / 47. - u.time * .61, 0.).y;
+    d += add * max(0., 1. + 1.5 * u.clumps * n);
+  }
+  textureStore(O, g, vec4f(select(min(d, 50.), 0., d < 1e-5), 0, 0, 0));
+}`)
+    const meanArgs = (o: number): Args => ({ ...LIST, 'D: texture_3d<f32>': D[1 - o].createView(), 'lin: sampler': lin, [`O: texture_storage_3d<${f1}, write>`]: mean.createView() })
+    this.k.mean = new Kernel(device, 'dust mean', meanArgs(0), BRICKS + /* wgsl */ `
+@compute @workgroup_size(64) fn main(@builtin(workgroup_id) w: vec3u, @builtin(local_invocation_index) li: u32) {
+  let i = w.x + w.y * ${ROW}u;
+  if (i >= list[0]) { return; }
+  let b = i32(list[1u + i]);
+  let g = vec3i(b % B.x, (b / B.x) % B.y, b / (B.x * B.y)) * 4 + vec3i(vec3u(li & 3u, (li >> 2u) & 3u, li >> 4u));
+  textureStore(O, g, vec4f(textureSampleLevel(D, lin, (vec3f(g) + .5) / vec3f(B * 4), 0.).x, 0, 0, 0));
 }`)
     this.alt = {
-      dust: this.k.dust.bind(advectArgs(D[1])),
-      dust2: this.k.dust2.bind(correctArgs(D[1], D[0])),
+      gas: this.k.gas.bind(gasArgs(1)),
+      way: this.k.way.bind(wayArgs(1)),
+      dust: this.k.dust.bind(advectArgs(1)),
+      dust2: this.k.dust2.bind(correctArgs(1)),
+      mean: this.k.mean.bind(meanArgs(1)),
       force: this.k.force.bind({
-        u, W: T.createView(), V: V.createView(), D: D[1].createView(), N: noise.createView(), lin, wrap, O: F.createView(),
+        u, W: T.createView(), V: V.createView(), D: mean.createView(), G: G[0].createView(), N: noise.createView(), lin, wrap, O: F.createView(),
       }),
     }
+  }
+
+  /** Tileable flow without sources: eddies an eighth of the tile across. */
+  private curls(): GPUTexture {
+    const t = volume(this.device, 'eddies', [64, 64, 64], 'rgba8snorm')
+    const k = new Kernel(this.device, 'eddies', { 'O: texture_storage_3d<rgba8snorm, write>': t.createView() }, /* wgsl */ `
+fn hash(p: vec3i, s: u32) -> vec3f {
+  var v = vec3u(p) * vec3u(1664525u) + vec3u(1013904223u + s * 7919u, 1013904223u, 1013904223u + s);
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v ^= v >> vec3u(16);
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return vec3f(v & vec3u(0xffffffu)) / 16777216. * 2. - 1.;
+}
+fn grad(q: vec3f, s: u32) -> f32 {
+  let i = vec3i(floor(q));
+  let w = fract(q);
+  let m = w * w * w * (w * (w * 6. - 15.) + 10.);
+  var sum = 0.;
+  for (var k = 0; k < 8; k++) {
+    let o = vec3i(k & 1, (k >> 1) & 1, k >> 2);
+    let f = mix(1. - m, m, vec3f(o));
+    sum += dot(hash((i + o + 8) % 8, s), w - vec3f(o)) * f.x * f.y * f.z;
+  }
+  return sum;
+}
+fn d(q: vec3f, s: u32, a: u32) -> f32 { var e = vec3f(0); e[a] = .06; return (grad(q + e, s) - grad(q - e, s)) / .12; }
+@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) g: vec3u) {
+  let q = (vec3f(g) + .5) / 8.;
+  textureStore(O, g, vec4f(vec3f(d(q, 2u, 1u) - d(q, 1u, 2u), d(q, 0u, 2u) - d(q, 2u, 0u), d(q, 1u, 0u) - d(q, 0u, 1u)) * .4, 0));
+}`)
+    const enc = this.device.createCommandEncoder(), p = enc.beginComputePass()
+    k.run(p, 16, 16, 16)
+    p.end()
+    this.device.queue.submit([enc.finish()])
+    return t
+  }
+
+  /** Drag of walls and ground that stay where they are, per coarse cell. */
+  private still(solids: Solid[]) {
+    const { min, cell, cells } = this.domain, n = cells.map(x => x / 2), H = cell * 2, out = new Float32Array(n[0] * n[1] * n[2])
+    for (const { c, h, yaw } of solids) {
+      const cs = Math.cos(yaw), sn = Math.sin(yaw), r = [Math.abs(cs) * h[0] + Math.abs(sn) * h[2], h[1], Math.abs(sn) * h[0] + Math.abs(cs) * h[2]]
+      const [a, e] = [-1, 1].map(s => r.map((q, k) => Math.min(n[k], Math.max(0, Math.round((c[k] + s * q - min[k]) / H)))))
+      for (let z = a[2]; z < e[2]; z++) for (let y = a[1]; y < e[1]; y++) for (let x = a[0]; x < e[0]; x++) {
+        const dx = min[0] + (x + 0.5) * H - c[0], dz = min[2] + (z + 0.5) * H - c[2]
+        if (Math.abs(cs * dx - sn * dz) < h[0] && Math.abs(sn * dx + cs * dz) < h[2]) out[x + n[0] * (y + n[1] * z)] = 40
+      }
+    }
+    return out
   }
 
   private noise(): GPUTexture {
@@ -494,13 +701,16 @@ fn trace(p: vec3f, s: f32) -> vec3f { // where the grains at p came from (s > 0)
   }
 
   step(enc: GPUCommandEncoder, dt: number): void {
-    const { k, levels, cells: n } = this
+    const { k, cells: n } = this
     const t = this.tuning
     const d = this.domain
+    // each of the two patterns of small eddies fades in and out within twice this time, in steps
+    const life = Math.max(8, Math.round((1.1 * Math.sqrt(d.cell / 0.27)) / dt)) * 2, turn = this.steps++ % life, phase = [turn, (turn + life / 2) % life]
+    const gen = [...phase.map(x => Math.sin((Math.PI * (x + 0.5)) / life)), ...phase.map(x => (x ? 1 : 0))]
     const data = new Float32Array([
       ...d.min, d.cell, ...n, dt, ...(d.wind ?? [0, 0, 0]), this.time,
-      t.solidDrag, t.emitDrag, t.weight, t.warmth, t.cooling, t.swirl, t.stir, t.settle, t.fallout, t.ground, 0, t.clearing,
-      t.old, t.veil, 0, 0,
+      t.solidDrag, t.emitDrag, t.weight, t.warmth, t.cooling, t.swirl, t.stir, t.settle, t.fallout, t.ground, 0, t.eddies * (d.cell / 0.27) ** 0.75,
+      t.calm, t.clumps, d.cell / 2, t.crowd, ...gen,
     ])
     new Uint32Array(data.buffer)[22] = this.inputs.bodies
     // Several steps may be encoded before one submit, so the time travels with the commands.
@@ -510,6 +720,7 @@ fn trace(p: vec3f, s: f32) -> vec3f { // where the grains at p came from (s > 0)
     enc.copyBufferToBuffer(s, 0, this.u, 0, data.byteLength)
     enc.clearBuffer(this.couple)
     enc.clearBuffer(this.source)
+    enc.clearBuffer(this.list, 0, 4)
     this.time += dt
     const [x, y, z] = n.map(c => c / 4)
     const alt = (name: string) => (this.odd ? this.alt[name] : undefined)
@@ -519,18 +730,26 @@ fn trace(p: vec3f, s: f32) -> vec3f { // where the grains at p came from (s > 0)
     k.bodies.run(p, this.inputs.bodies / 64)
     k.emit.run(p, EMITTERS / 64)
     k.couple.run(p, x / 2, y / 2, z / 2)
+    k.fresh.run(p, x, y, z)
     k.curl.run(p, x, y, z)
+    k.gas.run(p, x, y, z, alt('gas'))
+    k.way.run(p, x, y, z, alt('way'))
     k.force.run(p, x, y, z, alt('force'))
     k.advect.run(p, x, y, z)
     k.correct.run(p, x, y, z)
     k.divergence.run(p, x, y, z)
     for (let c = 0; c < t.cycles; c++) this.cycle(p, 0)
     k.project.run(p, x, y, z)
-    k.dust.run(p, x, y, z, alt('dust'))
-    k.dust2.run(p, x, y, z, alt('dust2'))
+    const [bx, by, bz] = this.bricks.map(b => b / 4)
+    k.there.run(p, x, y, z)
+    k.around.run(p, bx, by, bz)
+    k.list.run(p, bx, by, bz)
+    k.args.run(p, 1)
+    k.dust.indirect(p, this.args, 0, alt('dust'))
+    k.dust2.indirect(p, this.args, 0, alt('dust2'))
+    k.mean.indirect(p, this.args, 16, alt('mean'))
     p.end()
     this.odd = !this.odd
-    void levels
   }
 
   private cycle(p: GPUComputePassEncoder, l: number) {

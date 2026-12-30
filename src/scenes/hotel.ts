@@ -163,7 +163,7 @@ export const hotelScene: Demolition = {
     Telephoto: { eye: [150, 42, 190], target: [0, 24, 0], fov: 0.3 },
   },
   film: [[0, 'Street'], [2.1, 'Facade'], [3.6, 'Rooftop'], [6.6, 'Street'], [9.2, 'Drone'], [13, 'Telephoto']],
-  dust: { min: [-128, 0, -96], cells: [256, 96, 192], cell: 1 },
+  dust: { min: [-128, 0, -96], cells: [256, 96, 192], cell: 1, wind: [1.5, 0, -2] },
   fallout: { from: [-26, 0], to: [26, 0], start: 3.4, lasts: 8, reach: 60, strength: 0.88 },
   place: { kind: 'city', clear: { x: 45, z: 26 } },
   build: q => build(q),
