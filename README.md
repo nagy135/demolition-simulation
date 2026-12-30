@@ -14,7 +14,7 @@ This installs what is needed and opens the page. It needs [Node.js](https://node
 
 | | |
 |---|---|
-| Drag / two fingers or right button / wheel | turn / move / zoom |
+| Drag / two fingers or right button / wheel or pinch | turn / move / zoom; keep zooming to go through the walls and into the rooms |
 | Space | play and pause |
 | Drag the timeline, ← → | scrub, single frames |
 | 1 – 9, N, P | scenes |
@@ -29,12 +29,13 @@ While a scene is being computed you already see it happen in slow motion; when t
 - **Pieces.** Walls, slabs, columns and shells are cut into irregular convex pieces, bricks are bricks. Neighbours are bonded over the area they share. Every bond knows its material: how much tension, shear, bending and crushing it takes, and how far the reinforcement stretches after the concrete has cracked (`src/build`).
 - **Structure.** Before the clock starts, the solver finds the load in every joint of the standing building. Charges remove a few columns; everything after that follows from weight, strength and momentum. Nothing is keyframed (`src/physics`).
 - **Solver.** Rigid bodies with vertex block descent on the GPU, 240 steps per second, tens of thousands of pieces, contacts between corners and faces with friction, so that rubble piles up instead of sinking into itself. Checked on every scene: at the hardest moment fewer than one corner in a thousand sits more than 3 cm inside another piece.
+- **Charges.** A scene can have the pieces of wall next to its charges cut into fragments beforehand (`shatter` in `Builder`). They hide inside it until the charge goes off, then take over its place, weight and motion and are thrown out from the hole, the small ones fastest, together with the windows around them. Nothing is lost: what was wall lies about as rubble (`src/build/shatter.ts`).
 - **Splinters.** Every crack throws small debris that bounces off the pieces and comes to rest on them.
-- **Dust.** An air simulation pushed around by the falling pieces carries the dust that cracks, charges and impacts release. It is stored sparsely and drawn by marching rays through it, with the sun's shadow in the cloud (`src/dust`). What the cloud reaches stays covered in grey: streets, roofs and cars (`fallout` in each scene).
+- **Dust.** The air is simulated and pushed around by the falling pieces. It carries the dust that cracks, charges and impacts release, on a grid twice as fine as its own and only where there is dust. Eddies too small for the grid wind it up further, dense dust clumps and drops, the rest thins out and drifts off with the wind (`wind` in each scene). Every frame is recorded and drawn as it was simulated, by marching rays through it with the sun's shadow in the cloud; nothing is added for the picture, so nothing in it can flicker or pop (`src/dust`). What the cloud reaches stays covered in grey: streets, roofs and cars (`fallout` in each scene).
 - **Picture.** Physically based materials, sun shadows, ambient occlusion and image-based light (`src/render`). Each picture depends only on the moment and the camera, so nothing flickers or needs to settle. Where the graphics card can't keep up, moving pictures get a little coarser; paused ones are always sharp.
-- **Sound.** Synthesised from what the simulation reports: charges, breaking, glass, rubble, each delayed by its distance (`src/ui/sound.ts`).
+- **Sound.** Cut from real recordings and played by what the simulation reports: every charge, every heavy landing with its weight and material, concrete, timber and glass giving way, and the roar when much of it happens at once. All of it is delayed and dulled by its distance and answered by the surroundings (`src/ui/sound.ts`, recordings in `src/ui/CREDITS.md`).
 
-No game engine and no runtime dependencies; textures and skies are CC0, see [CREDITS](src/render/CREDITS.md).
+No game engine and no runtime dependencies; textures, skies and recordings are CC0, see the credits for [pictures](src/render/CREDITS.md) and [sounds](src/ui/CREDITS.md).
 
 ## Making a scene
 
