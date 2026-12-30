@@ -115,7 +115,7 @@ function pane(g: Geo, r: Rand, h: Hole, z: number, lod: number, st: Style, y: nu
 }
 
 /** One storey of wall with real holes. The wall is the plane z = 0, seen from +z. */
-function row(g: Geo, r: Rand, W: number, q: Row, st: Style, lod: number, body: number) {
+export function row(g: Geo, r: Rand, W: number, q: Row, st: Style, lod: number, body: number) {
   const { y0, y1, open } = q, wall = q.wall ?? st.wall
   g.rnd = body
   const H = y1 - y0, low = y0 < 0.4 ? 0.62 : 1
@@ -153,7 +153,7 @@ function row(g: Geo, r: Rand, W: number, q: Row, st: Style, lod: number, body: n
   }
 }
 
-function balcony(g: Geo, r: Rand, x0: number, x1: number, y: number, depth: number, lod: number, st: Style) {
+export function balcony(g: Geo, r: Rand, x0: number, x1: number, y: number, depth: number, lod: number, st: Style) {
   const slab = paint(MAT.CONCRETE, 0xdedad0), rail = st.seed & 16 ? paint(MAT.METAL, 0x4b4f52) : GALV
   g.box(slab, x0, y - 0.18, 0.005, x1, y, depth, F.ALL & ~F.NZ)
   const h = 1.02, panel = (st.seed >> 5) % 3
