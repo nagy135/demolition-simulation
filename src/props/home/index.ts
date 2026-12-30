@@ -1,0 +1,47 @@
+import { rng } from '../../math'
+import { MAT, paint, type Geo } from '../geo'
+import type { Forest } from '../nature'
+import { garage, gateway, terrace, yard } from './front'
+import { first, gazebo, lawn, mast, tiers } from './garden'
+import { Plot } from './kit'
+import { back, court, left, passage, rockery } from './rear'
+import { beyond, side } from './side'
+import { beds, birdhouse, cages, climb, hut, shed, slopes } from './upper'
+import { fill, vineyards, west } from './west'
+import { PLOT, bed } from './plan'
+
+export { BIRDS, parrot, type Bird } from './upper'
+export { FIRST, PLOT, STEPS, TERRACE, bed, ground, land } from './plan'
+
+/** Soil a hand below the surface, and where the ground drops the side of the higher part, so that no joint between two
+ *  parts shows what lies behind the world. */
+function soil(p: Plot) {
+  const g = p.g, e = 0.3, nx = Math.ceil((PLOT.x1 - PLOT.x0) / e) + 2, nz = Math.ceil((PLOT.z1 - PLOT.z0) / e) + 2, X = (i: number) => PLOT.x0 + (i - 1) * e, Z = (j: number) => PLOT.z0 + (j - 1) * e
+  const earth = paint(MAT.DIRT, 0xb09c84), wall = paint(MAT.CONCRETE, 0xb4a892), H = new Float32Array(nx * nz), house = (x: number, z: number) => Math.abs(x) < 5.6 && z < 0.3 && z > -9.3 || x > -0.4 && x < 5.6 && z <= -9.3 && z > -11.6
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = X(i), z = Z(j); if (house(x + e / 2, z + e / 2)) { H[j * nx + i] = NaN; continue } const q = [bed(x, z), bed(x + e, z), bed(x, z + e), bed(x + e, z + e), bed(x + e / 2, z + e / 2)], lo = Math.min(...q), up = Math.max(...q) - lo; H[j * nx + i] = lo - 0.1 - (up < 0.5 ? up * 0.9 : 0) /* below the treads of stairs */ }
+  g.rnd = 90
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const h = H[j * nx + i]; if (Number.isNaN(h)) continue
+    const x = X(i), z = Z(j), side = (o: number, a: number, b: number, c: number, d: number) => { const k = H[o]; if (!(h - k > 0.12)) return; const m = h - k < 1 ? earth : wall; g.quad(m, a, k - 0.05, b, c, k - 0.05, d, c, h + 0.08, d, a, h + 0.08, b, 0.6, 0.6, 0.85, 0.85) }
+    let n = 1; if (i === 0 || H[j * nx + i - 1] !== h) { while (i + n < nx && H[j * nx + i + n] === h) n++; g.quad(earth, x, h, z + e, x + n * e, h, z + e, x + n * e, h, z, x, h, z, 0.7) }
+    if (i + 1 < nx) side(j * nx + i + 1, x + e, z + e, x + e, z); if (i) side(j * nx + i - 1, x, z, x, z + e); if (j + 1 < nz) side((j + 1) * nx + i, x, z + e, x + e, z + e); if (j) side((j - 1) * nx + i, x + e, z, x, z)
+  }
+}
+
+/** Everything around the orange house that stays, part by part from the street to the wood. What lies outside its walls
+ *  belongs to `around`. */
+export const PARTS: { place: 'gate' | 'garage' | 'side' | 'court' | 'lawn' | 'aviary' | 'hut' | 'around'; build: (p: Plot) => void }[] = [
+  { place: 'gate', build: soil }, { place: 'gate', build: yard }, { place: 'gate', build: gateway }, { place: 'gate', build: terrace },
+  { place: 'garage', build: garage }, { place: 'garage', build: passage }, { place: 'garage', build: left },
+  { place: 'side', build: side },
+  { place: 'court', build: back }, { place: 'court', build: court }, { place: 'court', build: rockery },
+  { place: 'lawn', build: lawn }, { place: 'lawn', build: gazebo }, { place: 'lawn', build: mast }, { place: 'lawn', build: tiers }, { place: 'lawn', build: first },
+  { place: 'aviary', build: cages }, { place: 'aviary', build: birdhouse }, { place: 'aviary', build: shed },
+  { place: 'hut', build: climb }, { place: 'hut', build: beds }, { place: 'hut', build: slopes }, { place: 'hut', build: hut },
+  { place: 'around', build: fill }, { place: 'around', build: beyond }, { place: 'around', build: west }, { place: 'around', build: vineyards },
+]
+
+/** All parts into one mesh. */
+export function plot(g: Geo, forest: Forest, seed: number) {
+  PARTS.forEach((part, i) => part.build(new Plot(g, rng(seed + i * 17), forest)))
+}

@@ -28,7 +28,7 @@ async function show(name: string) {
   for (let i = 0; i < 4; i++) p[i * 8 + 7] = 1
   p.set(at, 8); p.set([at[0], c.slewHeight, 0], 16); p.set([at[0] + c.boomTip[0], 8, 0], 24)
   device.queue.writeBuffer(poses, 0, p)
-  renderer.setBounds([0, 12, 0], name === 'suburb' ? 40 : 75)
+  renderer.setBounds([0, 12, 0], name === 'suburb' || name === 'hillside' ? 40 : 75)
   renderer.setMeshes(name === 'suburb' ? [answer.mesh, answer.crane] : [answer.mesh])
   const s = `${name}: ${(answer.mesh.indices.length / 3e6).toFixed(3)} M triangles, ${(answer.mesh.vertices.byteLength / 32e6).toFixed(3)} M vertices, ${answer.ms.toFixed(0)} ms, ${answer.colliders.length} colliders`
   info.textContent = s

@@ -25,7 +25,7 @@ export interface Demolition {
   /** the air that carries the dust */
   dust: DustDomain
   fallout: Fallout
-  place: { kind: 'city' | 'industry' | 'suburb'; clear: { x: number; z: number } }
+  place: { kind: 'city' | 'industry' | 'suburb' | 'hillside'; clear: { x: number; z: number } }
   /** height of the ground where it isn't level: a camera doesn't fly into it */
   earth?: (x: number, z: number) => number
   /** runs in a worker: cuts the building into pieces */

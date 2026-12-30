@@ -1,5 +1,6 @@
 import type { MeshData, Vec3 } from '../contracts'
 import { city as makeCity } from './city'
+import { hillside as makeHillside } from './hillside'
 import { industry as makeIndustry } from './industry'
 import { suburb as makeSuburb } from './suburb'
 
@@ -14,5 +15,7 @@ export const city = (opts: PlaceOptions): Place => makeCity(opts)
 export const industry = (opts: PlaceOptions): Place => makeIndustry(opts)
 /** Residential streets for the brick house. The street passes at +z, the crane stands at about x = -16. */
 export const suburb = (opts: PlaceOptions): Place => makeSuburb(opts)
+/** A street at the foot of a wooded slope for the orange house, which stands at z = -9..0 above its terrace. */
+export const hillside = (opts: PlaceOptions): Place => makeHillside(opts)
 
 export { CRANE, craneBase, craneUpper, wreckingBall } from './machines'

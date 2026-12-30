@@ -1,0 +1,784 @@
+import { LIFTED, MORTAR, Mason, WHITE, X, Y, Z, facing, joinery, keep, lay, tile, type Masonry, type P2, type Rect, type Wall } from '../build/mason'
+import type { CastOptions, PanelOptions, Skin } from '../build/builder'
+import { STUFF, stuffId, type StuffName } from '../build/stuff'
+import { MAT, type Blast, type Vec3 } from '../contracts'
+import { add, cross, dot, mad, mul, norm, rng, sub } from '../math'
+import type { Surface } from '../mesh'
+import { COURT, ENTRY, TERRACE, ground as earth } from '../props/home/plan'
+import { thuja } from '../props/nature'
+import type { Demolition, Model } from './scene'
+
+// A family house from the seventies on a slope: a cellar behind a brick plinth, two storeys of concrete cast on site,
+// 35 cm thick, and rooms under a brown tiled roof whose back is flatter than its front. The front stands at z = 0 above
+// a terrace, the street lies 2.2 m lower. The hill holds the house on three sides, so it has to come down on its own
+// footprint. Walls like these don't crumble: they are cut through at the foot, and what stands on them drops as one.
+
+/** half width and depth */
+const HX = 5.3, D = 9
+/** tops of the floors: cellar, ground, first, attic; upper edge of the walls */
+const CELLAR = 0.26, G = 3.78, F1 = 6.78, F2 = 9.83, EAVES = 10.08
+const SLAB = 0.22
+const COURSE = 0.15, ROWS = 42, L = 0.3
+/** thickness of the outer leaf and of the whole wall */
+const LEAF = 0.12, T = 0.35
+
+/** the roof: its ridge, and the lower edge of the rafters above any z */
+const ZR = -4.5, RIDGE = 13.38, FRONT = (RIDGE - EAVES) / -ZR, REAR = 0.32
+const under = (z: number) => (z > ZR ? RIDGE - FRONT * (z - ZR) : RIDGE + REAR * (z - ZR))
+const RAFTER = 0.18, APEX = RIDGE + RAFTER
+const EDGE = 6.1 // half length of the roof
+const OUT = 0.75, BACK1 = -9.85, BACK2 = -12.15 // eaves: front, rear left, rear right over the extension
+const STEP = -EDGE + 19 * 0.305
+/** x0, z0, x1, z1 */
+const STACK: Rect = [-0.85, -4.75, 0.85, -3.9]
+const MID: P2 = [-0.96, -0.72] // wall in the middle
+
+const ORANGE: Vec3 = [0.91, 0.57, 0.36]
+const BROWN: Vec3 = [0.4, 0.315, 0.275]
+const DARK: Vec3 = [0.25, 0.21, 0.195]
+const FRAME: Vec3 = [0.42, 0.24, 0.18]
+const CLAY: Vec3 = [0.92, 0.79, 0.64]
+const ATTIC: Vec3 = [0.44, 0.325, 0.285]
+const TILE: Vec3 = [0.5, 0.415, 0.39]
+const MOSS: Vec3 = [0.42, 0.36, 0.33]
+const PINE: Vec3 = [0.92, 0.84, 0.74]
+/** colours of the facing bricks */
+const REDS: Vec3[] = [[0.98, 0.7, 0.62], [1, 0.72, 0.62], [0.94, 0.66, 0.58], [0.98, 0.74, 0.66], [0.9, 0.62, 0.55], [0.78, 0.6, 0.56], [0.7, 0.56, 0.54], [0.95, 0.62, 0.53]]
+/** facing bricks where they are only seen from afar */
+const CLINKER: Surface = { mat: MAT.CLINKER, tint: [1, 1, 1], rand: 0.5 }
+/** z of the covered place at the entrance */
+const NOOK: P2 = [-4.92, -7.05]
+const plaster = (tint: Vec3): Surface => ({ mat: MAT.PLASTER, tint, rand: 0.5 })
+const render = (tint: Vec3): Surface => ({ mat: MAT.RENDER, tint, rand: 0.5 })
+const painted = (tint: Vec3): Surface => ({ mat: MAT.METAL, tint, rand: 0.5 })
+
+const WALLS: Record<'front' | 'back' | 'west' | 'east', Wall> = {
+  front: { O: [-HX, G, 0], A: X, W: Z },
+  back: { O: [HX, G, -D], A: [-1, 0, 0], W: [0, 0, -1] },
+  west: { O: [-HX, G, -D], A: Z, W: [-1, 0, 0] },
+  east: { O: [HX, G, 0], A: [0, 0, -1], W: X },
+}
+type Side = keyof typeof WALLS
+
+/** Openings: along the wall in metres, courses from .. to, sashes, bars across each. */
+interface Opening { u: P2; v: P2; sashes: number; bars: number; door?: boolean }
+const OPEN: Record<Side, Opening[]> = {
+  front: [2.88, 7.72].flatMap(c => [[8, 16], [27, 35]].map((v): Opening => ({ u: [c - 1.1, c + 1.1], v: v as P2, sashes: 4, bars: 2 }))),
+  east: [
+    { u: [0.95, 2.45], v: [27, 36], sashes: 3, bars: 2 }, { u: [6.47, 7.32], v: [25, 35], sashes: 2, bars: 2 }, { u: [8.02, 8.47], v: [28, 34], sashes: 1, bars: 2 },
+    { u: [5.6, 6.6], v: [0, 14], sashes: 0, bars: 0, door: true }, { u: [6.98, 7.26], v: [5, 12], sashes: 1, bars: 0 },
+  ],
+  west: [{ u: [6.35, 7.25], v: [29, 35], sashes: 2, bars: 1 }, { u: [2.25, 3.35], v: [29, 35], sashes: 2, bars: 1 }],
+  back: [
+    { u: [6.4, 7.6], v: [28, 36], sashes: 2, bars: 1 }, { u: [8.5, 9], v: [26, 36], sashes: 1, bars: 1 }, { u: [6.6, 7.3], v: [9, 15], sashes: 1, bars: 1 }, { u: [8.75, 9.05], v: [6, 11], sashes: 1, bars: 0 },
+    { u: [2.4, 4.1], v: [20, 34], sashes: 0, bars: 0 },
+  ],
+}
+
+/** Colours of the rooms: storey, front or back, left or right of the middle wall. */
+const PAPER: Vec3[][][] = [
+  [[[0.95, 0.9, 0.76], [0.9, 0.78, 0.62]], [[0.86, 0.92, 0.9], [0.93, 0.91, 0.86]]],
+  [[[0.74, 0.84, 0.9], [0.95, 0.83, 0.8]], [[0.93, 0.92, 0.86], [0.78, 0.86, 0.72]]],
+]
+const PARTING = [-4.6, -5.2] // walls across, left and right
+/** where they and the wall in the middle meet the outer walls, along each */
+const SEAM: Record<Side, number> = { front: HX + (MID[0] + MID[1]) / 2, back: HX - (MID[0] + MID[1]) / 2, west: D + PARTING[0], east: -PARTING[1] }
+function paper(c: Vec3): Surface {
+  if (c[1] < G - 0.05) return plaster([0.86, 0.85, 0.82])
+  if (c[1] > F2 - 0.1) return { mat: MAT.WOOD, tint: [0.96, 0.88, 0.74], rand: 0.5 }
+  const right = c[0] > (MID[0] + MID[1]) / 2 ? 1 : 0
+  return render(PAPER[c[1] > F1 - 0.1 ? 1 : 0][c[2] > PARTING[right] ? 0 : 1][right])
+}
+
+interface Cast {
+  /** along the wall and upwards, in metres */
+  size: P2
+  /** thickness, inwards from the outer face */
+  t: number
+  holes?: Rect[]
+  trim?: Rect[]
+  /** heights between which charges sit: concrete breaks small there */
+  load?: P2[]
+  grain?: number
+  out: (c: Vec3) => Surface
+  /** where the paint outside changes */
+  marks?: { u: number[]; v: number[] }
+  inside: (c: Vec3) => Surface
+  /** where the paint inside changes */
+  seams?: { u: number[]; v: number[] }
+  reveal: (u: number, v: number) => Surface
+}
+
+/** A house whose cast walls are remembered for the drillers. */
+class Site extends Mason {
+  walls: number[] = []
+  private pour = this.form()
+  wall(w: Wall, o: Cast) {
+    const at = (u: number, v: number, d: number) => mad(mad(mad(w.O, w.A, u), Y, v), w.W, -d)
+    const paint = [{ side: 0 as const, u: o.seams?.u ?? [], v: o.seams?.v ?? [], skin: (u: number, v: number) => o.inside(at(u, v, o.t)) }, { side: 1 as const, u: o.marks?.u ?? [], v: o.marks?.v ?? [], skin: (u: number, v: number) => o.out(at(u, v, 0)) }]
+    const ids = this.cast({
+      at: at(0, 0, o.t / 2), u: w.A, v: Y, size: [o.size[0], o.size[1], o.t], stuff: 'cast', rebar: true, detail: 0.2, group: this.pour,
+      holes: o.holes, trim: o.trim, paint, edge: o.reveal, front: { mat: MAT.CONCRETE }, back: { mat: MAT.CONCRETE },
+      grain: (_, v) => (o.load?.some(l => v > l[0] && v < l[1]) ? 0.3 : o.grain ?? 0.66),
+    })
+    this.walls.push(...ids)
+    return ids
+  }
+}
+
+/** The house nobody has touched: walls and slabs in as few faces as their openings and colours allow. */
+class Untouched extends Site {
+  override cast(o: CastOptions) { return this.plain(o) }
+  override panel(o: PanelOptions) { return this.plain(o) }
+  private plain(o: Omit<PanelOptions, 'grain' | 'edge'> & Pick<CastOptions, 'edge' | 'paint' | 'trim'>) {
+    const [U, V, H] = o.size, n = cross(o.u, o.v), holes = o.holes ?? [], stuff = stuffId(o.stuff), own: Surface = { mat: STUFF[stuff].mat, tint: STUFF[stuff].tint, rand: 0.5 }
+    const map = (p: P2, w: number) => mad(mad(mad(o.at, o.u, p[0]), o.v, p[1]), n, w), S = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]
+    const id = this.convex(S.map(s => map([((s[0] + 1) / 2) * U, ((s[1] + 1) / 2) * V], (s[2] * H) / 2)), [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 4, 7, 3]], stuff, 0), com = this.pieces[id].com
+    const lines = (L: number, at: number[]) => [0, ...at.filter(x => x > 1e-3 && x < L - 1e-3), L].sort((a, b) => a - b).filter((x, i, l) => !i || x - l[i - 1] > 1e-3)
+    const us = lines(U, [...holes.flatMap(h => [h[0], h[2]]), ...(o.paint ?? []).flatMap(p => p.u)]), vs = lines(V, [...holes.flatMap(h => [h[1], h[3]]), ...(o.paint ?? []).flatMap(p => p.v)])
+    const none = (u: number, v: number) => u < 0 || v < 0 || u > U || v > V || holes.some(h => u > h[0] && u < h[2] && v > h[1] && v < h[3])
+    const like = (k?: Skin, b = own): Surface => ({ ...b, mat: k?.mat ?? b.mat, tint: k?.tint ?? b.tint }), front = like(o.front), back = like(o.back, front)
+    for (let j = 0; j + 1 < vs.length; j++) for (let i = 0; i + 1 < us.length; i++) {
+      const u = (us[i] + us[i + 1]) / 2, v = (vs[j] + vs[j + 1]) / 2
+      if (none(u, v)) continue
+      let q: P2[] = [[us[i], vs[j]], [us[i + 1], vs[j]], [us[i + 1], vs[j + 1]], [us[i], vs[j + 1]]]
+      for (const t of o.trim ?? []) q = keep(q, t[0], t[1], t[2], t[3])
+      if (q.length < 3) continue
+      const face = (side: 0 | 1) => { const p = o.paint?.find(x => x.side === side); return like(p?.skin(u, v), side ? front : back) }, at = (p: P2, w: number) => sub(map(p, w), com)
+      this.mesh.polygon(q.map(p => at(p, H / 2)), face(1), id); this.mesh.polygon([...q].reverse().map(p => at(p, -H / 2)), face(0), id)
+      q.forEach((a, k) => {
+        const b = q[(k + 1) % q.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d: P2 = [(b[1] - a[1]) / l, (a[0] - b[0]) / l], slant = Math.abs(d[0]) > 1e-3 && Math.abs(d[1]) > 1e-3
+        if (l > 1e-4 && (slant || none(m[0] + d[0] * 0.004, m[1] + d[1] * 0.004))) this.mesh.polygon([at(a, -H / 2), at(b, -H / 2), at(b, H / 2), at(a, H / 2)], like(typeof o.edge === 'function' ? o.edge(m[0], m[1]) : o.edge, front), id)
+      })
+    }
+    return [id]
+  }
+}
+
+/** bands along the foot of each storey that are drilled and loaded */
+const LOAD: P2[] = [[0.12, 2], [F1 - G + 0.12, F1 - G + 1.5]]
+function shell(b: Site) {
+  for (const name of ['front', 'back', 'west', 'east'] as const) {
+    const wall = WALLS[name]
+    const side = name === 'west' || name === 'east'
+    const len = side ? D : HX * 2, from = side ? T : 0
+    b.wall({ ...wall, O: mad(wall.O, wall.A, from) }, {
+      size: [len - 2 * from, ROWS * COURSE], t: T, load: LOAD, inside: paper,
+      out: c => (name === 'east' && c[1] < ENTRY + 2.36 && c[2] < NOOK[0] && c[2] > NOOK[1] ? CLINKER : render(name === 'west' && c[2] > -3.2 && c[1] < 4.42 ? CLAY : ORANGE)),
+      marks: name === 'east' ? { u: NOOK.map(z => -z - from), v: [ENTRY + 2.36 - G] } : name === 'west' ? { u: [D - 3.2 - from], v: [4.42 - G] } : undefined,
+      holes: OPEN[name].map(({ u: [a, e], v: [r0, r1] }): Rect => [a - from, r0 * COURSE, e - from, r1 * COURSE]),
+      seams: { u: [SEAM[name] - from], v: [F1 - 0.1 - G, F2 - 0.1 - G] },
+      reveal: u => render(!side && (u < 0.01 || u > len - 0.01) ? ORANGE : BROWN),
+    })
+    for (const o of OPEN[name]) if (name !== 'back' || o.sashes) opening(b, wall, o.u[0], o.v[0] * COURSE, o.u[1], o.v[1] * COURSE, o)
+  }
+}
+
+/** Frame, sashes with bars, sill, and the brown band around it. */
+function opening(b: Mason, wall: Wall, u0: number, v0: number, u1: number, v1: number, o: Pick<Opening, 'sashes' | 'bars' | 'door'>, band = 0.2) {
+  const f = 0.06, back = -0.29, out = -0.2
+  const g = b.next()
+  const wood = painted(FRAME), brown = render(BROWN)
+  const part = (a: number, c: number, e: number, d: number, s = wood, w0 = back, w1 = out, stuff: StuffName = 'wood', group = g) =>
+    b.prism([[a, c], [e, c], [e, d], [a, d]], wall.O, wall.A, Y, wall.W, w0, w1, stuff, group, () => s)
+  const split = (a: number, e: number, max: number) => { const n = Math.ceil((e - a) / max - 0.01); return Array.from({ length: n }, (_, i): P2 => [a + ((e - a) * i) / n, a + ((e - a) * (i + 1)) / n]) }
+  if (band) {
+    const h = b.next(), low = o.door ? 0 : band
+    for (const [a, e] of split(u0 - band, u1 + band, 0.7)) {
+      part(a, v1, e, v1 + band, brown, 0, 0.032, 'partition', h)
+      if (low) part(a, v0 - band, e, v0, brown, 0, 0.032, 'partition', h)
+    }
+    for (const [c, d] of split(v0, v1, 0.7)) {
+      part(u0 - band, c, u0, d, brown, 0, 0.032, 'partition', h)
+      part(u1, c, u1 + band, d, brown, 0, 0.032, 'partition', h)
+    }
+  }
+  if (!o.door) for (const [a, e] of split(u0, u1, 1.2)) part(a, v0, e, v0 + 0.022, painted(mul(BROWN, 0.85)), out + 0.004, 0.075, 'sheet', b.next())
+  for (const [a, e] of split(u0, u1, 1.2)) {
+    part(a, v1 - f, e, v1)
+    if (!o.door) part(a, v0, e, v0 + f)
+  }
+  const base = o.door ? v0 : v0 + f
+  for (const [c, d] of split(base, v1 - f, 1.25)) { part(u0, c, u0 + f, d); part(u1 - f, c, u1, d) }
+  if (o.door && o.sashes) {
+    // two leaves, panes above and panels below
+    const w = (u1 - u0 - 2 * f) / o.sashes, low = 0.62, h = v1 - f - base - low
+    for (let i = 0; i < o.sashes; i++) {
+      const u = u0 + f + (i + 0.5) * w, at = (v: number, d: number) => mad(mad(mad(wall.O, wall.A, u), Y, base + v), wall.W, d)
+      const id = part(u - w / 2, base, u + w / 2, base + low, painted(mul(FRAME, 0.62)), -0.27, -0.225)
+      b.mesh.box(sub(at(low / 2, -0.222), b.pieces[id].com), [w / 2 - 0.1, low / 2 - 0.1, 0.01], painted(mul(FRAME, 0.72)), id, [wall.A, Y, wall.W])
+      const c = at(low + h / 2, -0.245), pane = b.window(c, [w / 2, h / 2, 0.026], mul(FRAME, 0.62), [wall.A, Y, wall.W]), p = sub(c, b.pieces[pane].com)
+      for (let k = 1; k <= o.bars; k++) b.mesh.box(mad(p, Y, h * (k / (o.bars + 1) - 0.5)), [w / 2 - 0.03, 0.012, 0.017], wood, pane, [wall.A, Y, wall.W])
+    }
+    return
+  }
+  if (o.door) {
+    const h = v1 - f - base
+    for (let i = 0; i < 3; i++) {
+      const id = part(u0 + f, base + (h * i) / 3, u1 - f, base + (h * (i + 1)) / 3, painted(mul(FRAME, 0.9)), -0.27, -0.225)
+      const m = mad(mad(mad(wall.O, wall.A, (u0 + u1) / 2), Y, base + (h * (i + 0.5)) / 3), wall.W, -0.222)
+      b.mesh.box(sub(m, b.pieces[id].com), [(u1 - u0) / 2 - f - 0.12, h / 6 - 0.08, 0.01], painted(mul(FRAME, 1.1)), id, [wall.A, Y, wall.W])
+    }
+    return
+  }
+  const w = (u1 - u0 - 2 * f) / o.sashes, h = v1 - f - base
+  for (let i = 0; i < o.sashes; i++) {
+    const c = mad(mad(mad(wall.O, wall.A, u0 + f + (i + 0.5) * w), Y, base + h / 2), wall.W, -0.24)
+    const id = b.window(c, [w / 2, h / 2, 0.026], FRAME, [wall.A, Y, wall.W])
+    const p = sub(c, b.pieces[id].com)
+    for (let k = 1; k <= o.bars; k++) b.mesh.box(mad(p, Y, h * (k / (o.bars + 1) - 0.5)), [w / 2 - 0.03, 0.012, 0.017], wood, id, [wall.A, Y, wall.W])
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Cellar, floors, walls inside
+
+function cellar(b: Mason) {
+  const cast = { mat: MAT.CONCRETE, tint: [0.92, 0.9, 0.86] as Vec3 }, white = { mat: MAT.PLASTER, tint: [0.86, 0.85, 0.82] as Vec3 }
+  const stay = () => true
+  // what the hill leans against stays where it is
+  b.panel({ at: [-HX, CELLAR / 2, 0], u: X, v: [0, 0, -1], size: [HX * 2, D, CELLAR], stuff: 'concrete', grain: 1, detail: 0.3, fixed: stay, front: cast, back: {} })
+  b.panel({ at: [-HX, CELLAR, -T / 2], u: X, v: Y, size: [HX * 2, TERRACE - CELLAR, T], stuff: 'concrete', grain: 0.95, detail: 0.3, fixed: stay, front: cast, back: white })
+  b.panel({ at: [HX, CELLAR, T / 2 - D], u: [-1, 0, 0], v: Y, size: [HX * 2, G - CELLAR, T], stuff: 'concrete', grain: 0.95, detail: 0.3, fixed: stay, front: cast, back: white })
+  for (const s of [-1, 1]) b.panel({ at: [s * (HX - T / 2), CELLAR, s > 0 ? -T : T - D], u: [0, 0, -s], v: Y, size: [D - 2 * T, TERRACE - CELLAR, T], stuff: 'concrete', grain: 0.95, detail: 0.3, fixed: stay, front: cast, back: white })
+  // the plinth: concrete behind facing bricks wherever it shows
+  const H = G - TERRACE, w = T - LEAF, seen = 2.55, short = 0.5
+  const ROW = H / 21, panes = [2.88, 7.72].flatMap(c => [c - 0.54, c + 0.54]).map((c): Rect => [c - 0.415, 11 * ROW, c + 0.415, 20 * ROW])
+  b.panel({ at: [LEAF - HX, TERRACE, -LEAF - w / 2], u: X, v: Y, size: [2 * (HX - LEAF), H, w], stuff: 'concrete', grain: 0.5, rebar: true, detail: 0.2, holes: panes.map((h): Rect => [h[0] - LEAF, h[1], h[2] - LEAF, h[3]]), front: cast, back: white, edge: { mat: MAT.PLASTER, tint: BROWN } })
+  for (const s of [-1, 1]) {
+    b.panel({ at: [s * (HX - LEAF - w / 2), TERRACE, s > 0 ? -T : -short], u: [0, 0, -s], v: Y, size: [(s > 0 ? seen : short) - T, H, w], stuff: 'concrete', grain: 0.5, rebar: true, detail: 0.2, front: cast, back: white })
+    b.panel({ at: [s * (HX - T / 2), TERRACE, s > 0 ? -seen : T - D], u: [0, 0, -s], v: Y, size: [D - T - (s > 0 ? seen : short), H, T], stuff: 'concrete', grain: 0.6, rebar: true, detail: 0.2, front: s > 0 ? render(ORANGE) : render(CLAY), back: white })
+  }
+  const brick = facing(b, REDS, MAT.CONCRETE)
+  const bricks = { w: [-LEAF, 0] as P2, size: [0.25, ROW] as P2, rows: 21, draw: brick, shift: (r: number) => (r % 2) * 0.125 }
+  lay(b, { ...WALLS.front, O: [-HX, TERRACE, 0], ...bricks, holes: panes, reach: r => (r % 2 ? [LEAF, 2 * HX - LEAF] : [0, 2 * HX]) })
+  lay(b, { ...WALLS.east, O: [HX, TERRACE, 0], ...bricks, holes: [], reach: r => (r % 2 ? [0, seen] : [LEAF, seen]) })
+  lay(b, { ...WALLS.west, O: [-HX, TERRACE, -D], ...bricks, holes: [], reach: r => (r % 2 ? [D - short, D] : [D - short, D - LEAF]) })
+  for (const h of panes) opening(b, { ...WALLS.front, O: [-HX, TERRACE, 0] }, h[0], h[1], h[2], h[3], { sashes: 2, bars: 0 }, 0)
+}
+
+function floors(b: Site) {
+  const x = HX - T
+  for (const [y, tint] of [[G, [0.86, 0.66, 0.46]], [F1, [0.93, 0.76, 0.56]], [F2, [0.95, 0.85, 0.7]]] as [number, Vec3][])
+    b.cast({ at: [-x, y - SLAB / 2, -T], u: X, v: [0, 0, -1], size: [2 * x, D - 2 * T, SLAB], stuff: 'cast', grain: () => 0.72, rebar: true, detail: 0.2, front: { mat: MAT.WOOD, tint }, back: { mat: MAT.PLASTER, tint: [0.95, 0.94, 0.91] }, edge: { mat: MAT.CONCRETE, tint: [0.9, 0.88, 0.84] } })
+
+  for (const y of [CELLAR, G, F1]) {
+    const top = (y === CELLAR ? G : y === G ? F1 : F2) - SLAB, h = (top - y) / 14, z0 = T - D
+    // the wall in the middle carries the floors
+    b.wall({ O: [MID[0], y, z0], A: Z, W: [-1, 0, 0] }, {
+      size: [D - 2 * T, top - y], t: MID[1] - MID[0], load: [[0.12, 1.9]], holes: [[3.05, 0, 4.25, h * 11]],
+      out: c => paper([-2, c[1], c[2]]), inside: c => paper([0, c[1], c[2]]), seams: { u: [PARTING[1] - z0], v: [] }, reveal: () => plaster(WHITE),
+    })
+    // light walls across
+    for (const [i, [a, e]] of [[-x, MID[0]], [MID[1], x]].entries()) {
+      const z = PARTING[i], at = i ? 0.9 : e - a - 1.75
+      b.cast({ at: [a, y, z], u: X, v: Y, size: [e - a, top - y, 0.1], stuff: 'partition', grain: () => 0.36, detail: 0.2, holes: [[at, 0, at + 0.86, 2.08]], front: { tint: paper([a + 1, y + 0.5, z + 0.2]).tint }, back: { tint: paper([a + 1, y + 0.5, z - 0.2]).tint } })
+      if (y === CELLAR) continue
+      const g = b.next()
+      for (let k = 0; k < 3; k++) b.box(a + at + 0.03, a + at + 0.83, y + 0.005 + k * 0.69, y + 0.695 + k * 0.69, z - 0.02, z + 0.02, 'wood', painted(WHITE), g)
+    }
+  }
+}
+
+/** Two storeys of concrete behind the house; the slab under them stays. */
+const EXT = { x0: -0.05, x1: HX, z: -11.3, y: COURT, t: 0.25 }
+const BRICKS = 3.35 // height of the bricks on its rear wall
+function extension(b: Site) {
+  const { x0, x1, z, y, t } = EXT
+  b.panel({ at: [x0, y - 0.06, -D - 0.002], u: X, v: [0, 0, -1], size: [x1 - x0, -D - z - 0.002, 0.12], stuff: 'concrete', grain: 0.9, detail: 0.3, fixed: () => true, front: { mat: MAT.PAVING, tint: [0.9, 0.85, 0.78] }, back: {} })
+  const look = { t, load: [[0.12, 0.9]] as P2[], inside: () => plaster([0.93, 0.92, 0.87]), out: () => render(ORANGE), reveal: (u: number) => render(u > 3.3 && u < 4.9 ? BROWN : ORANGE) }
+  const door: Rect = [3.42, 0, 4.72, 15 * COURSE], w = -D - z, high = 23 * COURSE, back: Wall = { O: [x1, y, z], A: [-1, 0, 0], W: [0, 0, -1] }
+  b.wall(back, { ...look, size: [x1 - x0, 30 * COURSE], holes: [door, [-1, high, T, 9]], out: c => (c[1] < y + BRICKS && c[0] > 0.5 ? CLINKER : render(ORANGE)), marks: { u: [x1 - 0.5], v: [BRICKS] } }) // the attic wall stands in the corner above
+  opening(b, back, door[0], 0, door[2], door[3], { sashes: 2, bars: 2, door: true }, 0)
+  b.wall({ O: [x1, y, -D], A: [0, 0, -1], W: X }, { ...look, size: [w - t, high] })
+  // up to the rafters
+  b.wall({ O: [x0, y, z + t], A: Z, W: [-1, 0, 0] }, { ...look, size: [w - t, 36 * COURSE], trim: [[0, under(z + t) - y, -REAR, 1]] })
+  b.panel({ at: [x0 + t, F2 - SLAB / 2, -D], u: X, v: [0, 0, -1], size: [x1 - x0 - 2 * t, w - t, SLAB], stuff: 'cast', grain: 0.7, rebar: true, detail: 0.2, front: { mat: MAT.WOOD, tint: PINE }, back: { mat: MAT.PLASTER, tint: WHITE } })
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Under the roof
+
+/** Beams along the house; their lower edges rest on courses of the attic walls. z from, to, lower edge, ends. */
+const attic = (rows: number) => F2 + rows * COURSE
+const PURLINS: [number, number, number, number, number][] = [
+  [-4.6, -4.4, attic(22), -EDGE + 0.05, STACK[0]], [-4.6, -4.4, attic(22), STACK[2], EDGE - 0.05],
+  [-2.2, -2.06, attic(11), -EDGE + 0.05, EDGE - 0.05], [-7, -6.86, attic(17), -EDGE + 0.05, EDGE - 0.05],
+]
+const PLATES: [number, number, number, number, number][] = [
+  [-0.34, -0.04, EAVES, -EDGE + 0.05, EDGE - 0.05], [-8.62, -8.33, attic(14), -EDGE + 0.05, EXT.x0], [-11.28, -11.07, EXT.y + 30 * COURSE, EXT.x0 + 0.02, EDGE - 0.05],
+]
+
+function attics(b: Site) {
+  const t = 0.3, x = HX - T, y = F2
+  const look = { t, inside: (): Surface => ({ mat: MAT.WOOD, tint: [0.97, 0.88, 0.72], rand: 0.5 }), out: () => render(ATTIC), reveal: () => render(ATTIC) }
+  // the beams lie in slots
+  const slots = (z: (u: number) => number) => PURLINS.slice(1).map((p): Rect => { const a = z(p[0]), e = z(p[1]); return [Math.min(a, e), p[2] - y, Math.max(a, e), 9] })
+  const row = (a: number, e: number, r0: number, r1: number): Rect => [Math.min(a, e), r0 * COURSE, Math.max(a, e), r1 * COURSE]
+  const high = 24 * COURSE
+  // gable walls, set back behind the little roofs; the eastern one crosses the rear wall of the house
+  const gable = (wall: Wall, len: number, z: (u: number) => number, windows: Rect[]) => {
+    const s = z(1) - z(0) // which way the front lies
+    b.wall(wall, { ...look, size: [len, high], holes: [...windows, ...slots(z), [Math.min(z(-D), z(T - D)), -1, Math.max(z(-D), z(T - D)), EAVES - F2]], trim: [[z(-T), under(-T) - y, s * FRONT, 1], [z(-6), under(-6) - y, -s * REAR, 1]] })
+    for (const o of windows) opening(b, wall, o[0], o[1], o[2], o[3], { sashes: 2, bars: 1 }, 0)
+  }
+  const zw = (z: number) => z - (T - D) - t, ze = (z: number) => -T - z
+  gable({ O: [-x, y, T - D + t], A: Z, W: [-1, 0, 0] }, D - 2 * T - t, zw, [row(zw(-3.65), zw(-2.75), 5, 11), row(zw(-6.45), zw(-5.55), 5, 11)])
+  gable({ O: [x, y, -T], A: [0, 0, -1], W: X }, ze(EXT.z + EXT.t), ze, [row(ze(-4.3), ze(-5.1), 5, 11), row(ze(-6.05), ze(-6.72), 5, 13), row(ze(-9.1), ze(-10.3), 5, 11)])
+  const back: Wall = { O: [EXT.x0, y, T - D], A: [-1, 0, 0], W: [0, 0, -1] }, o = row(2.3, 3.7, 5, 12)
+  b.wall(back, { ...look, size: [x + EXT.x0, 14 * COURSE], holes: [o] })
+  opening(b, back, o[0], o[1], o[2], o[3], { sashes: 2, bars: 1 }, 0)
+
+  // beams, posts, rafters
+  const beam = (z0: number, z1: number, y0: number, a: number, e: number) => {
+    const n = Math.ceil((e - a) / 1.9), g = b.next(), tint = mul(PINE, b.span(0.85, 1.02)), rand = b.r()
+    const mid = z0 < ZR && z1 > ZR
+    const top: P2[] = mid ? [[z1, under(z1)], [ZR, RIDGE], [z0, under(z0)]] : [[z1, under(z1)], [z0, under(z0)]]
+    for (let i = 0; i < n; i++) b.prism([[z0, y0], [z1, y0], ...top], [a + ((e - a) * i) / n, 0, 0], Z, Y, X, 0, (e - a) / n, 'timber', g, () => ({ mat: MAT.WOOD, tint, rand }))
+  }
+  for (const p of [...PURLINS, ...PLATES]) beam(...p)
+  for (const [z0, z1, top] of PURLINS.slice(2)) for (const px of [-2.4, 2.4]) b.long(px - 0.07, px + 0.07, y, top, z0, z1, 'wood', { tint: PINE }, 0.9)
+  for (let i = 0; i < 16; i++) {
+    const c = -6 + i * 0.8
+    const run = (from: number, to: number) => {
+      const n = Math.ceil(Math.abs(to - from) / b.span(1.5, 2)), g = b.next(), tint = mul(PINE, b.span(0.82, 1.05)), rand = b.r()
+      for (let k = 0; k < n; k++) {
+        const za = from + ((to - from) * k) / n, zb = from + ((to - from) * (k + 1)) / n
+        b.prism([[za, under(za)], [zb, under(zb)], [zb, under(zb) + RAFTER], [za, under(za) + RAFTER]], [c - 0.04, 0, 0], Z, Y, X, 0, 0.08, 'timber', g, () => ({ mat: MAT.WOOD, tint, rand }))
+      }
+    }
+    const cut = c > STACK[0] - 0.04 && c < STACK[2] + 0.04
+    run(cut ? STACK[3] : ZR, OUT)
+    run(cut ? STACK[1] : ZR, c > STEP ? BACK2 : BACK1)
+  }
+}
+
+const COVER = 0.305, GAUGE = 0.345
+interface Slope { O: Vec3; Q: Vec3; P: Vec3; along: Vec3 }
+const down = (m: number, s: number): Slope => { const l = Math.hypot(1, m); return { O: [0, APEX, ZR], Q: [0, -m / l, s / l], P: [0, 1 / l, (s * m) / l], along: X } }
+
+function covering(b: Mason) {
+  /** battens and tiles between u0 and u1 along the ridge, `rows` courses down from q0 */
+  const cover = (S: Slope, u0: number, cols: number, q0: number, rows: number, free: (u: number, q: number) => boolean, deck = false) => {
+    for (let j = 0; j < rows; j++) {
+      const q = q0 + j * GAUGE, g = b.next(), tint = mul([0.5, 0.42, 0.38], b.span(0.82, 1.05))
+      const step = 4
+      const batten = (from: number, to: number): void => {
+        const a = u0 + from * COVER, e = u0 + to * COVER
+        if (!free(a, q) || !free(e, q) || !free((a + e) / 2, q)) { if (to - from > 1) for (let k = from; k < to; k++) batten(k, k + 1); return }
+        b.prism([[a, q + 0.015], [e, q + 0.015], [e, q + 0.065], [a, q + 0.065]], S.O, S.along, S.Q, S.P, 0, 0.03, 'wood', g, () => ({ mat: MAT.WOOD, tint, rand: 0.5 }))
+      }
+      for (let k = 0; k < cols && !deck; k += step) batten(k, Math.min(cols, k + step))
+      for (let k = 0; k < cols; k++) {
+        const u = u0 + k * COVER
+        if (!free(u, q) || !free(u + COVER, q)) continue
+        const id = b.prism([[u + 0.0066, q + 0.0066], [u + COVER - 0.0066, q + 0.0066], [u + COVER - 0.0066, q + GAUGE - 0.0066], [u + 0.0066, q + GAUGE - 0.0066]], S.O, S.along, S.Q, S.P, 0.03, 0.052, 'tile', b.next())
+        tile(b, id, u, q, S.O, S.Q, S.P, COVER, GAUGE, TILE, MOSS, S.along, MAT.MORTAR, 0.16)
+      }
+    }
+  }
+  const front = down(FRONT, 1), back = down(REAR, -1)
+  const clear = (S: Slope, z: number) => (u: number, q: number) => u < STACK[0] - 0.01 || u > STACK[2] + 0.01 || Math.abs(q * S.Q[2]) > Math.abs(z - ZR) + 0.03
+  cover(front, -EDGE, 40, 0.06, 19, clear(front, STACK[3]))
+  cover(back, -EDGE, 19, 0.06, 16, clear(back, STACK[1]))
+  cover(back, STEP, 21, 0.06, 23, clear(back, STACK[1]))
+
+  // ridge: a lath on the tips of the rafters, and the tiles on it
+  for (const [x0, x1] of [[-EDGE + 0.05, STACK[0] - 0.03], [STACK[2] + 0.03, EDGE - 0.05]]) for (const s of [-1, 1]) {
+    const z = ZR + s * 0.04, k = 3, g = b.next()
+    for (let i = 0; i < k; i++) b.prism([[ZR, APEX], [z, under(z) + RAFTER], [z, APEX + 0.045], [ZR, APEX + 0.045]], [x0 + ((x1 - x0) * i) / k, 0, 0], Z, Y, X, 0, (x1 - x0) / k, 'wood', g, () => ({ mat: MAT.WOOD, tint: PINE, rand: 0.5 }))
+  }
+  const n = 40, w = (2 * EDGE) / n
+  for (let k = 0; k < n; k++) {
+    const a = -EDGE + k * w, e = a + w, y = APEX + 0.045
+    if (e > STACK[0] - 0.01 && a < STACK[2] + 0.01) continue
+    const id = b.prism([[-0.04, y], [0.04, y], [0.11, y + 0.03], [0.07, y + 0.1], [-0.07, y + 0.1], [-0.11, y + 0.03]], [a + 0.0066, 0, ZR], Z, Y, X, 0, w - 0.0132, 'tile', b.next())
+    const c = b.pieces[id].com, m = 10
+    const s: Surface = { mat: MAT.MORTAR, tint: mul(TILE, b.span(0.88, 1)), rand: b.r() }
+    const at = (t: number, r: number, x: number): Vec3 => [x - c[0], y - 0.03 + Math.sin(t) * r - c[1], ZR + Math.cos(t) * r - c[2]]
+    for (const [x0, x1, r] of [[a, e, 0.13], [e - 0.06, e + 0.012, 0.142]])
+      for (let i = 0; i < m; i++) {
+        const t0 = -0.35 + ((Math.PI + 0.7) * i) / m, t1 = -0.35 + ((Math.PI + 0.7) * (i + 1)) / m
+        b.mesh.polygon([at(t0, r, x0), at(t1, r, x0), at(t1, r, x1), at(t0, r, x1)].reverse(), s, id)
+        b.mesh.polygon([at(t0, r - 0.014, x0), at(t1, r - 0.014, x0), at(t1, r - 0.014, x1), at(t0, r - 0.014, x1)], s, id)
+        for (const [xx, f] of [[x0, 1], [x1, 0]]) { const q = [at(t0, r, xx), at(t0, r - 0.014, xx), at(t1, r - 0.014, xx), at(t1, r, xx)]; b.mesh.polygon(f ? q.reverse() : q, s, id) }
+      }
+  }
+
+  const brown = painted(BROWN), dark = painted(DARK)
+  const run = (a: number, e: number, max: number, f: (a: number, e: number, g: number) => void) => { const k = Math.ceil((e - a) / max); let g = b.next(); const cut = Math.floor(b.r() * 3); for (let i = 0; i < k; i++) { if (i && i % 3 === cut) g = b.next(); f(a + ((e - a) * i) / k, a + ((e - a) * (i + 1)) / k, g) } }
+  // boxed eaves: soffit, fascia, and the gutter in front of it
+  const eaves = (s: number, z: number, wall: number, x0: number, x1: number, boxed: boolean) => {
+    const low = boxed ? EAVES - 0.7 : under(z) - 0.12, top = under(z) + RAFTER - 0.02
+    const [f0, f1] = s > 0 ? [z, z + 0.024] : [z - 0.024, z]
+    run(x0, x1, 1.05, (a, e, g) => b.box(a, e, low, top, f0, f1, 'wood', brown, g))
+    if (boxed) {
+      run(x0, x1, 1.05, (a, e, g) => b.box(a, e, low - 0.02, low, Math.min(wall, f1), Math.max(wall, f1), 'wood', brown, g))
+      for (const x of [x0, x1 - 0.02]) b.prism([[wall, low], [z, low], [z, under(z)], [wall, under(wall)]], [x, 0, 0], Z, Y, X, 0, 0.02, 'wood', b.next(), () => brown)
+    }
+    const y = top - 0.13, g0 = s > 0 ? f1 : f0
+    run(x0, x1, 1.35, (a, e, g) => {
+      const zz = [g0, g0 + s * 0.12].sort((p, q) => p - q)
+      const v: Vec3[] = [[a, y, zz[0]], [e, y, zz[0]], [e, y + 0.09, zz[0]], [a, y + 0.09, zz[0]], [a, y, zz[1]], [e, y, zz[1]], [e, y + 0.09, zz[1]], [a, y + 0.09, zz[1]]]
+      const id = b.convex(v, [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 4, 7, 3]], stuffId('sheet'), g)
+      const c = b.pieces[id].com, R = 0.064, m = 8
+      for (const [r, flip] of [[R, false], [R - 0.004, true]] as [number, boolean][])
+        for (let i = 0; i < m; i++) {
+          const p = (t: number): P2 => [g0 + s * (R - Math.cos(t) * r) - c[2], y + 0.078 - c[1] - Math.sin(t) * r]
+          const [za, ya] = p((Math.PI * i) / m), [zb, yb] = p((Math.PI * (i + 1)) / m)
+          const quad: Vec3[] = [[a - c[0], ya, za], [a - c[0], yb, zb], [e - c[0], yb, zb], [e - c[0], ya, za]]
+          b.mesh.polygon(flip !== s < 0 ? quad.reverse() : quad, dark, id)
+        }
+      b.bar(id, [a, y + 0.08, g0 + s * 2 * R], [e, y + 0.08, g0 + s * 2 * R], 0.008, dark, 6, false)
+    })
+  }
+  eaves(1, OUT, 0, -EDGE + 0.05, EDGE - 0.05, true)
+  eaves(-1, BACK1, 0, -EDGE + 0.05, STEP, false)
+  eaves(-1, BACK2, 0, STEP + 0.02, EDGE - 0.05, false)
+  // boards along the gables, and boarding below the rafters that stick out
+  for (const s of [-1, 1]) {
+    for (const [S, len] of [[front, 6.5], [back, s < 0 ? 5.55 : 7.95]] as [Slope, number][])
+      run(0.16, len, 1.1, (a, e, g) => b.prism([[a, -0.2], [e, -0.2], [e, -0.004], [a, -0.004]], [s * EDGE, APEX, ZR], S.Q, S.P, [s, 0, 0], -0.048, 0.022, 'wood', g, () => brown))
+    const x0 = s > 0 ? HX - T + 0.02 : -EDGE + 0.05, x1 = s > 0 ? EDGE - 0.05 : -(HX - T + 0.02)
+    const gaps = [...PURLINS, ...PLATES].filter(p => (s > 0 ? p[4] > 5 : p[3] < -5)).map((p): P2 => [p[0] - 0.01, p[1] + 0.01])
+    const boards = (from: number, to: number) => {
+      let runs: P2[] = [[from, to]]
+      for (const h of gaps) runs = runs.flatMap(([a, e]): P2[] => (h[0] >= e || h[1] <= a ? [[a, e]] : ([[a, h[0]], [h[1], e]] as P2[]).filter(q => q[1] - q[0] > 0.05)))
+      for (const r of runs) run(r[0], r[1], 0.95, (a, e, g) => b.prism([[a, under(a) - 0.018], [e, under(e) - 0.018], [e, under(e)], [a, under(a)]], [x0, 0, 0], Z, Y, X, 0, x1 - x0, 'wood', g, () => brown))
+    }
+    boards(ZR, -T - 0.02)
+    boards((s < 0 ? BACK1 : BACK2) + 0.05, ZR)
+  }
+
+  // the little roofs that run back along both sides above the first storey
+  for (const s of [-1, 1]) {
+    const tan = 0.58, l = Math.hypot(1, tan), y0 = EAVES + 0.44, foot = EAVES - 0.42, z0 = s > 0 ? -11.4 : -9.5, z1 = -0.95
+    const S: Slope = { O: [s * (HX - T), y0, 0], Q: [s / l, -tan / l, 0], P: [(s * tan) / l, 1 / l, 0], along: Z }
+    const deck = (x: number) => y0 - tan * (x - (HX - T))
+    run(z0, z1, 1, (a, e, g) => b.prism([[0.012, 0], [1.13, 0], [1.13, 0.03], [0.012, 0.03]], [S.O[0], S.O[1], a], S.Q, S.P, Z, 0, e - a, 'wood', g, () => brown))
+    const cols = Math.floor((z1 - z0) / COVER)
+    cover(S, z1 - cols * COVER, cols, 0.07, 3, () => true, true)
+    const wedge = HX - T + 0.02
+    for (let z = z1 - 0.1; z > z0; z -= 0.9) {
+      if (z < -D + 0.1) break
+      b.prism([[wedge, EAVES], [HX - 0.02, EAVES], [HX - 0.02, deck(HX - 0.02)], [wedge, deck(wedge)]].map(([p, q]): P2 => [s * p, q]), [0, 0, z - 0.08], X, Y, Z, 0, 0.08, 'wood', b.next(), () => ({ mat: MAT.WOOD, tint: PINE, rand: 0.5 }))
+    }
+    const f = HX + 0.6
+    run(z0, -0.002, 1, (a, e, g) => {
+      const [x0, x1] = s > 0 ? [f, f + 0.024] : [-f - 0.024, -f]
+      b.box(x0, x1, foot, a > z1 - 0.5 ? foot + 0.24 : deck(f + 0.024) - 0.001, a, e, 'wood', brown, g)
+      if (a > -D || s > 0) b.box(...((s > 0 ? [HX, f + 0.024] : [-f - 0.024, -HX]) as P2), foot - 0.02, foot, a, e, 'wood', brown, g)
+    })
+    b.prism([[HX, foot], [f, foot], [f, deck(f)], [HX, deck(HX)]].map(([p, q]): P2 => [s * p, q]), [0, 0, z0], X, Y, Z, 0, 0.02, 'wood', b.next(), () => brown)
+  }
+
+  // the canopy above the entrance: a steep little roof against the wall, a boarded gable with a ceramic flower
+  {
+    const [z1, z0] = [NOOK[0], NOOK[0] - 15 * COVER], x1 = 6.56, y0 = ENTRY + 3.62, l = Math.SQRT1_2, w = HX + 0.004, low = y0 - (x1 - w), soffit = low - 0.2
+    const S: Slope = { O: [w, y0, 0], Q: [l, -l, 0], P: [l, l, 0], along: Z }, len = (x1 - w) / l
+    const drop = run
+    drop(z0, z1, 1, (a, e, g) => { for (const k of [0, 1]) b.prism([[0.01 + (len * k) / 2, 0], [(len * (k + 1)) / 2, 0], [(len * (k + 1)) / 2, 0.03], [0.01 + (len * k) / 2, 0.03]], [S.O[0], S.O[1], a], S.Q, S.P, Z, 0, e - a, 'wood', g, () => brown) })
+    cover(S, z0, 15, 0.05, 5, () => true, true)
+    // gable, fascia, soffit
+    const flat = (p: P2[], z: number) => b.prism(p, [0, 0, z], X, Y, Z, 0, 0.03, 'wood', b.next(), () => painted([0.3, 0.19, 0.14])), mid = (w + x1) / 2
+    const gable = [flat([[w, low], [mid, low], [mid, y0 - (mid - w) - 0.01], [w, y0 - 0.01]], z1 - 0.03), flat([[mid, low], [x1, low], [mid, y0 - (mid - w) - 0.01]], z1 - 0.03)]
+    flower(b, gable, [w, low, z1], x1 - w)
+    b.box(w, x1 + 0.02, soffit, low, z1 - 0.03, z1 + 0.02, 'wood', brown)
+    drop(z0, z1 - 0.03, 1.1, (a, e, g) => b.box(x1 - 0.004, x1 + 0.02, soffit, low - 0.01, a, e, 'wood', brown, g))
+    drop(NOOK[1], z1 - 0.03, 1.1, (a, e, g) => b.box(w, x1 - 0.004, soffit, soffit + 0.02, a, e, 'wood', render(mul(ORANGE, 0.95)), g))
+  }
+
+  // downpipes on the front
+  for (const x of [-4.93, 4.93]) {
+    const g = b.next(), top = EAVES - 0.74, y0 = TERRACE + 0.06, k = 6
+    for (let i = 0; i < k; i++) {
+      const a = y0 + ((top - y0) * i) / k, e = y0 + ((top - y0) * (i + 1)) / k
+      const id = b.prism([[x - 0.045, a], [x + 0.045, a], [x + 0.045, e], [x - 0.045, e]], [0, 0, 0], X, Y, Z, 0, 0.09, 'sheet', i % 2 ? g : b.next())
+      b.bar(id, [x, a, 0.05], [x, e, 0.05], 0.04, dark, 12, i === 0 || i === k - 1)
+      b.bar(id, [x, e - 0.06, 0.05], [x, e, 0.05], 0.046, dark, 12)
+      if (!i) b.bar(id, [x, a + 0.05, 0.05], [x, a - 0.03, 0.14], 0.04, dark, 12)
+    }
+  }
+}
+
+/** Lily of glazed clay on the boards of the canopy: cream leaves, a red scroll. */
+function flower(b: Mason, gable: number[], o: Vec3, size: number) {
+  const cream: Surface = { mat: MAT.PLASTER, tint: [0.93, 0.88, 0.74], rand: 0.5 }, red: Surface = { mat: MAT.PLASTER, tint: [0.84, 0.1, 0.06], rand: 0.5 }, dark: Surface = { mat: MAT.PLASTER, tint: [0.34, 0.09, 0.08], rand: 0.5 }
+  const put = (pts: P2[], s: Surface) => {
+    const id = pts[0][0] < 0.5 ? gable[0] : gable[1], c = b.pieces[id].com
+    b.mesh.polygon(pts.map((p): Vec3 => [o[0] + p[0] * size - c[0], o[1] + p[1] * size - c[1], o[2] + 0.008 - c[2]]), s, id)
+  }
+  /** a leaf along a bent line, as wide as given in its middle */
+  const petal = (x: number, y: number, a: number, L: number, w: number, bend: number, s: Surface) => {
+    const n = 7, P = Array.from({ length: n + 1 }, (_, i) => { const t = i / n, q = a + bend * t; return [x + Math.cos(q) * L * t, y + Math.sin(q) * L * t, q, Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.08)) * w] })
+    for (let i = 0; i < n; i++) { const [p, q] = [P[i], P[i + 1]], at = (v: number[], k: number): P2 => [v[0] - Math.sin(v[2]) * v[3] * k, v[1] + Math.cos(v[2]) * v[3] * k]; put([at(p, -1), at(q, -1), at(q, 1), at(p, 1)], s) }
+  }
+  for (const [a, L, k] of [[2.5, 0.27, -0.75], [2.15, 0.36, -0.7], [1.8, 0.42, -0.65], [1.5, 0.36, -0.6]]) petal(0.33, 0.32, a, L, 0.026, k, cream)
+  petal(0.31, 0.3, 4.2, 0.22, 0.045, 0.3, red); petal(0.28, 0.32, 3.7, 0.17, 0.03, 0.4, dark); petal(0.25, 0.35, 3.3, 0.12, 0.022, 0.4, dark)
+  for (let i = 0; i < 11; i++) { const at = (k: number): P2 => { const t = k / 11, a = -2.4 + t * 4.4; return t < 0.35 ? [0.33 + t * 0.55, 0.3 - Math.sin(t * 5) * 0.16] : [0.6 + Math.cos(a) * 0.1, 0.27 + Math.sin(a) * 0.1] }, [p, q] = [at(i), at(i + 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, w = 0.024, nx = (-(q[1] - p[1]) / l) * w, ny = ((q[0] - p[0]) / l) * w; put([[p[0] - nx, p[1] - ny], [q[0] - nx, q[1] - ny], [q[0] + nx, q[1] + ny], [p[0] + nx, p[1] + ny]], red) }
+  for (let i = 0; i < 9; i++) { const x = 0.26 + 0.018 * i, y = 0.36 + 0.03 * Math.sin(i * 2.1), k = 0.013; put(Array.from({ length: 6 }, (_, j): P2 => [x + Math.cos(j * 1.047) * k, y + Math.sin(j * 1.047) * k]), cream) }
+}
+
+function chimney(b: Site) {
+  const [x0, z0, x1, z1] = STACK, t = 0.12, top = RIDGE + 1.2
+  const look = { t, grain: 0.6, out: () => render(ATTIC), inside: () => plaster([0.5, 0.48, 0.46]), reveal: () => render(ATTIC) }
+  b.wall({ O: [x0, F2, z1], A: X, W: Z }, { ...look, size: [x1 - x0, top - F2] })
+  b.wall({ O: [x1, F2, z0], A: [-1, 0, 0], W: [0, 0, -1] }, { ...look, size: [x1 - x0, top - F2] })
+  b.wall({ O: [x0, F2, z0 + t], A: Z, W: [-1, 0, 0] }, { ...look, size: [z1 - z0 - 2 * t, top - F2] })
+  b.wall({ O: [x1, F2, z1 - t], A: [0, 0, -1], W: X }, { ...look, size: [z1 - z0 - 2 * t, top - F2] })
+  const g = b.next(), cap: Partial<Surface> = { mat: MAT.CONCRETE, tint: [0.42, 0.38, 0.36] }
+  for (const [a, e, px] of [[x0 - 0.08, 0, -0.35], [0, x1 + 0.08, 0.32]]) {
+    const id = b.box(a, e, top, top + 0.09, z0 - 0.08, z1 + 0.08, 'concrete', cap, g)
+    const z = (z0 + z1) / 2, y = top + 0.09, steel = painted([0.3, 0.31, 0.3])
+    b.bar(id, [px, y, z], [px, y + (px > 0 ? 0.34 : 0.2), z], 0.085, steel, 14)
+    b.bar(id, [px, y + (px > 0 ? 0.36 : 0.22), z], [px, y + (px > 0 ? 0.42 : 0.27), z], 0.16, painted([0.2, 0.27, 0.24]), 14)
+    if (px > 0) b.bar(id, [0.05, y, z], [0.05, y + 0.95, z], 0.009, steel, 5)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// In front of the house
+
+/** A free-standing brick wall: every piece is two courses high and shows bricks on both faces. */
+function courses(b: Mason) {
+  return (id: number, poly: P2[], _: boolean[], m: Masonry) => {
+    const com = b.pieces[id].com, at = (p: P2, w: number) => sub(mad(mad(mad(m.O, m.A, p[0]), Y, p[1]), m.W, w), com)
+    const mortar: Surface = { mat: MAT.MORTAR, tint: mul(MORTAR, b.span(0.92, 1.04)), rand: b.r() }, [w0, w1] = m.w, g = 0.006
+    const body = (q: P2[], a: number, e: number, s: Surface) => {
+      b.mesh.polygon(q.map(p => at(p, e)), s, id)
+      b.mesh.polygon([...q].reverse().map(p => at(p, a)), s, id)
+      q.forEach((p, i) => { const n = q[(i + 1) % q.length]; b.mesh.polygon([at(p, a), at(n, a), at(n, e), at(p, e)], s, id) })
+    }
+    const us = poly.map(p => p[0]), u0 = Math.min(...us), u1 = Math.max(...us)
+    body(poly.map((p): P2 => [Math.min(u1 - 0.009, Math.max(u0 + 0.009, p[0])), p[1]]), w0 + g, w1 - g, mortar)
+    // rendered on the outside
+    b.mesh.polygon([...poly].reverse().map(p => at(p, w0 - 0.004)), render([0.93, 0.9, 0.87]), id)
+    const v0 = Math.min(...poly.map(p => p[1])), h = 0.075, l = 0.25
+    for (const k of [0, 1]) for (let u = Math.floor(u0 / l) * l - (k * l) / 2; u < u1; u += l) {
+      const a = Math.max(u0, u) + 0.005, e = Math.min(u1, u + l) - 0.005
+      if (e - a > 0.03) body([[a, v0 + k * h + 0.005], [e, v0 + k * h + 0.005], [e, v0 + (k + 1) * h - 0.005], [a, v0 + (k + 1) * h - 0.005]], w0 + 0.004 * b.r(), w1 - 0.004 * b.r(), { mat: MAT.CONCRETE, tint: mul(b.pick(REDS), b.span(0.88, 1.02)), rand: b.r() })
+    }
+  }
+}
+
+/** The covered gate at the street: brick on one side, render on the other, a tiled lean-to above. */
+function gatehouse(b: Site) {
+  const z0 = 4.2, z1 = 7.7, y0 = 0.06
+  const stone = { mat: MAT.PAVING, tint: [0.9, 0.86, 0.8] as Vec3 }
+  for (const [a, e] of [[5.6, 5.86], [7.65, 7.89]]) b.panel({ at: [a, y0 / 2, z1], u: X, v: [0, 0, -1], size: [e - a, z1 - z0, y0], stuff: 'concrete', grain: 0.8, detail: 0.4, fixed: () => true, front: stone, back: {} })
+  lay(b, { O: [5.6, y0, z1], A: [0, 0, -1], W: X, w: [0, 0.26], size: [0.5, 0.15], rows: 16, holes: [], draw: courses(b), reach: () => [0, z1 - z0], shift: r => (r % 2) * 0.25 })
+  b.wall({ O: [7.89, y0, z1], A: [0, 0, -1], W: X }, { size: [z1 - z0, 13 * COURSE], t: 0.24, out: () => render(CLAY), inside: () => render(CLAY), reveal: () => render(CLAY) })
+  const tan = 0.2174, l = Math.hypot(1, tan), low = (x: number) => 2.64 - tan * (x - 5.44)
+  const wood: Surface = { mat: MAT.WOOD, tint: [0.95, 0.67, 0.5], rand: 0.5 }
+  for (const [a, e, y] of [[5.62, 5.84, y0 + 2.4], [7.68, 7.86, y0 + 1.95]]) for (let k = 0; k < 4; k++) b.prism([[a, y], [e, y], [e, low(e)], [a, low(a)]], [0, 0, z0 + ((z1 - z0) * k) / 4], X, Y, Z, 0, (z1 - z0) / 4, 'wood', b.next(), () => wood)
+  const O: Vec3 = [5.34, low(5.34), 0], Q: Vec3 = [1 / l, -tan / l, 0], P: Vec3 = [tan / l, 1 / l, 0], len = 2.98
+  for (let k = 0; k < 6; k++) {
+    const z = z0 - 0.1 + k * 0.74, g = b.next()
+    for (let i = 0; i < 3; i++) b.prism([[(len * i) / 3, 0], [(len * (i + 1)) / 3, 0], [(len * (i + 1)) / 3, 0.1], [(len * i) / 3, 0.1]], [O[0], O[1], z], Q, P, Z, 0, 0.07, 'wood', g, () => wood)
+  }
+  const za = z0 - 0.16, cols = 13
+  for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) b.prism([[(len * i) / 3, 0.1], [(len * (i + 1)) / 3, 0.1], [(len * (i + 1)) / 3, 0.125], [(len * i) / 3, 0.125]], [O[0], O[1], za + (cols * COVER * k) / 4], Q, P, Z, 0, (cols * COVER) / 4, 'wood', b.next(), () => wood)
+  const T0 = mad(O, P, 0.095)
+  for (let j = 0; j < 8; j++) for (let k = 0; k < cols; k++) {
+    const u = za + k * COVER, q = 0.05 + j * GAUGE
+    const id = b.prism([[u + 0.0066, q + 0.0066], [u + COVER - 0.0066, q + 0.0066], [u + COVER - 0.0066, q + GAUGE - 0.0066], [u + 0.0066, q + GAUGE - 0.0066]], T0, Z, Q, P, 0.03, 0.052, 'tile', b.next())
+    tile(b, id, u, q, T0, Q, P, COVER, GAUGE, TILE, MOSS, Z, MAT.MORTAR, 0.16)
+  }
+  // edges
+  const f = b.next()
+  for (let i = 0; i < 3; i++) b.prism([[(len * i) / 3, -0.06], [(len * (i + 1)) / 3, -0.06], [(len * (i + 1)) / 3, 0.12], [(len * i) / 3, 0.12]], [O[0], O[1], za + cols * COVER], Q, P, Z, 0, 0.03, 'wood', f, () => wood)
+}
+
+/** The concrete slabs that hold the terrace; the stones on top of them can be knocked off. */
+function terrace(b: Mason) {
+  const x0 = -6.99, n = 11, w = 1.147, g = b.next(), h = b.next()
+  const grey: Vec3 = [1, 0.985, 0.95]
+  for (let i = 0; i < n; i++) {
+    const a = x0 + i * w
+    for (let k = 0; k < 2; k++) {
+      const id = b.box(a, a + w, k * TERRACE / 2, (k + 1) * TERRACE / 2, 2.41, 2.65, 'concrete', { mat: MAT.CONCRETE, tint: [0.62, 0.61, 0.6] }, g)
+      b.pieces[id].fixed = true
+      const s: Partial<Surface> = { mat: MAT.CONCRETE, tint: mul(grey, b.span(0.9, 1.04)), rand: b.r() }
+      b.deco(id, a + 0.006, a + w - 0.006, (k * TERRACE) / 2 + 0.006, ((k + 1) * TERRACE) / 2 - 0.006, 2.5, 2.654, s)
+      for (const u of [0.24, 0.91]) for (const v of [0.24, 0.85]) b.deco(id, a + u - 0.012, a + u + 0.012, (k * TERRACE) / 2 + v - 0.012, (k * TERRACE) / 2 + v + 0.012, 2.65, 2.6555, { mat: MAT.RUBBER, tint: [1, 1, 1] })
+    }
+    const up = b.box(a, a + w, TERRACE, TERRACE + 0.45, 2.41, 2.65, 'concrete', { mat: MAT.CONCRETE, tint: mul(grey, b.span(0.92, 1.02)) }, g)
+    b.pieces[up].fixed = true
+    b.box(a + 0.002, a + w - 0.002, TERRACE + 0.45, TERRACE + 0.52, 2.37, 2.7, 'concrete', { mat: MAT.CONCRETE, tint: mul([1, 0.97, 0.92], b.span(0.95, 1.08)) }, h)
+  }
+}
+
+/** The clipped thuja beside the steps: light, and it gives way. */
+function bush(b: Mason) {
+  const x = 4.62, z = 1.74, y = TERRACE + 0.03, H = 2.35
+  const prof = (t: number) => 0.84 * (t < 0.3 ? 0.72 + 0.28 * Math.sin((t / 0.3) * 1.5708) : Math.max(0.05, 1 - ((t - 0.3) / 0.71) ** 1.7))
+  const cuts = [0, 0.33, 0.66, 0.96], g = b.next(), n = 8, ids: number[] = []
+  for (let k = 0; k < 3; k++) {
+    const ring = (t: number) => Array.from({ length: n }, (_, i): Vec3 => { const a = (-i / n) * 2 * Math.PI, r = prof(t) * 0.82; return [x + Math.cos(a) * r, y + t * H, z + Math.sin(a) * r] })
+    const lo = ring(cuts[k]), hi = ring(cuts[k + 1])
+    const faces = [Array.from({ length: n }, (_, i) => n - 1 - i), Array.from({ length: n }, (_, i) => n + i), ...Array.from({ length: n }, (_, i) => [i, (i + 1) % n, n + ((i + 1) % n), n + i])]
+    ids.push(b.convex([...lo, ...hi], faces, stuffId('cloth'), g))
+  }
+  thuja(b.mesh, ids.map((id, k) => ({ body: id, com: b.pieces[id].com, from: cuts[k], to: cuts[k + 1] })), [x, y, z], H, prof)
+}
+
+function rooms(b: Mason) {
+  const oak: Vec3 = [0.85, 0.66, 0.46], dark: Vec3 = [0.5, 0.36, 0.27], pine: Vec3 = [1, 0.88, 0.7]
+  const { cupboard, table, chair, bed, sofa } = joinery(b)
+  // living room behind the left windows, kitchen behind the right ones
+  sofa(-4.6, -2.4, G, -4.4, -3.5, [0.6, 0.36, 0.28])
+  table(-4.1, -2.9, G, 0.45, -3, -2.4, oak)
+  cupboard(-4.92, -4.5, G, 1.9, -2.2, -0.7, 'x', dark, 3)
+  cupboard(-1.4, -0.98, G, 0.6, -3.2, -1.6, '-x', oak, 2)
+  cupboard(1.5, 4.7, G, 0.86, -0.98, -0.38, '-z', [0.93, 0.9, 0.8], 5, MAT.METAL)
+  b.long(1.5, 4.7, G + LIFTED + 0.86, G + LIFTED + 0.9, -1.02, -0.38, 'wood', { tint: dark })
+  table(1.6, 3.2, G, 0.75, -3.6, -2.7, pine)
+  for (const x of [2, 2.8]) { chair(x, -2.42, G, 0, 1, pine); chair(x, -3.88, G, 0, -1, pine) }
+  cupboard(4.4, 4.92, G, 1.9, -4.9, -3.9, '-x', WHITE, 2, MAT.METAL)
+  // bedrooms above
+  bed(-4.1, -2.4, -4.45, -2.4, F1, oak, [0.55, 0.65, 0.75])
+  cupboard(-4.92, -4.35, F1, 2.05, -2.2, -0.5, 'x', pine, 3)
+  bed(3.8, 4.8, -4.9, -2.9, F1, WHITE, [0.95, 0.72, 0.5])
+  table(1.2, 2.5, F1, 0.72, -1.1, -0.45, pine)
+  chair(1.85, -1.45, F1, 0, -1, pine)
+  cupboard(-0.68, -0.25, F1, 1.8, -3.6, -2, 'x', WHITE, 3)
+  bed(-4.2, -2.7, -8.55, -6.6, F1, dark, [0.8, 0.8, 0.74])
+  // boxes and old things under the roof and in the cellar
+  for (const [x, z, h] of [[-3.8, -2.2, 0.5], [-3.1, -2.4, 0.36], [2.9, -7.6, 0.6], [3.7, -7.4, 0.42], [3.2, -3, 0.5], [-3.5, -7.4, 0.55]]) b.box(x, x + 0.55, F2 + LIFTED, F2 + LIFTED + h, z, z + 0.45, 'cloth', { mat: MAT.FABRIC, tint: [0.78, 0.62, 0.45] })
+  cupboard(-4.9, -4.45, CELLAR, 1.9, -3.6, -1, 'x', pine, 0, MAT.WOOD, 4)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The charges
+
+/** Fuses: a wave from the front to the back below each floor, the lower storey half a second ahead. */
+const FIRE = 1.7
+function charge(b: Site): Blast[] {
+  const blasts: Blast[] = [], r = rng(77)
+  const GLASS = stuffId('window'), light = [GLASS, ...(['wood', 'partition', 'sheet'] as const).map(stuffId)], walls = new Set(b.walls)
+  const fittings = b.pieces.filter((q, i) => i && !walls.has(i) && !q.fixed && !q.host && light.includes(q.stuff))
+  /** what each piece near a hole gets to feel: the hole that goes off first */
+  const hit = new Map<number, { p: Vec3; out: Vec3; time: number; size: number; fine: number }>()
+  const hole = (p: Vec3, out: Vec3, time: number, size: number, fine = 0.195) => {
+    const t = FIRE + time + r() * 0.012
+    blasts.push({ time: t, pos: mad(p, out, 0.16), charge: size * 0.55 })
+    for (const id of b.walls) {
+      const q = b.pieces[id]
+      if (q.fixed || Math.hypot(...sub(q.com, p)) > 0.4 * size ** 0.4 || (hit.get(id)?.time ?? 1e9) < t) continue
+      hit.set(id, { p, out, time: t, size, fine })
+    }
+    // the blast takes along what is fixed to the wall there: frames and their glass, bands, sills, pipes
+    for (const q of fittings) {
+      const d = sub(q.com, p), l = Math.hypot(...d), late = t + 0.003 + l * 0.02
+      if (l > (q.stuff === GLASS ? 1.3 : 0.85) || Math.abs(dot(d, out)) > 0.45 || (q.blast && q.blast[3] < late)) continue
+      const v = size * (2 + 4 * r()) / (1 + (l / 0.6) ** 2)
+      q.blast = [...add(mul(out, v), [(r() - 0.5) * 1.2, r() * 0.8, (r() - 0.5) * 1.2]), late]
+    }
+  }
+  /** The wall bursts: what lies in front of the charge leaves through the outer face, what lies behind it goes into the
+   *  room, fastest where the hole was and the smaller the faster. */
+  const burst = () => {
+    for (const [id, { p, out, time, size, fine }] of hit) {
+      const side = r() < 0.3 ? -1 : 1
+      b.pieces[id].blast = [...add(mul(out, side * (3 + 5 * r())), [(r() - 0.5) * 3, r() * 2, (r() - 0.5) * 3]), time]
+      const whole = r() < 0.12 ? 1.8 : 1
+      b.shatter(id, r, c => { const d = sub(c, p); return whole * fine * (0.75 + 1.1 * Math.hypot(...d)) * (dot(d, out) < 0 ? 1.3 : 1) }, (c, volume) => {
+        const d = sub(c, p), depth = dot(d, out), flat = mad(d, out, -depth), l = Math.hypot(...d)
+        const s = depth + 0.08 + (r() - 0.5) * 0.12 > 0 ? 1 : -1
+        const v = size * (6 + 15 * r() ** 1.7) * Math.min(1.5, Math.max(0.7, (0.002 / volume) ** 0.2)) / (1 + (l / 0.3) ** 2)
+        return add(mul(out, s * v), add(mul(flat, (v * (0.3 + 0.7 * r())) / Math.max(0.12, l)), [(r() - 0.5) * 1.6, r() * 1.8, (r() - 0.5) * 1.6]))
+      })
+    }
+  }
+  /** two rows of holes along a wall, u in metres, leaving out openings */
+  const wall = (w: Wall, len: number, v: number[], gap: number, open: Opening[], when: (u: number) => number, size = 1, fine?: number) => {
+    for (const [k, y] of v.entries()) for (let u = 0.35 + (k % 2) * gap * 0.5; u < len - 0.2; u += gap) {
+      if (open.some(o => u > o.u[0] - 0.12 && u < o.u[1] + 0.12 && y > o.v[0] * COURSE - 0.1 && y < o.v[1] * COURSE + 0.1)) continue
+      hole(mad(mad(mad(w.O, w.A, u), Y, y), w.W, -T / 2), w.W, when(u), size, fine)
+    }
+  }
+  const across = (y: number, t: number) => { for (let u = 0.3; u < 8.2; u += 0.62) if (u < 2.9 || u > 4.4) for (const v of [0.4, 0.95, 1.5]) hole([(MID[0] + MID[1]) / 2, y + v, T - D + u], X, t + (8.3 - u) * 0.022, 1, 0.3) }
+  const ROWS1 = [0.38, 0.82, 1.28, 1.75]
+  // cellar first, out of sight
+  across(CELLAR, 0)
+  // ground floor: all of it within half a second, so that the storeys above drop in one piece
+  wall(WALLS.front, 2 * HX, ROWS1, 0.62, OPEN.front, u => 0.08 + u * 0.018)
+  wall(WALLS.east, D, ROWS1, 0.66, OPEN.east, u => 0.2 + u * 0.022)
+  wall(WALLS.west, D, ROWS1, 0.66, OPEN.west, u => 0.2 + (D - u) * 0.022, 1, 0.24)
+  across(G, 0.18)
+  wall(WALLS.back, 2 * HX, ROWS1, 0.66, OPEN.back, u => 0.44 + Math.abs(u - HX) * 0.01, 1, 0.32)
+  // the rooms at the back stand on the slope and get their own
+  const { x0, x1, z, y } = EXT
+  const round = (v: number[], t: number) => {
+    wall({ O: [x1, y, -D], A: [0, 0, -1], W: X }, -D - z, v, 0.6, [], u => t + u * 0.02, 0.8, 0.29)
+    wall({ O: [x1, y, z], A: [-1, 0, 0], W: [0, 0, -1] }, x1 - x0, v, 0.6, [], u => t + 0.06 + u * 0.02, 0.8, 0.29)
+    wall({ O: [x0, y, z], A: Z, W: [-1, 0, 0] }, -D - z, v, 0.6, [], u => t + 0.16 - u * 0.02, 0.8, 0.29)
+  }
+  round([0.35, 0.75, 1.15], 0.46)
+  // its corners are cut, or it would come down as a box and stay one
+  for (const [x, out] of [[x1 - T / 2, 1], [x0 + T / 2, -1]]) for (let v = 1.5; v < 4.2; v += 0.36) hole([x, y + v, z + T / 2], [out * 0.7, 0, -0.7], 0.72 + v * 0.03, 0.9)
+  round([2.1, 2.5], 1.16)
+  // first floor, just before the falling block meets the ground
+  const up = [0.4, 0.85, 1.3].map(v => F1 - G + v)
+  wall(WALLS.front, 2 * HX, up, 0.66, OPEN.front, u => 1.1 + u * 0.016, 0.9)
+  wall(WALLS.east, D, up, 0.66, OPEN.east, u => 1.2 + u * 0.02, 0.9)
+  wall(WALLS.west, D, up, 0.66, OPEN.west, u => 1.2 + (D - u) * 0.02, 0.9, 0.24)
+  across(F1, 1.2)
+  burst()
+  return blasts.sort((a, b) => a.time - b.time)
+}
+
+/** The house as it stands, for pictures of it: its mesh in place, in the vertex layout of `MeshWriter`. */
+export function untouched(rolls = 14) {
+  const b = new Untouched(23)
+  b.rolls = rolls
+  assemble(b)
+  const mesh = b.mesh.finish(), f = new Float32Array(mesh.vertices), u = new Uint32Array(mesh.vertices)
+  for (let o = 0; o < f.length; o += 8) { const c = b.pieces[u[o + 3]].com; f[o] += c[0]; f[o + 1] += c[1]; f[o + 2] += c[2] }
+  return mesh
+}
+
+function assemble(b: Site) {
+  cellar(b)
+  shell(b)
+  floors(b)
+  extension(b)
+  attics(b)
+  covering(b)
+  chimney(b)
+  rooms(b)
+  gatehouse(b)
+  terrace(b)
+  bush(b)
+}
+
+function build(): Model {
+  const b = new Site(23)
+  assemble(b)
+  const blasts = charge(b)
+  return { built: b.finish(), blasts }
+}
+
+export const hillsideScene: Demolition = {
+  id: 'hillside',
+  name: 'Orange House',
+  blurb: 'A family home on a slope, dropped into its own cellar',
+  seconds: 17,
+  look: { sky: 'dusk', skyTurn: 0 },
+  views: {
+    Street: { eye: [12, 3, 24.6], target: [1.4, 5.1, 2.2], fov: 0.86 },
+    Gate: { eye: [7.6, 1.7, 18.5], target: [0.2, 6.4, 0], fov: 0.66 },
+    Yard: { eye: [-4.7, 1.55, 11.4], target: [0.9, 5.9, 0], fov: 1.04 },
+    Above: { eye: [19, 21, 23], target: [0, 3.6, -2.5], fov: 0.62 },
+    Garden: { eye: [8.1, 13.6, -25], target: [1.4, 7.2, -8], fov: 0.92 },
+    'Living room': { eye: [-1.35, 4.75, -4.2], target: [-3.6, 4.1, 0], fov: 1.1 },
+  },
+  film: [[0, 'Street'], [1.3, 'Living room'], [1.98, 'Gate'], [4.4, 'Street'], [7, 'Above'], [10.4, 'Yard'], [12.8, 'Garden'], [14.8, 'Street']],
+  dust: { min: [-30, -0.3, -30], cells: [224, 88, 184], cell: 0.27, wind: [0.6, 0, -1.8], albedo: [0.74, 0.63, 0.53] },
+  fallout: { from: [-4, -3], to: [4, -3], start: 2.6, lasts: 9, reach: 15, strength: 0.75 },
+  place: { kind: 'hillside', clear: { x: 9, z: 12 } },
+  earth,
+  build: () => build(),
+  solver: () => ({ quiet: 1.6, calm: 0.1, eject: 8, settle: 320, define: { STAND: 0.98, SPRAY: 0.5, GRIT: 0.62, SHARP: 9 } }),
+}
+

@@ -3,7 +3,7 @@ import { FPS, VERTEX_LAYOUT, type Camera, type Vec3 } from '../contracts'
 import { buffer, openGPU, readBuffer, shader } from '../gpu'
 import { cameraMatrices } from '../math'
 import { STUFF } from '../build/stuff'
-import { city, industry, suburb } from '../props'
+import { city, hillside, industry, suburb } from '../props'
 import { SCENES } from '../scenes'
 import { Ears, Solver, Tape, type SolverOptions } from './solver'
 
@@ -62,7 +62,7 @@ const t0 = performance.now()
 const id = q.get('scene') ?? 'frame'
 const real = SCENES.find(x => x.id === id)
 const model = real?.build(+(q.get('q') ?? 1))
-const s = real && model ? { built: model.built, options: { ...real.solver(model), colliders: { city, industry, suburb }[real.place.kind]({ clear: real.place.clear }).colliders }, cam: Object.values(real.views)[0] } : scenes[id]()
+const s = real && model ? { built: model.built, options: { ...real.solver(model), colliders: { city, hillside, industry, suburb }[real.place.kind]({ clear: real.place.clear }).colliders }, cam: Object.values(real.views)[0] } : scenes[id]()
 const buildMs = performance.now() - t0
 // ?late=60: the charges wait, so that one can see whether the building stands by itself; ?calm=, ?eject=, ?quiet=
 const late = +(q.get('late') ?? 0)
