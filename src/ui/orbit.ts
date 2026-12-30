@@ -20,10 +20,10 @@ const STRIDE = 3
 const DEEP = 3
 const smoothstep = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
 
-const toPose = (c: Camera): Pose => {
+const toPose = (c: Camera, maxPitch: number): Pose => {
   const d = sub(c.eye, c.target)
   const dist = Math.max(len(d), 1e-3)
-  return { target: [...c.target], yaw: Math.atan2(d[0], d[2]), pitch: clamp(Math.asin(d[1] / dist), -UPRIGHT, UPRIGHT), dist, fov: c.fov }
+  return { target: [...c.target], yaw: Math.atan2(d[0], d[2]), pitch: clamp(Math.asin(d[1] / dist), -UPRIGHT, maxPitch), dist, fov: c.fov }
 }
 const eyeOf = (p: Pose): Vec3 => {
   const h = Math.cos(p.pitch) * p.dist
@@ -31,7 +31,11 @@ const eyeOf = (p: Pose): Vec3 => {
 }
 
 export class Orbit {
-  limits = { minDistance: 0.4, maxDistance: 900, ground: 0 }
+  limits = { minDistance: 0.4, maxDistance: 900, ground: 0, maxPitch: UPRIGHT }
+  /** Vertical crop of the view in CSS pixels, for an off-centre projection. */
+  viewOffsetY = 0
+  /** Lets renderers that sleep between gestures wake up for every camera change. */
+  onChange?: (camera: Camera) => void
   /** Optional: what is under a point of the picture (0..1 from the top left), for zooming exactly towards it. */
   pick?: (x: number, y: number) => Vec3 | null
   /** Optional: the height of solid ground. Zooming in ends there, for behind it is nothing to see. */
@@ -91,7 +95,7 @@ export class Orbit {
   set(camera: Camera, seconds = 0) {
     this.stop()
     this.deep = 0
-    const to = toPose(camera)
+    const to = toPose(camera, this.limits.maxPitch)
     if (!(seconds > 0) || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.glide = null
       this.p = to
@@ -108,7 +112,7 @@ export class Orbit {
     this.stop()
     this.deep = 0
     this.glide = null
-    this.p = toPose(camera)
+    this.p = toPose(camera, this.limits.maxPitch)
     this.p.yaw += turn
     this.p.dist *= near
     this.settle()
@@ -185,7 +189,7 @@ export class Orbit {
     const floor = limits.ground + 0.5
     p.dist = clamp(p.dist, limits.minDistance, limits.maxDistance)
     p.target[1] = Math.max(p.target[1], limits.ground)
-    p.pitch = clamp(p.pitch, -UPRIGHT, UPRIGHT)
+    p.pitch = clamp(p.pitch, -UPRIGHT, limits.maxPitch)
     const low = (floor - p.target[1]) / p.dist
     if (p.dist < 2) p.target[1] += Math.max(0, floor - eyeOf(p)[1]) // so close the camera slides along the ground
     else if (low >= 1) {
@@ -196,6 +200,7 @@ export class Orbit {
     this.cam.eye[1] = Math.max(this.cam.eye[1], floor)
     this.cam.target = [...p.target]
     this.cam.fov = this.field()
+    this.onChange?.(this.cam)
   }
 
   /** A room is seen from inside, and for that the angle of a view from afar is too narrow, above all on an upright phone. */
@@ -222,7 +227,8 @@ export class Orbit {
     const { f, right, up } = this.axes()
     const eye = eyeOf(p)
     const t = Math.tan(this.cam.fov / 2)
-    const ray = add(f, add(mul(right, (u * 2 - 1) * t * (r.width / r.height)), mul(up, (1 - v * 2) * t)))
+    const screenY = v + this.viewOffsetY / r.height
+    const ray = add(f, add(mul(right, (u * 2 - 1) * t * (r.width / r.height)), mul(up, (1 - screenY * 2) * t)))
     let s = p.dist / dot(ray, f)
     if (ray[1] < 0) s = Math.min(s, (this.limits.ground - eye[1]) / ray[1])
     return mad(eye, ray, s)

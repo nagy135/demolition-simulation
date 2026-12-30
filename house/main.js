@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Orbit } from '../src/ui/orbit.ts';
+import { ground } from '../src/props/home/plan.ts';
 import { Engine } from './engine.js';
 import { BOXES, Openness, birds as flock, block, build } from './model.ts';
 
@@ -51,11 +52,6 @@ renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = true; renderer.
 
 const camera = new THREE.PerspectiveCamera(30, 1, 1, 9000);
 const touch = matchMedia('(pointer:coarse)').matches;
-const controls = new OrbitControls(camera, renderer.domElement);
-Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, minDistance: 1.5, maxDistance: 360, maxPolarAngle: 1.555, enablePan: true, screenSpacePanning: true, zoomToCursor: !touch, rotateSpeed: 0.7 });
-
-controls.touches.ONE = THREE.TOUCH.ROTATE;
-controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
 const small = q.has('lite') ? q.get('lite') !== '0' : touch || Math.min(screen.width, screen.height) < 700;
 const card = (() => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; })();
 // how much of the leaves, blades and pebbles is drawn
@@ -93,7 +89,19 @@ function start(engine) {
   };
 
   /* ----- camera ----- */
-  let tw = null, view = null, moved = false;
+  const controls = new Orbit(renderer.domElement);
+  controls.limits.maxDistance = 360;
+  controls.limits.maxPitch = THREE.MathUtils.degToRad(VIEWS.plan[2]);
+  controls.earth = (x, z) => clipping && x > planeX ? 0 : ground(x, z);
+  controls.onChange = ({ eye, target, fov }) => {
+    camera.position.fromArray(eye);
+    camera.lookAt(...target);
+    camera.fov = THREE.MathUtils.radToDeg(fov);
+    camera.near = THREE.MathUtils.clamp(camera.position.distanceTo(new THREE.Vector3(...target)) * 0.025, 0.03, 2);
+    camera.updateProjectionMatrix();
+    wake(300);
+  };
+  let view = null, viewTouched = 0;
   const pose = ([t, az, el, dist, fov = 34, need = 1.2, walk, wide = 76]) => {
     if (t === VIEWS.overview[0] && innerWidth < innerHeight) {
       az = 14; el = 37; need = .78; dist = 96;
@@ -115,19 +123,18 @@ function start(engine) {
     if (walk) return { T, a, e, d: dist, fov: THREE.MathUtils.clamp(2 * Math.atan(Math.tan(fov * Math.PI / 360) * Math.max(1, 1.1 / asp)) * 180 / Math.PI, fov, wide) };
     return { T, a, e, d, fov };
   };
-  const put = (p) => { camera.position.set(p.T.x + p.d * Math.cos(p.e) * Math.sin(p.a), p.T.y + p.d * Math.sin(p.e), p.T.z + p.d * Math.cos(p.e) * Math.cos(p.a)); controls.target.copy(p.T); camera.fov = p.fov; camera.updateProjectionMatrix(); camera.lookAt(p.T); };
-  const now = () => { const v = camera.position.clone().sub(controls.target), d = v.length(); return { T: controls.target.clone(), a: Math.atan2(v.x, v.z), e: Math.asin(THREE.MathUtils.clamp(v.y / d, -1, 1)), d, fov: camera.fov }; };
+  const put = ({ T, a, e, d, fov }, seconds = 0) => {
+    const eye = new THREE.Vector3().setFromSphericalCoords(d, Math.PI / 2 - e, a).add(T);
+    controls.set({ eye: eye.toArray(), target: T.toArray(), fov: THREE.MathUtils.degToRad(fov) }, seconds);
+  };
   const cutView = () => VIEWS[innerWidth < innerHeight * 1.1 ? 'cutTall' : 'cut'];
   const go = (v, ms = 850) => {
     endSpin();
-    // Discard any inertia left by a gesture before starting a preset.
-    controls.enableDamping = false;
-    controls.update();
-    controls.enableDamping = true;
-    controls.maxPolarAngle = v[2] < 0 ? 1.82 : 1.555;
-    view = v; moved = false; document.body.classList.toggle('walk', !!v[6]); document.body.classList.toggle('full', v === VIEWS.overview || v === VIEWS.cut || v === VIEWS.cutTall); const b = pose(v); wake();
-    if (!ms || calm) { tw = null; put(b); return; }
-    const a = now(); a.a = b.a + Math.atan2(Math.sin(a.a - b.a), Math.cos(a.a - b.a)); tw = { a, b, t: 0, ms };
+    view = v;
+    viewTouched = controls.touched;
+    document.body.classList.toggle('walk', !!v[6]);
+    document.body.classList.toggle('full', v === VIEWS.overview || v === VIEWS.cut || v === VIEWS.cutTall);
+    put(pose(v), ms / 1000);
   };
   // Turntable for stills: {spin: degrees}. 0 = overview side, 90 = camera moved to the right, 180 = from the top of the hill. Site only, no labels.
   const spinFit = () => { // one distance and aim point for the full circle, so frames line up
@@ -143,14 +150,14 @@ function start(engine) {
   const spin = (deg) => {
     if (!Number.isFinite(deg)) return;
     setActive(0); mark(''); if (st.cutT) toggle('cut', false, true); st.cut = 0; st.eve = st.eveT; applyState();
-    tw = null; view = null; moved = true; spinning = deg; document.body.classList.add('bare'); for (const k in poles) poles[k].visible = false;
-    camera.setViewOffset(innerWidth, innerHeight, 0, 0, innerWidth, innerHeight); controls.enabled = false;
+    view = null; spinning = deg; document.body.classList.add('bare'); for (const k in poles) poles[k].visible = false;
+    camera.setViewOffset(innerWidth, innerHeight, 0, 0, innerWidth, innerHeight);
     const { T, d, e } = spinFit(); put({ T, d, e, a: (36 + deg) * Math.PI / 180, fov: 30 }); draw(1); wake(400);
     if (parent !== window) requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage({ source: 'opus-house', spin: deg }, '*')));
   };
-  const endSpin = () => { if (spinning === null) return; spinning = null; document.body.classList.remove('bare'); for (const k in poles) poles[k].visible = true; controls.enabled = true; offset(); };
-  const offset = () => camera.setViewOffset(innerWidth, innerHeight, 0, 14, innerWidth, innerHeight);
-  controls.addEventListener('start', () => { tw = null; moved = true; wake(); });
+  const endSpin = () => { if (spinning === null) return; spinning = null; document.body.classList.remove('bare'); for (const k in poles) poles[k].visible = true; offset(); };
+  controls.viewOffsetY = 14;
+  const offset = () => camera.setViewOffset(innerWidth, innerHeight, 0, controls.viewOffsetY, innerWidth, innerHeight);
 
   /* ----- UI ----- */
   const pins = {}, items = {}, floors = []; let active = 0;
@@ -212,7 +219,6 @@ function start(engine) {
 
   /* ----- loop: full rate while something moves, ~20 fps for the birds otherwise ----- */
   let awake = 0; function wake(ms = 1600) { awake = Math.max(awake, performance.now() + ms); }
-  controls.addEventListener('change', () => wake(300));
   const v = new THREE.Vector3(), poles = {}, anchors = {}; let occT = 0;
   const poleMat = new THREE.LineBasicMaterial({ color: '#a84b2a' });
   for (const k in pinPos) { const a = pinPos[k], g = new THREE.BufferGeometry().setFromPoints([a, a.clone().add(new THREE.Vector3(0, 1.5, 0))]); anchors[k] = a; poles[k] = new THREE.Line(g, poleMat); scene.add(poles[k]); pinPos[k] = a.clone().add(new THREE.Vector3(0, 1.5, 0)); }
@@ -229,26 +235,26 @@ function start(engine) {
   const best = Math.min(devicePixelRatio, small || fine === 1 ? 2 : 1.5); let most = best, quick = small ? Math.min(best, 1.25) : best, ratio = 0, sharp = false, slow = 0;
   const draw = (r) => {
     if (r !== ratio) { ratio = r; renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight, false); }
-    const d = camera.position.distanceTo(controls.target); camera.near = Math.min(2, Math.max(0.1, d * 0.025)); camera.updateProjectionMatrix();
     return engine.render(camera);
   };
   const resize = () => {
     ratio = 0; camera.aspect = innerWidth / innerHeight;
     // keep the scene centred in the space beside the legend
     if (spinning === null) offset(); else spin(spinning);
-    if (view && !moved) { if (tw) tw.b = pose(view); else put(pose(view)); } wake();
+    if (view && controls.touched === viewTouched) put(pose(view));
+    wake();
   };
   addEventListener('resize', resize);
   let last = performance.now(), lastDraw = 0;
   const frame = (t) => {
     requestAnimationFrame(frame);
+    const dt = Math.min(t - last, 100); last = t;
+    if (spinning === null) controls.update(dt / 1000);
     // the birds are only worth a picture when one can see them
     const idle = t > awake, near = camera.position.distanceTo(AVIARY) < 34;
     if (idle && sharp && (calm || !near || quick < best * 0.7 || t - lastDraw < (small ? 110 : 60))) return;
-    const gap = t - lastDraw, dt = Math.min(t - last, 100); last = t; lastDraw = t;
+    const gap = t - lastDraw; lastDraw = t;
     if (!idle && gap < 200) { slow += (gap - slow) * 0.12; if (slow > 26 && quick > best * 0.4) { most = quick * 0.94; quick = Math.max(best * 0.4, quick * 0.86); slow = 18; } else if (slow < 18.5 && quick < most) quick = Math.min(most, quick * 1.004); }
-    if (tw) { tw.t = Math.min(1, tw.t + dt / tw.ms); const s = tw.t, k = s < 0.5 ? 4 * s * s * s : 1 - (-2 * s + 2) ** 3 / 2, m = (x, y) => x + (y - x) * k, { a, b } = tw; put({ T: a.T.clone().lerp(b.T, k), a: m(a.a, b.a), e: m(a.e, b.e), d: m(a.d, b.d), fov: m(a.fov, b.fov) }); if (s >= 1) tw = null; wake(); }
-    else controls.update();
     const step = (k, sp) => { if (st[k] !== st[k + 'T']) { const df = st[k + 'T'] - st[k], s = dt * sp; st[k] = Math.abs(df) <= s ? st[k + 'T'] : st[k] + Math.sign(df) * s; applyState(); wake(); } };
     step('cut', 0.0009); step('eve', 0.0013);
     if (!calm) for (const b of birds) {
@@ -271,6 +277,6 @@ function start(engine) {
   else { mark('overview'); go(VIEWS.overview, 0); }
   if (q.has('evening')) toggle('evening', true);
   requestAnimationFrame(frame);
-  window.__model = { spin, engine, renderer, camera, controls, scene, st, fine, card, idle: () => !tw && st.cut === st.cutT && st.eve === st.eveT && sharp, put: (eye, target, fov = 50) => { endSpin(); tw = null; view = null; moved = true; camera.fov = fov; camera.position.set(...eye); controls.target.set(...target); camera.lookAt(...target); wake(200); }, get ratio() { return ratio; }, get slow() { return slow; }, focus, setView };
+  window.__model = { spin, engine, renderer, camera, controls, scene, st, fine, card, idle: () => performance.now() > awake && st.cut === st.cutT && st.eve === st.eveT && sharp, put: (eye, target, fov = 50) => { endSpin(); view = null; controls.set({ eye, target, fov: THREE.MathUtils.degToRad(fov) }); }, get ratio() { return ratio; }, get slow() { return slow; }, focus, setView };
 
 }
