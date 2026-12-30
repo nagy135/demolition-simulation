@@ -26,6 +26,8 @@ export interface Demolition {
   dust: DustDomain
   fallout: Fallout
   place: { kind: 'city' | 'industry' | 'suburb'; clear: { x: number; z: number } }
+  /** height of the ground where it isn't level: a camera doesn't fly into it */
+  earth?: (x: number, z: number) => number
   /** runs in a worker: cuts the building into pieces */
   build(quality: number): Model
   /** runs on the page: everything the solver needs beyond the pieces */

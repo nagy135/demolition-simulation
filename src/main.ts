@@ -27,7 +27,7 @@ const FILM = 'Film'
 let film = 0 // since when the camera has been led from shot to shot, 0: by hand
 /** for tests and films */
 const debug = {
-  hold: false, state, orbit, scenes: SCENES,
+  hold: false, state, orbit, sound, scenes: SCENES,
   get show() { return show },
   get actions() { return actions },
   get device() { return device },
@@ -48,7 +48,7 @@ const actions = {
   dust(on: boolean) { state.dust = on },
   sound(on: boolean) { state.sound = sound.enabled = on },
 }
-const ui = new UI(document.body, SCENES.map(({ id, name, blurb }) => ({ id, name, blurb, preview: `./previews/${id}.jpg` })), [], actions)
+const ui = new UI(document.body, SCENES.map(({ id, name, blurb }) => ({ id, name, blurb, preview: `${import.meta.env.BASE_URL}previews/${id}.jpg` })), [], actions)
 
 async function open(id: string) {
   stop.abort()
@@ -67,6 +67,7 @@ async function open(id: string) {
   show = null
   shown = ''
   await device.queue.onSubmittedWorkDone()
+  orbit.earth = scene.earth
   orbit.set(scene.views[views[0]])
   live = true
   Object.assign(state, { duration: scene.seconds, ready: 0, time: 0, playing: true, busy: 'Putting up the building' })

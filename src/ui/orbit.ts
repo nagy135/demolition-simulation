@@ -13,6 +13,12 @@ interface Pose {
 const UPRIGHT = 1.535 // radians; straight down has no up
 const COAST = 0.11 // seconds until inertia has lost 63 %
 const ZOOM = 0.07
+/** Metres. Zooming slows down on the way to what is looked at, but from this close on it goes ahead at a steady pace:
+ *  through the wall and on through the rooms behind it. */
+const STRIDE = 3
+/** But not longer than this, in the logarithm of the zoom: two or three rooms. */
+const DEEP = 3
+const smoothstep = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
 
 const toPose = (c: Camera): Pose => {
   const d = sub(c.eye, c.target)
@@ -25,9 +31,11 @@ const eyeOf = (p: Pose): Vec3 => {
 }
 
 export class Orbit {
-  limits = { minDistance: 2, maxDistance: 900, ground: 0 }
+  limits = { minDistance: 0.4, maxDistance: 900, ground: 0 }
   /** Optional: what is under a point of the picture (0..1 from the top left), for zooming exactly towards it. */
   pick?: (x: number, y: number) => Vec3 | null
+  /** Optional: the height of solid ground. Zooming in ends there, for behind it is nothing to see. */
+  earth?: (x: number, z: number) => number
   private p: Pose = { target: [0, 10, 0], yaw: 0.6, pitch: 0.2, dist: 100, fov: 0.7 }
   private cam: Camera = { eye: eyeOf(this.p), target: [...this.p.target], fov: this.p.fov }
   private last = 0
@@ -42,6 +50,8 @@ export class Orbit {
   private shiftV = [0, 0]
   private zoom = 0 // natural log of the distance still to go
   private zoomAt: Vec3 | null = null
+  /** What was zoomed in beyond the least distance, so that the way out is as long as the way in. */
+  private deep = 0
 
   constructor(private el: HTMLElement) {
     el.style.touchAction = 'none'
@@ -80,6 +90,7 @@ export class Orbit {
 
   set(camera: Camera, seconds = 0) {
     this.stop()
+    this.deep = 0
     const to = toPose(camera)
     if (!(seconds > 0) || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.glide = null
@@ -95,6 +106,7 @@ export class Orbit {
   /** A camera led by somebody else: `turn` radians around its target from the given place, `near` times as far away. */
   lead(camera: Camera, turn: number, near: number) {
     this.stop()
+    this.deep = 0
     this.glide = null
     this.p = toPose(camera)
     this.p.yaw += turn
@@ -114,14 +126,16 @@ export class Orbit {
     let moved = false
     const h = this.el.clientHeight || 1
     if (this.turn[0] || this.turn[1]) {
-      p.yaw -= (this.turn[0] / h) * 3.2
-      p.pitch += (this.turn[1] / h) * 2.4
+      // close up this is looking around rather than walking around, and that needs a calmer hand
+      const calm = clamp(p.dist / STRIDE, 0.5, 1)
+      p.yaw -= (this.turn[0] / h) * 3.2 * calm
+      p.pitch += (this.turn[1] / h) * 2.4 * calm
       moved = true
     }
     if (this.shift[0] || this.shift[1]) {
       // The point looked at stays under the pointer.
       const { right, up } = this.axes()
-      const s = (2 * p.dist * Math.tan(p.fov / 2)) / h
+      const s = (2 * Math.max(p.dist, STRIDE) * Math.tan(this.cam.fov / 2)) / h
       p.target = mad(mad(p.target, right, -this.shift[0] * s), up, this.shift[1] * s)
       moved = true
     }
@@ -173,14 +187,22 @@ export class Orbit {
     p.target[1] = Math.max(p.target[1], limits.ground)
     p.pitch = clamp(p.pitch, -UPRIGHT, UPRIGHT)
     const low = (floor - p.target[1]) / p.dist
-    if (low >= 1) {
+    if (p.dist < 2) p.target[1] += Math.max(0, floor - eyeOf(p)[1]) // so close the camera slides along the ground
+    else if (low >= 1) {
       p.target[1] = floor - p.dist * Math.sin(UPRIGHT)
       p.pitch = UPRIGHT
     } else if (low > -1) p.pitch = Math.max(p.pitch, Math.asin(low))
     this.cam.eye = eyeOf(p)
     this.cam.eye[1] = Math.max(this.cam.eye[1], floor)
     this.cam.target = [...p.target]
-    this.cam.fov = p.fov
+    this.cam.fov = this.field()
+  }
+
+  /** A room is seen from inside, and for that the angle of a view from afar is too narrow, above all on an upright phone. */
+  private field(): number {
+    const { p, el } = this
+    const wide = Math.min(1.4, 2 * Math.atan(0.61 * Math.max(1, (0.75 * el.clientHeight) / (el.clientWidth || 1))))
+    return p.fov + Math.max(0, wide - p.fov) * (1 - smoothstep(this.limits.minDistance, STRIDE, p.dist))
   }
 
   private axes() {
@@ -199,7 +221,7 @@ export class Orbit {
     const { p } = this
     const { f, right, up } = this.axes()
     const eye = eyeOf(p)
-    const t = Math.tan(p.fov / 2)
+    const t = Math.tan(this.cam.fov / 2)
     const ray = add(f, add(mul(right, (u * 2 - 1) * t * (r.width / r.height)), mul(up, (1 - v * 2) * t)))
     let s = p.dist / dot(ray, f)
     if (ray[1] < 0) s = Math.min(s, (this.limits.ground - eye[1]) / ray[1])
@@ -212,14 +234,25 @@ export class Orbit {
     this.zoom = clamp(this.zoom + log, -2, 2)
   }
 
-  /** Scales eye and target about the point zoomed at, which therefore stays where it is in the picture. */
-  private scale(k: number) {
+  /** Scales eye and target about the point zoomed at, which therefore stays where it is in the picture. Where that
+   *  would hardly move the eye any more, everything moves on in the direction of that point. */
+  private scale(by: number) {
     const { p, limits } = this
     const at = this.zoomAt ?? p.target
-    k = clamp(k, limits.minDistance / p.dist, limits.maxDistance / p.dist)
-    if (k === 1) this.zoom = 0
+    const log = Math.log(by), back = clamp(log, 0, this.deep)
+    const k = clamp(Math.exp(log - back), limits.minDistance / p.dist, limits.maxDistance / p.dist)
+    if (k === 1 && by > 1 && !back) { this.zoom = 0; return }
+    const eye = eyeOf(p), way = sub(at, eye), far = Math.max(len(way), 1e-3)
+    const more = Math.max(0, STRIDE * Math.abs(log) - far * Math.abs(1 - k)) * (by < 1 ? 1 : -1)
+    if (by < 1 && this.buried(mad(eye, way, 1 - k + more / far)) && !this.buried(eye)) { this.zoom = 0; return }
+    this.deep = Math.min(DEEP, this.deep - back + Math.max(0, Math.log(k) - log))
     p.dist *= k
-    p.target = mad(at, sub(p.target, at), k)
+    p.target = mad(mad(at, sub(p.target, at), k), way, more / far)
+    this.zoomAt = mad(at, way, more / far)
+  }
+
+  private buried(eye: Vec3): boolean {
+    return !!this.earth && eye[1] < this.earth(eye[0], eye[2]) + 0.3
   }
 
   private touch() {
