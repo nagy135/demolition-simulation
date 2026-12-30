@@ -1,0 +1,276 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Engine } from './engine.js';
+import { BOXES, Openness, birds as flock, block, build } from './model.ts';
+
+const CUT_X = 2.15;
+const $ = (s) => document.querySelector(s), q = new URLSearchParams(location.search);
+if (q.get('embed') === '1') document.body.classList.add('embed');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// anchor = where the pin stands; view = [target, azimuth, elevation, distance]
+const PLACES = {
+  1: { name: 'Clayhouse', lvl: 'street level', text: 'The long clay-coloured building beside the parking, with the garage door, brick band and one-way sloping roof.', pin: [-8.6, 3.5, 4], view: [[-8.6, 1.7, 4.6], 38, 19, 25] },
+  2: { name: 'House', lvl: 'underground + 3 floors', text: 'One underground section, two normal floors and a third in the roof. Behind it, a brick extension opens onto a sunken court and the lawn.', pin: [-2.6, 12.1, -2.6], view: [[0, 5.9, -3.5], 34, 17, 34] },
+  3: { name: 'Shop', lvl: '≈ 8 m above the street', text: 'The little red shed for tools and stuff, on a paved pad at the end of the garden wall.', pin: [-6.2, 10.8, -17.2], view: [[-5.6, 8.8, -16.8], 40, 26, 13] },
+  4: { name: 'First floor above the garden', lvl: '≈ 9 m above the street', text: 'One floor up from the grass, reached by the pebbled garden stairs. Yew, laurel and red berries grow below the cages.', pin: [0.6, 9.5, -19.8], view: [[1.4, 9.4, -19.6], 24, 36, 13] },
+  5: { name: 'Bird cages', lvl: '≈ 11 m above the street', text: 'Another floor up. Separate parrot aviaries jut out of the front of the Birdhouse, with bamboo growing up between them.', pin: [3.2, 13.8, -22.4], view: [[0.6, 12.4, -22.6], 26, 15, 15] },
+  6: { name: 'Birdhouse', lvl: '≈ 11 m above the street', text: 'The building behind the cages, holding their indoor half. Try Cutaway to look inside.', pin: [0.2, 15.3, -27.2], view: [[0.8, 13.1, -26], 50, 24, 22] },
+  7: { name: 'Garden House', lvl: '≈ 16 m above the street', text: 'The small old wooden house at the very top of the hill. Not used.', pin: [2.7, 20, -37.9], view: [[2.8, 17.6, -37.6], 42, 20, 16] },
+};
+const VIEWS = {
+  overview: [[0.2, 6.4, -13], 34, 30, 92, 32, 1.0],
+  street: [[-1.4, 5.3, .8], 28, -6, 27, 46, 1.26],
+  steps: [[6.3, 3.4, -.9], 40, 50, 25, 38, 1.13],
+  garden: [[0.8, 8.8, -19], 25, 39, 34, 34, 1.1],
+  uphill: [[3.6, 10.5, -20.5], 14, -10, 8.2, 62, 0, 'walk'],
+  rear: [[1.2, 8.3, -10], 141, 5, 8.6, 60, 0, 'walk'],
+  entry: [[5.4, 5.6, -5.6], 158, 24, 7.2, 72, 0, 'walk', 92],
+  turns: [[6.9, 5.7, -8.9], 40, 52, 14, 38, 0.8],
+  plan: [[0.2, 7, -16.5], 0, 89.4, 118, 32, .63],
+  cutTall: [[0, 7.4, -15.6], 58, 19, 74, 30, 1.46],
+  cut: [[0, 8.4, -14.6], 74, 11, 78, 30, 1.7],
+};
+const FLOORS = [['Underground', 1.9], ['1st floor', 5.2], ['2nd floor', 8.2], ['3rd floor, in the roof', 11.1]];
+
+const AVIARY = new THREE.Vector3(0, 12.5, -23);
+const warm = [1, .62, .30], room = [1, .70, .42];
+const LAMPS = [
+  // rooms: front left and right on both floors, the wing at the back, the cellar stairs
+  { at: [-3, 6.0, -2.4], reach: 5.6, color: room, power: 16 }, { at: [2.6, 6.0, -2.4], reach: 5.6, color: room, power: 16 }, { at: [-3, 9.2, -2.4], reach: 5.6, color: room, power: 13 }, { at: [2.6, 9.2, -2.4], reach: 5.6, color: room, power: 13 },
+  { at: [2.6, 8.9, -9.8], reach: 5.2, color: room, power: 15 }, { at: [-2.4, 6.2, -7.2], reach: 4.6, color: room, power: 9 },
+  // outside: gate, entrance, passage beside the garage, terrace, court, steps, summer house, aviary
+  { at: [6.75, 2.35, 7.0], reach: 5, color: warm, power: 5 }, { at: [6.35, 5.7, -5.7], reach: 5.5, color: warm, power: 6 }, { at: [-6.2, 4.0, -1.5], reach: 5.5, color: warm, power: 9 }, { at: [-6.3, 4.1, 0.9], reach: 4.5, color: warm, power: 6 },
+  { at: [0.2, 9.0, -11.9], reach: 7, color: warm, power: 9 }, { at: [6.5, 7.9, -11.1], reach: 5, color: warm, power: 4 }, { at: [6.4, 9.6, -18.6], reach: 5.5, color: warm, power: 5 }, { at: [10.6, 9.7, -15.2], reach: 6, color: warm, power: 10 },
+  { at: [-2.6, 13.2, -23.2], reach: 6.5, color: warm, power: 9 }, { at: [2.6, 13.2, -23.2], reach: 6.5, color: warm, power: 9 }, { at: [5.0, 13.6, -26.6], reach: 5, color: warm, power: 6 }, { at: [0, 14, -28], reach: 6, color: room, power: 8 },
+];
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true, alpha: false, powerPreference: 'high-performance' }); }
+catch (e) { $('#err').style.display = 'grid'; throw e; }
+renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = true; renderer.info.autoReset = false;
+
+const camera = new THREE.PerspectiveCamera(30, 1, 1, 9000);
+const touch = matchMedia('(pointer:coarse)').matches;
+const controls = new OrbitControls(camera, renderer.domElement);
+Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, minDistance: 1.5, maxDistance: 360, maxPolarAngle: 1.555, enablePan: true, screenSpacePanning: true, zoomToCursor: !touch, rotateSpeed: 0.7 });
+
+controls.touches.ONE = THREE.TOUCH.ROTATE;
+controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
+const small = q.has('lite') ? q.get('lite') !== '0' : touch || Math.min(screen.width, screen.height) < 700;
+const card = (() => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; })();
+// how much of the leaves, blades and pebbles is drawn
+const fine = +q.get('fine') || (small ? 0.3 : /Intel|SwiftShader|llvmpipe|Mali|Adreno/i.test(card) && !/Arc/i.test(card) ? 0.5 : 1);
+const pause = () => new Promise((r) => { const c = new MessageChannel(); let done = false; const go = () => { if (!done) { done = true; r(); } }; c.port1.onmessage = go; requestAnimationFrame(() => c.port2.postMessage(0)); setTimeout(go, 60); });
+const progress = (v) => { $('#load i').style.transform = `scaleX(${v})`; return pause(); };
+(async () => {
+  await Promise.all([document.fonts.load('700 20px Barlow', 'House').catch(() => {}), progress(0.04)]);
+  const engine = await Engine.create(renderer, small), open = new Openness(CUT_X);
+  await progress(0.2);
+  let n = 0;
+  for (const part of build(fine)) { open.add(part.mesh); engine.add(part.mesh, part.name, part.around); await progress(0.2 + 0.07 * ++n); }
+  engine.setOpenness(open, open.sweep(false), open.sweep(true));
+  await progress(0.98);
+  start(engine);
+  document.body.classList.add('ready');
+})().catch((e) => { console.error(e); $('#err').style.display = 'grid'; });
+
+function start(engine) {
+  const scene = engine.scene;
+  // birds: one mesh each, so that they can move
+  const birds = flock().map((b, i) => {
+    const o = new THREE.Group(), wings = []; o.scale.setScalar(0.88); o.position.set(...b.at); o.rotation.y = b.yaw; scene.add(o);
+    engine.add(b.mesh, 'bird', false, o);
+    for (const [k, w] of b.wings.entries()) { const g = new THREE.Group(); g.position.set(...w.at); o.add(g); engine.add(w.mesh, 'wing', false, g); wings[k] = g; }
+    return { o, wings, x: b.at[0], y: b.at[1], z: b.at[2], ry: b.yaw, fly: b.fly, ph: i * 1.7, sp: 0.8 + ((i * 37) % 10) / 14 };
+  });
+  engine.setLamps(LAMPS);
+
+  /* ----- section cut and evening ----- */
+  const st = { cut: 0, eve: 0, cutT: 0, eveT: 0 }; let clipping = false, planeX = 21;
+  const applyState = () => {
+    const c = st.cut; planeX = 21 + (CUT_X - 21) * c; clipping = c > 0.001;
+    engine.slice(clipping, planeX); engine.earth(clipping ? block(planeX - 0.004) : null); engine.light(st.eve, c);
+  };
+
+  /* ----- camera ----- */
+  let tw = null, view = null, moved = false;
+  const pose = ([t, az, el, dist, fov = 34, need = 1.2, walk, wide = 76]) => {
+    if (t === VIEWS.overview[0] && innerWidth < innerHeight) {
+      az = 14; el = 37; need = .78; dist = 96;
+      t = [1.6, 7, -14];
+    }
+    if (t === VIEWS.steps[0] && innerWidth < innerHeight) {
+      az = 18; el = 62; need = .69; dist = 29;
+    }
+    // Keep the eye on the street even when fitting the facade to a narrow screen.
+    if (t === VIEWS.street[0]) {
+      // a narrow screen gets a wider lens: further back stand trees
+      const asp = innerWidth / innerHeight;
+      if (asp < 0.95) { const T = new THREE.Vector3(-0.6, 5.2, 0.8), d = 25; return { T, a: 20 * Math.PI / 180, e: Math.asin((3 - T.y) / d), d, fov: Math.min(76, 2 * Math.atan(0.345 / asp) * 180 / Math.PI) }; }
+      const distance = dist * Math.max(1, need * innerHeight / innerWidth);
+      el = Math.asin((3 - t[1]) / distance) * 180 / Math.PI;
+    }
+    const a = az * Math.PI / 180, e = el * Math.PI / 180, asp = innerWidth / innerHeight, d = dist * Math.max(1, need / asp), T = new THREE.Vector3(...t);
+    // eye-level views stay where the photographer stood; narrow frames get a wider lens instead of backing into a wall
+    if (walk) return { T, a, e, d: dist, fov: THREE.MathUtils.clamp(2 * Math.atan(Math.tan(fov * Math.PI / 360) * Math.max(1, 1.1 / asp)) * 180 / Math.PI, fov, wide) };
+    return { T, a, e, d, fov };
+  };
+  const put = (p) => { camera.position.set(p.T.x + p.d * Math.cos(p.e) * Math.sin(p.a), p.T.y + p.d * Math.sin(p.e), p.T.z + p.d * Math.cos(p.e) * Math.cos(p.a)); controls.target.copy(p.T); camera.fov = p.fov; camera.updateProjectionMatrix(); camera.lookAt(p.T); };
+  const now = () => { const v = camera.position.clone().sub(controls.target), d = v.length(); return { T: controls.target.clone(), a: Math.atan2(v.x, v.z), e: Math.asin(THREE.MathUtils.clamp(v.y / d, -1, 1)), d, fov: camera.fov }; };
+  const cutView = () => VIEWS[innerWidth < innerHeight * 1.1 ? 'cutTall' : 'cut'];
+  const go = (v, ms = 850) => {
+    endSpin();
+    // Discard any inertia left by a gesture before starting a preset.
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = true;
+    controls.maxPolarAngle = v[2] < 0 ? 1.82 : 1.555;
+    view = v; moved = false; document.body.classList.toggle('walk', !!v[6]); document.body.classList.toggle('full', v === VIEWS.overview || v === VIEWS.cut || v === VIEWS.cutTall); const b = pose(v); wake();
+    if (!ms || calm) { tw = null; put(b); return; }
+    const a = now(); a.a = b.a + Math.atan2(Math.sin(a.a - b.a), Math.cos(a.a - b.a)); tw = { a, b, t: 0, ms };
+  };
+  // Turntable for stills: {spin: degrees}. 0 = overview side, 90 = camera moved to the right, 180 = from the top of the hill. Site only, no labels.
+  const spinFit = () => { // one distance and aim point for the full circle, so frames line up
+    if (fitted && fitted.k === innerWidth / innerHeight) return fitted;
+    const el = 38 * Math.PI / 180, pts = [[-14, 0, 10], [16, 0, 12], [-12, 12, -42], [15, 12, -42], [-12, 21, -41], [14, 21, -41], [-20, 8, 0], [18, 9, 2]].map((p) => new THREE.Vector3(...p));
+    const ty = Math.tan(15 * Math.PI / 180), tx = ty * innerWidth / innerHeight; axes = [];
+    for (let a = 0; a < 6.283; a += 0.2) { const f = new THREE.Vector3(Math.cos(el) * Math.sin(a), Math.sin(el), Math.cos(el) * Math.cos(a)), r = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), u = f.clone().cross(r); axes.push([f, r, u]); }
+    let best = { d: 1e9 }; const q = new THREE.Vector3();
+    for (let x = -4; x <= 4; x += 1) for (let y = -6; y <= 8; y += 1) for (let z = -20; z <= -2; z += 1.5) { let d = 0; for (const [f, r, u] of axes) for (const p of pts) { q.set(p.x - x, p.y - y, p.z - z); d = Math.max(d, q.dot(f) + Math.max(Math.abs(q.dot(r)) / tx, Math.abs(q.dot(u)) / ty) * 1.04); if (d > best.d) break; } if (d < best.d) best = { d, T: new THREE.Vector3(x, y, z) }; }
+    return (fitted = { ...best, e: el, k: innerWidth / innerHeight });
+  };
+  let spinning = null, fitted = null;
+  const spin = (deg) => {
+    if (!Number.isFinite(deg)) return;
+    setActive(0); mark(''); if (st.cutT) toggle('cut', false, true); st.cut = 0; st.eve = st.eveT; applyState();
+    tw = null; view = null; moved = true; spinning = deg; document.body.classList.add('bare'); for (const k in poles) poles[k].visible = false;
+    camera.setViewOffset(innerWidth, innerHeight, 0, 0, innerWidth, innerHeight); controls.enabled = false;
+    const { T, d, e } = spinFit(); put({ T, d, e, a: (36 + deg) * Math.PI / 180, fov: 30 }); draw(1); wake(400);
+    if (parent !== window) requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage({ source: 'opus-house', spin: deg }, '*')));
+  };
+  const endSpin = () => { if (spinning === null) return; spinning = null; document.body.classList.remove('bare'); for (const k in poles) poles[k].visible = true; controls.enabled = true; offset(); };
+  const offset = () => camera.setViewOffset(innerWidth, innerHeight, 0, 14, innerWidth, innerHeight);
+  controls.addEventListener('start', () => { tw = null; moved = true; wake(); });
+
+  /* ----- UI ----- */
+  const pins = {}, items = {}, floors = []; let active = 0;
+  const el = (h) => { const t = document.createElement('template'); t.innerHTML = h; return t.content.firstChild; };
+  for (const k of [7, 6, 5, 4, 3, 2, 1]) {
+    const p = PLACES[k], li = el(`<li><button aria-pressed="false"><i>${k}</i><span>${p.name}</span></button></li>`), b = el(`<button class="pin" tabindex="-1" aria-label="${k}, ${p.name}"><i><span>${k}</span></i><em>${p.name}</em></button>`);
+    items[k] = li.firstChild; pins[k] = b; $('#hill').append(li); $('#pins').append(b);
+    li.firstChild.onclick = b.onclick = () => focus(k);
+    li.onpointerenter = () => b.classList.add('on'); li.onpointerleave = () => b.classList.toggle('on', active === k);
+  }
+  FLOORS.forEach(([t, y]) => { const f = el(`<div class="floor">${t}</div>`); $('#pins').append(f); floors.push({ f, p: new THREE.Vector3(CUT_X, y, -4.6) }); });
+  const pinPos = Object.fromEntries(Object.entries(PLACES).map(([k, p]) => [k, new THREE.Vector3(...p.pin)]));
+  const mark = (name) => document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === name));
+  const setActive = (k) => {
+    active = k; for (const i in items) { items[i].setAttribute('aria-pressed', +i === k); pins[i].classList.toggle('on', +i === k); }
+    $('#card').classList.toggle('show', !!k);
+    if (k) { const p = PLACES[k]; $('#card h2').innerHTML = `${p.name}<small>${p.lvl}</small>`; $('#card p').textContent = p.text; }
+  };
+  const focus = (k) => { if (!PLACES[k]) return; setActive(k); mark(''); go([...PLACES[k].view, 34, 1.15]); };
+  const setView = (n) => { if (!Object.hasOwn(VIEWS, n) || n.startsWith('cut')) return; setActive(0); if (st.cutT) toggle('cut', false, true); mark(n); go(VIEWS[n]); };
+  function toggle(n, on, quiet) {
+    if (n === 'cut') { st.cutT = +on; document.body.classList.toggle('cut', on); if (!quiet) { setActive(0); mark(on ? '' : 'overview'); go(on ? cutView() : VIEWS.overview); } }
+    else { st.eveT = +on; document.body.classList.toggle('evening', on); }
+    $(`[data-t=${n}]`).setAttribute('aria-pressed', on);
+    if (calm) { st.cut = st.cutT; st.eve = st.eveT; applyState(); } wake();
+  }
+  $('[data-t=evening]').onclick = () => toggle('evening', !st.eveT);
+  $('#bar').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.view) setView(b.dataset.view); else toggle(b.dataset.t, b.getAttribute('aria-pressed') !== 'true'); };
+  $('#card button').onclick = () => setView('overview');
+  addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (e.key >= '1' && e.key <= '7') focus(+e.key); else if (e.key === 'Escape') setView('overview'); });
+  // Same-origin control messages
+  addEventListener('message', ({ data, origin }) => {
+    if (origin !== location.origin) return;
+    if (!data || typeof data !== 'object') return;
+    if (typeof data.view === 'string') setView(data.view);
+    if (data.spin !== undefined && data.spin !== null) { spin(+data.spin); return; }
+    if (Number.isInteger(+data.focus) && +data.focus) focus(+data.focus);
+    if (typeof data.cutaway === 'boolean') toggle('cut', data.cutaway);
+    if (typeof data.evening === 'boolean') toggle('evening', data.evening);
+  });
+
+  /* ----- click the buildings themselves ----- */
+  const ray = new THREE.Raycaster(), slab = new THREE.Box3(), at = new THREE.Vector3();
+  const reach = (b, far = Infinity) => { slab.min.set(...b.lo); slab.max.set(...b.hi); if (clipping) { if (slab.min.x >= planeX) return Infinity; slab.max.x = Math.min(slab.max.x, planeX); } const p = ray.ray.intersectBox(slab, at); const d = p ? p.distanceTo(ray.ray.origin) : Infinity; return d < far ? d : Infinity; };
+  const hit = (e) => {
+    ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+    let best = Infinity, place = 0; for (const b of BOXES) { const d = reach(b); if (d < best) { best = d; place = b.place; } } return place;
+  };
+  let down = null; const cv = renderer.domElement;
+  cv.addEventListener('pointerdown', (e) => { down = e.isPrimary && e.button === 0 ? [e.clientX, e.clientY] : null; });
+  cv.addEventListener('pointercancel', () => { down = null; });
+  cv.addEventListener('pointermove', e => {
+    if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) >= 5) down = null;
+  });
+  cv.addEventListener('pointerup', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) { const k = hit(e); if (k) focus(k); } down = null; });
+  let hov = 0, hovT = 0;
+  cv.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch' || performance.now() - hovT < 60) return; hovT = performance.now(); const k = hit(e); if (k !== hov) { if (hov && hov !== active) pins[hov].classList.remove('on'); if (k) pins[k].classList.add('on'); hov = k; cv.classList.toggle('hot', !!k); } });
+  cv.addEventListener('pointerleave', () => { if (hov && hov !== active) pins[hov].classList.remove('on'); hov = 0; });
+
+  /* ----- loop: full rate while something moves, ~20 fps for the birds otherwise ----- */
+  let awake = 0; function wake(ms = 1600) { awake = Math.max(awake, performance.now() + ms); }
+  controls.addEventListener('change', () => wake(300));
+  const v = new THREE.Vector3(), poles = {}, anchors = {}; let occT = 0;
+  const poleMat = new THREE.LineBasicMaterial({ color: '#a84b2a' });
+  for (const k in pinPos) { const a = pinPos[k], g = new THREE.BufferGeometry().setFromPoints([a, a.clone().add(new THREE.Vector3(0, 1.5, 0))]); anchors[k] = a; poles[k] = new THREE.Line(g, poleMat); scene.add(poles[k]); pinPos[k] = a.clone().add(new THREE.Vector3(0, 1.5, 0)); }
+  const place = (node, p, dx, dy) => { v.copy(p).project(camera); const ok = v.z < 1; node.style.visibility = ok ? '' : 'hidden'; if (ok) node.style.transform = `translate(${((v.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - v.y) / 2 * innerHeight).toFixed(1)}px) translate(${dx},${dy})`; };
+  const showLabels = on => {
+    $('#labels').setAttribute('aria-pressed',on);
+    document.body.classList.toggle('labels',on);
+    for(const k in poles) poles[k].visible = on;
+    wake();
+  };
+  $('#labels').onclick = () => showLabels(!document.body.classList.contains('labels'));
+  showLabels(false);
+  // while something moves the picture may have fewer pixels, so that it stays fluent; standing still it has all of them
+  const best = Math.min(devicePixelRatio, small || fine === 1 ? 2 : 1.5); let most = best, quick = small ? Math.min(best, 1.25) : best, ratio = 0, sharp = false, slow = 0;
+  const draw = (r) => {
+    if (r !== ratio) { ratio = r; renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight, false); }
+    const d = camera.position.distanceTo(controls.target); camera.near = Math.min(2, Math.max(0.1, d * 0.025)); camera.updateProjectionMatrix();
+    return engine.render(camera);
+  };
+  const resize = () => {
+    ratio = 0; camera.aspect = innerWidth / innerHeight;
+    // keep the scene centred in the space beside the legend
+    if (spinning === null) offset(); else spin(spinning);
+    if (view && !moved) { if (tw) tw.b = pose(view); else put(pose(view)); } wake();
+  };
+  addEventListener('resize', resize);
+  let last = performance.now(), lastDraw = 0;
+  const frame = (t) => {
+    requestAnimationFrame(frame);
+    // the birds are only worth a picture when one can see them
+    const idle = t > awake, near = camera.position.distanceTo(AVIARY) < 34;
+    if (idle && sharp && (calm || !near || quick < best * 0.7 || t - lastDraw < (small ? 110 : 60))) return;
+    const gap = t - lastDraw, dt = Math.min(t - last, 100); last = t; lastDraw = t;
+    if (!idle && gap < 200) { slow += (gap - slow) * 0.12; if (slow > 26 && quick > best * 0.4) { most = quick * 0.94; quick = Math.max(best * 0.4, quick * 0.86); slow = 18; } else if (slow < 18.5 && quick < most) quick = Math.min(most, quick * 1.004); }
+    if (tw) { tw.t = Math.min(1, tw.t + dt / tw.ms); const s = tw.t, k = s < 0.5 ? 4 * s * s * s : 1 - (-2 * s + 2) ** 3 / 2, m = (x, y) => x + (y - x) * k, { a, b } = tw; put({ T: a.T.clone().lerp(b.T, k), a: m(a.a, b.a), e: m(a.e, b.e), d: m(a.d, b.d), fov: m(a.fov, b.fov) }); if (s >= 1) tw = null; wake(); }
+    else controls.update();
+    const step = (k, sp) => { if (st[k] !== st[k + 'T']) { const df = st[k + 'T'] - st[k], s = dt * sp; st[k] = Math.abs(df) <= s ? st[k + 'T'] : st[k] + Math.sign(df) * s; applyState(); wake(); } };
+    step('cut', 0.0009); step('eve', 0.0013);
+    if (!calm) for (const b of birds) {
+      const s = t * 0.001 * b.sp + b.ph, w = b.wings;
+      if (b.fly) { const f = (s * 0.8) % 6.283; b.o.position.set(b.x + Math.cos(f) * 0.3, b.y - 0.45 + Math.sin(f * 2) * 0.18, b.z + 0.2 + Math.sin(f) * 0.5); b.o.rotation.y = -f; const q = Math.sin(t * 0.03) * 0.9; w[0].rotation.z = -0.9 - q; w[1].rotation.z = 0.9 + q; }
+      else { const hop = Math.max(0, Math.sin(s * 1.3) - 0.93) * 2.2; b.o.position.y = b.y + hop; b.o.rotation.y = b.ry + Math.sin(s * 0.6) * 0.5; b.o.rotation.z = Math.sin(s * 2.1) * 0.05; }
+    }
+    sharp = idle; if (draw(idle ? best : quick)) wake(100);
+    for (const k in pins) place(pins[k], pinPos[k], '-50%', '-36px');
+    if (document.body.classList.contains('labels') && t - occT > 220) { occT = t; for (const k in pins) { v.copy(anchors[k]).sub(camera.position); const d = v.length(); ray.set(camera.position, v.normalize()); const h = BOXES.some((b) => reach(b, d - 0.6) < Infinity); pins[k].classList.toggle('behind', h); } }
+    if (st.cutT) floors.forEach(({ f, p }) => place(f, p, '-50%', '-50%'));
+  };
+  applyState(); resize();
+  const s0 = q.get('spin');
+  const v0 = q.get('view'), f0 = +q.get('focus');
+  if (q.has('cutaway')) { toggle('cut', true); go(cutView(), 0); }
+  else if (s0 !== null) spin(+s0);
+  else if (PLACES[f0]) { focus(f0); go(view, 0); }
+  else if (v0 && VIEWS[v0]) { setView(v0); go(view, 0); }
+  else { mark('overview'); go(VIEWS.overview, 0); }
+  if (q.has('evening')) toggle('evening', true);
+  requestAnimationFrame(frame);
+  window.__model = { spin, engine, renderer, camera, controls, scene, st, fine, card, idle: () => !tw && st.cut === st.cutT && st.eve === st.eveT && sharp, put: (eye, target, fov = 50) => { endSpin(); tw = null; view = null; moved = true; camera.fov = fov; camera.position.set(...eye); controls.target.set(...target); camera.lookAt(...target); wake(200); }, get ratio() { return ratio; }, get slow() { return slow; }, focus, setView };
+
+}

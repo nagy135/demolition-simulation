@@ -6,12 +6,16 @@
   "scripts": {
     "start": "npm install --no-fund --no-audit && vite --open",
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "build": "tsc --noEmit && vite build && npm run house",
+    "preview": "vite preview",
+    "house": "node house/build.mjs dist/house.html"
   },
   "devDependencies": {
+    "@fontsource/barlow": "^6.0.1",
     "@webgpu/types": "^0.1.74",
+    "esbuild": "^0.28.2",
     "playwright-core": "^1.66.1",
+    "three": "^0.188.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
   }

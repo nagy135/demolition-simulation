@@ -35,7 +35,13 @@ While a scene is being computed you already see it happen in slow motion; when t
 - **Picture.** Physically based materials, sun shadows, ambient occlusion and image-based light (`src/render`). Each picture depends only on the moment and the camera, so nothing flickers or needs to settle. Where the graphics card can't keep up, moving pictures get a little coarser; paused ones are always sharp.
 - **Sound.** Cut from real recordings and played by what the simulation reports: every charge, every heavy landing with its weight and material, concrete, timber and glass giving way, and the roar when much of it happens at once. All of it is delayed and dulled by its distance and answered by the surroundings (`src/ui/sound.ts`, recordings in `src/ui/CREDITS.md`).
 
-No game engine and no runtime dependencies; textures, skies and recordings are CC0, see the credits for [pictures](src/render/CREDITS.md) and [sounds](src/ui/CREDITS.md).
+No game engine and no runtime dependencies in the simulation; textures, skies and recordings are CC0, see the credits for [pictures](src/render/CREDITS.md) and [sounds](src/ui/CREDITS.md).
+
+## The house page
+
+The Orange House also has a page of its own, without the explosives: walk around the house and up its garden, cut the hill open to look into the rooms, or switch to evening. `npm run house` writes it to `dist/house.html`, one file that works on any static host and in browsers without WebGPU.
+
+It lives in `house/` and draws the same model as the demolition scene (`src/props/home`, `src/props/hillside.ts`, `src/scenes/hillside.ts`) with [three.js](https://threejs.org), so a change to the house shows up in both. The pictures in `house/textures` and `house/sky` are smaller copies of those in `public`.
 
 ## Making a scene
 
@@ -45,5 +51,6 @@ A scene is one file in `src/scenes`: it puts up panels, blocks and windows with 
 
 ```sh
 npm run dev      # development server
-npm run build    # type check and production build in dist/
+npm run build    # type check and production build of both pages in dist/
+npm run house    # only the house page, dist/house.html
 ```
