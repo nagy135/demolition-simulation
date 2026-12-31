@@ -1,5 +1,5 @@
 import type { Camera, PlayerState, Vec3 } from './contracts'
-import { blank, type Film } from './film/flow'
+import { blank, isOn, type Film } from './film/flow'
 import { along, flight } from './film/path'
 import { frame, record } from './film/record'
 import { TEMPLATES } from './film/templates'
@@ -36,10 +36,20 @@ const FILM = 'Film'
 let film = 0 // since when the camera has been led from shot to shot, 0: by hand
 /** What is shown is the recorder's film at its head: the moment, and the camera if there are points to lead it. */
 let led: { since: number; camera?: Camera; playing: boolean } | null = null
+/** Smoke and charges as they were before the recorder came: while it is open, its film says when they are seen. */
+let own = { dust: true, charges: false }
+function asFilmed(at = bar.at) {
+  state.dust = isOn(bar.film.smoke, at)
+  state.charges = isOn(bar.film.charges, at)
+}
 let filming: AbortController | null = null // a film is being written
 let written: { name: string; file: Blob } | null = null
 const bar = new FilmBar({
-  open(on) { film = 0; if (!on) land() },
+  open(on) {
+    film = 0
+    if (on) own = { dust: state.dust, charges: state.charges }
+    else { land(); Object.assign(state, own) }
+  },
   add,
   update(p) {
     p.camera = snapshot()
@@ -118,8 +128,9 @@ const actions = {
     film = name === FILM ? performance.now() : 0
     if (!film) orbit.set(scene.views[name], 1.6)
   },
-  dust(on: boolean) { state.dust = on },
+  dust(on: boolean) { if (bar.on) bar.turn('smoke', on); else state.dust = on },
   charges(on: boolean) {
+    if (bar.on) { bar.turn('charges', on); return }
     state.charges = on
     // once they have all gone off there is nothing left to show: back to the building as it stood
     if (on && show?.charges && show.track.blasts.every(b => b.time <= state.time)) { actions.play(false); actions.seek(0) }
@@ -202,11 +213,17 @@ function kept(id: string): Film {
   try {
     const film = JSON.parse(localStorage.getItem(shelf(id)) ?? 'null') as Film | { time: number; camera: Camera }[] | null
     if (!film) return blank()
-    if (!Array.isArray(film)) return film
+    if (!Array.isArray(film)) {
+      // from before smoke and charges had lines of their own
+      const { smoke, charges } = blank()
+      film.smoke ??= smoke
+      film.charges ??= charges
+      return film
+    }
     // before films had seconds of their own, their points lay at those of the simulation
     if (!film.length) return blank()
     const start = film[0].time, length = Math.max(1, Math.ceil((film.length > 1 ? film[film.length - 1].time - start : 10) * 10) / 10)
-    return { length, points: film.map((p, i) => ({ at: p.time - start, camera: p.camera, ...(i ? {} : { time: start }) })), line: [{ at: 0, speed: 1 }, { at: length, speed: 1 }] }
+    return { ...blank(length), points: film.map((p, i) => ({ at: p.time - start, camera: p.camera, ...(i ? {} : { time: start }) })) }
   } catch { return blank() }
 }
 
@@ -226,7 +243,7 @@ async function shootFilm() {
   try {
     const file = await record({
       canvas, ...frame(canvas.clientWidth, canvas.clientHeight), seconds: length, camera, time: at => flow.time(at), speed: at => (flow.stuck(at) ? 0 : flow.speed(at)), track: state.sound ? s.track : undefined, stop: mine.signal,
-      draw(at) { bar.at = at; state.time = flow.time(at); picture(camera(at), 2); return device.queue.onSubmittedWorkDone() },
+      draw(at) { bar.at = at; state.time = flow.time(at); asFilmed(at); picture(camera(at), 2); return device.queue.onSubmittedWorkDone() },
       progress: x => bar.setRecording(x),
     })
     const how = scene.patterns?.find(p => p.id === pattern)?.name
@@ -310,6 +327,7 @@ function tick(now: number) {
       follow()
     }
   }
+  if (bar.on) asFilmed()
   const { eye, target, fov } = currentCamera()
   if (led) sound.update(state.time, led.playing && !!s, bar.flow.stuck(bar.at) ? 0 : bar.flow.speed(bar.at), eye, sub(target, eye))
   else sound.update(state.time, state.playing && !live && !!s, state.speed, eye, sub(target, eye))

@@ -1,6 +1,6 @@
 import './film.css'
 import type { PlayerState, SoundTrack } from '../contracts'
-import { blank, Flow, setSpeed, SPEEDS, type Anchor, type Film, type Point } from '../film/flow'
+import { blank, Flow, isOn, setSpeed, SPEEDS, turned, type Anchor, type Film, type Point, type Shown, type Switch } from '../film/flow'
 import type { Template } from '../film/templates'
 import { clamp } from '../math'
 import { el, icon, label, Menu, seismogram } from './ui'
@@ -12,6 +12,8 @@ const ICON = {
   remove: icon('M4 5.8h12M8 5.6V3.8h4v1.8M5.4 6l.8 10.2h7.6L14.6 6'),
   reset: icon('M4 10a6 6 0 1 0 1.8-4.3M3.6 2.8v3.6h3.6M8 8l4 4M12 8l-4 4'),
   templates: icon('M3 4.5h14v11H3zM3 8h14M7 4.5L5.5 8M11.5 4.5L10 8M16 4.5L14.5 8'),
+  smoke: icon('M5.6 15.5a3.1 3.1 0 0 1-.5-6.2A4.6 4.6 0 0 1 14 8.2a3.7 3.7 0 0 1 .6 7.3zM7.5 12.4h2M11 10.6h1.8'),
+  charges: icon('M10 6.2a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2'),
   hold: icon('M5 9h10v7.5H5zM7 9V6.4a3 3 0 0 1 6 0V9'),
   play: icon('M6 3.5v13l10.5-6.5z', true),
   pause: icon('M5 3.5h3.6v13H5zM11.4 3.5H15v13h-3.6z', true),
@@ -25,8 +27,10 @@ const BEGIN = 'Begin with a template, or make your own: pick a second on the fil
 const BEND = 'Press the white line and pull it down where the simulation should run slower.'
 const MAKES_UP = 'The points around it hold their moments, so the rest of the way makes up for the change. Let go of a point with Hold to change that.'
 
-type Item = Point | Anchor
+type Item = Point | Anchor | Switch
 const isAnchor = (i: Item): i is Anchor => 'speed' in i
+const isPoint = (i: Item): i is Point => 'camera' in i
+const SHOWN: [Shown, string, string][] = [['smoke', 'Smoke', 'D'], ['charges', 'Charges', 'C']]
 
 // slow motion is where it matters, so that the line gives it more room than its share
 const root = (v: number) => Math.sign(v) * Math.sqrt(Math.abs(v))
@@ -65,6 +69,7 @@ export class FilmBar {
   at = 0
   private lane = el('div', 'lane', { role: 'slider', tabindex: '0', 'aria-label': 'Second of the film', 'aria-valuemin': '0' })
   private curve = el('div', 'curve', { role: 'group', 'aria-label': 'Speed of the simulation' })
+  private shown = { smoke: this.strip(0), charges: this.strip(1) }
   private ghost = el('div', 'ghost')
   private lanes = el('div', 'lanes')
   /** what happens in the simulation, stretched where it runs slowly */
@@ -86,7 +91,7 @@ export class FilmBar {
   private updates = this.make('', 'Give this point the camera and the moment you see now', () => { const p = this.point; if (p) this.act.update(p) }, ICON.update, 'Update')
   private holds = this.make('', '', () => this.hold(), ICON.hold, 'Hold')
   private removes = this.make('', 'Remove this point (Delete)', () => this.remove(), ICON.remove, 'Remove')
-  private resets = this.make('', 'Remove all points and set the speed back to 1× everywhere', () => this.reset(), ICON.reset, 'Reset all')
+  private resets = this.make('', 'Remove all points and switches and set the speed back to 1× everywhere', () => this.reset(), ICON.reset, 'Reset all')
   private templates: Template[] = []
   private chooses = this.make('templates', 'Templates: camera paths that are ready to record', () => this.choose(), ICON.templates)
   private menu = new Menu(this.chooses, 'Templates', 'templates', id => this.load(id))
@@ -122,12 +127,13 @@ export class FilmBar {
     this.ghost.hidden = true
     this.curve.append(this.ghost)
     this.lane.append(this.trace)
-    this.lanes.append(this.lane, this.curve, this.head)
+    const both = SHOWN.map(([what]) => this.shown[what])
+    this.lanes.append(this.lane, this.curve, el('div', 'both', {}, ...both.map(s => s.lane)), this.head)
     const less = this.make('icon', 'One second shorter', () => this.setLength(Math.ceil(this.film.length) - 1)), more = this.make('icon', 'One second longer', () => this.setLength(Math.floor(this.film.length) + 1))
     less.append('−')
     more.append('+')
     this.box.append(this.says, this.plays, this.lanes, el('div', 'run', {}, this.menu.box, this.chooses, el('span', 'clock', {}, this.now, ' /'), el('div', 'long', {}, less, this.long, el('span', '', {}, 's'), more), this.records),
-      this.bends, el('div', 'acts', {}, this.adds, this.updates, this.holds, this.removes, this.resets))
+      this.bends, el('div', 'turns', {}, ...both.map(s => s.button)), el('div', 'names', { 'aria-hidden': 'true' }, ...SHOWN.map(([, name]) => el('span', '', {}, name))), el('div', 'acts', {}, this.adds, this.updates, this.holds, this.removes, this.resets))
     this.chooses.append(el('span', '', {}, 'Templates'))
     this.box.hidden = true
     this.long.addEventListener('change', () => this.setLength(this.long.valueAsNumber))
@@ -263,6 +269,10 @@ export class FilmBar {
       this.lane.setAttribute('aria-valuenow', second)
       this.lane.setAttribute('aria-valuetext', `${second} of ${length} seconds`)
     }
+    for (const [what] of SHOWN) {
+      const { button } = this.shown[what], on = String(isOn(film[what], this.at))
+      if (button.getAttribute('aria-pressed') !== on) button.setAttribute('aria-pressed', on)
+    }
     const pace = times(this.flow.stuck(this.at) ? 0 : this.flow.speed(this.at))
     if (this.pace.textContent !== pace) this.pace.textContent = pace
     const { duration } = state, all = state.ready >= duration && !state.busy, now = this.current
@@ -289,6 +299,17 @@ export class FilmBar {
       b.classList.toggle('low', height(v) < 0.3)
       label(b, `Speed ${i + 1} at second ${a.at.toFixed(2)}, ${times(v)}: drag up or down for faster or slower`)
     })
+    for (const [what, name] of SHOWN) {
+      const list = film[what], part = (at: number) => `${(at / length) * 100}%`
+      this.shown[what].lane.style.backgroundImage = `linear-gradient(90deg, ${list.map((s, i) => `${s.on ? 'var(--dim)' : 'transparent'} ${part(s.at)} ${part(list[i + 1]?.at ?? length)}`).join()})`
+      this.shown[what].button.disabled = writing
+      for (const s of list.slice(1)) {
+        const b = this.marks.get(s)
+        if (!b) continue
+        b.style.left = part(s.at)
+        label(b, `${name} ${s.on ? 'on' : 'off'} from second ${s.at.toFixed(2)}: drag to move`)
+      }
+    }
     for (const [i, b] of this.marks) {
       b.setAttribute('aria-pressed', String(i === now))
       b.disabled = writing
@@ -300,7 +321,7 @@ export class FilmBar {
     if (document.activeElement !== this.long) this.long.value = String(length)
     this.long.disabled = writing
     for (const b of this.box.querySelectorAll<HTMLButtonElement>('.long button')) b.disabled = writing
-    const point = now && !isAnchor(now) ? now : undefined
+    const point = now && isPoint(now) ? now : undefined
     this.adds.disabled = this.bends.disabled = writing || !duration
     this.chooses.disabled = writing || !duration
     this.updates.disabled = writing || !point
@@ -361,10 +382,11 @@ export class FilmBar {
     if (!Number.isFinite(seconds)) return
     const length = clamp(Math.round(seconds * 10) / 10, 1, LONGEST), last = points.at(-1)?.at ?? 0
     if (length === film.length) return
-    if (length < last) for (const i of [...points, ...line]) i.at *= length / last
+    if (length < last) for (const i of [...points, ...line, ...film.smoke, ...film.charges]) i.at *= length / last
     const end = line[line.length - 1]
     film.line = line.filter((a, i) => !i || a === end || a.at < length - GAP / 2)
     end.at = film.length = length
+    for (const [what] of SHOWN) film[what] = film[what].filter((s, i) => !i || s.at < length - GAP / 2)
     this.at = Math.min(this.at, length)
     this.touch()
   }
@@ -388,6 +410,7 @@ export class FilmBar {
     const { film } = this, i = this.current
     if (!i || this.removes.disabled) return
     if (isAnchor(i)) film.line = film.line.filter(a => a !== i)
+    else if (!isPoint(i)) { const what = this.whose(i); film[what] = turned(film[what], i.at, !i.on, GAP / 2) }
     else {
       const { flow } = this
       film.points = film.points.filter(p => p !== i)
@@ -401,13 +424,23 @@ export class FilmBar {
 
   /** the speed line as it is at first */
   private get even() { const { line } = this.film; return line.length === 2 && line.every(a => a.speed === 1) }
-  private get empty() { return !this.film.points.length && this.even }
+  private get empty() { const { points, smoke, charges } = this.film; return !points.length && this.even && smoke.length + charges.length === 2 && smoke[0].on && !charges[0].on }
 
-  /** All points and speeds away, to begin anew. The film stays as long as it is. */
+  private whose(s: Switch): Shown { return this.film.smoke.includes(s) ? 'smoke' : 'charges' }
+  /** Smoke or charges are to be seen from here on, or no longer. The camera stays where it is, and a film that is playing goes on. */
+  turn(what: Shown, on?: boolean, at = this.at): Switch | undefined {
+    const { film } = this
+    if (this.busy !== undefined) return
+    film[what] = turned(film[what], at, on ?? !isOn(film[what], at), GAP)
+    this.picked = film[what].find((s, i) => i && s.at === at)
+    this.touch()
+    return this.picked as Switch | undefined
+  }
+
+  /** Everything away, to begin anew. The film stays as long as it is. */
   private reset() {
     if (this.resets.disabled) return
-    const { length } = this.film
-    this.replace({ length, points: [], line: [{ at: 0, speed: 1 }, { at: length, speed: 1 }] }, 'All points and speeds are reset.')
+    this.replace(blank(this.film.length), 'All points, speeds and switches are reset.')
   }
   /** Another film in place of this one, which can be had back until something else is done. */
   private replace(by: Film, text: string) {
@@ -463,16 +496,16 @@ export class FilmBar {
   private refresh() {
     this.known = undefined
     this.version++
-    const { points, line } = this.film, items: Item[] = [...points, ...line]
+    const { points, line, smoke, charges } = this.film, items: Item[] = [...points, ...line, ...smoke.slice(1), ...charges.slice(1)]
     for (const [i, b] of this.marks) if (!items.includes(i)) { b.remove(); this.marks.delete(i) }
     for (const i of items) if (!this.marks.has(i)) {
-      const b = this.make(isAnchor(i) ? 'anchor' : 'mark', '', () => { if (!this.dragged) this.seek(i.at, i) })
+      const b = this.make(isAnchor(i) ? 'anchor' : isPoint(i) ? 'mark' : 'switch', '', () => { if (!this.dragged) this.seek(i.at, i) })
       this.marks.set(i, b)
       this.grip(b, i)
-      ;(isAnchor(i) ? this.curve : this.lane).append(b)
+      ;(isAnchor(i) ? this.curve : isPoint(i) ? this.lane : this.shown[this.whose(i)].lane).append(b)
     }
     // in the order of time for the tab key, too; moving a mark that is being held would let go of it
-    for (const [lane, list] of [[this.lane, points], [this.curve, line]] as const) {
+    for (const [lane, list] of [[this.lane, points], [this.curve, line], [this.shown.smoke.lane, smoke.slice(1)], [this.shown.charges.lane, charges.slice(1)]] as const) {
       const order = list.map(i => this.marks.get(i)!)
       if ([...lane.querySelectorAll('button')].some((b, i) => b !== order[i])) lane.append(...order)
     }
@@ -483,7 +516,7 @@ export class FilmBar {
 
   /** `x`, `y`: shares of the lanes */
   private move(item: Item, at: number, share?: number) {
-    const { film } = this, list: Item[] = isAnchor(item) ? film.line : film.points, i = list.indexOf(item)
+    const { film } = this, list: Item[] = isAnchor(item) ? film.line : isPoint(item) ? film.points : film[this.whose(item)], i = list.indexOf(item)
     if (!isAnchor(item) || (i && i < list.length - 1)) {
       const low = i ? list[i - 1].at + GAP : 0, high = i < list.length - 1 ? list[i + 1].at - GAP : film.length
       item.at = clamp(at, low, Math.max(low, high))
@@ -550,6 +583,13 @@ export class FilmBar {
         if (a) this.take(e, a)
         return
       }
+      const what = SHOWN.find(([w]) => this.shown[w].lane.contains(e.target as Node))?.[0]
+      if (what) {
+        const at = second(e), s = this.turn(what, undefined, at)
+        this.seek(at, s)
+        if (s) this.take(e, s)
+        return
+      }
       scrubbing = true
       lanes.setPointerCapture(e.pointerId)
       this.seek(second(e))
@@ -574,6 +614,15 @@ export class FilmBar {
       e.stopPropagation()
       this.seek(to)
     })
+  }
+
+  /** The line for smoke or charges, and the button in front of it. */
+  private strip(k: number) {
+    const [what, name, letter] = SHOWN[k]
+    return {
+      lane: el('div', 'shown', { role: 'group', 'aria-label': name, title: `${name}: press where to switch on or off` }),
+      button: this.make('icon', `Switch ${name.toLowerCase()} on or off here (${letter})`, () => { this.turn(what) }, ICON[what]),
+    }
   }
 
   private make(cls: string, title: string, act: () => void, html = '', text = '') {

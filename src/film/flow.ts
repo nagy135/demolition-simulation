@@ -13,6 +13,11 @@ export interface Anchor {
   at: number
   speed: number
 }
+/** From a second of the film on something is to be seen, or no longer. */
+export interface Switch {
+  at: number
+  on: boolean
+}
 /** A film has its own seconds, which are not those of the simulation. */
 export interface Film {
   length: number
@@ -20,9 +25,19 @@ export interface Film {
   points: Point[]
   /** sorted, the first at 0 and the last at the end */
   line: Anchor[]
+  /** sorted, the first at 0, every one different from the one before */
+  smoke: Switch[]
+  charges: Switch[]
 }
+export type Shown = 'smoke' | 'charges'
 export const SPEEDS = [-2, 4] as const
-export const blank = (): Film => ({ length: 10, points: [], line: [{ at: 0, speed: 1 }, { at: 10, speed: 1 }] })
+export const blank = (length = 10): Film => ({ length, points: [], line: [{ at: 0, speed: 1 }, { at: length, speed: 1 }], smoke: [{ at: 0, on: true }], charges: [{ at: 0, on: false }] })
+
+export const isOn = (list: Switch[], at: number) => list.findLast(s => s.at <= at + 1e-6)?.on ?? list[0].on
+/** The same switches with one more: it holds until the next one that changes something. Those less than `gap` away give way to it. */
+export const turned = (list: Switch[], at: number, on: boolean, gap: number): Switch[] =>
+  [...(at < gap ? [{ at: 0, on }] : [list[0], { at, on }]), ...list.slice(1).filter(s => Math.abs(s.at - at) >= gap)]
+    .sort((a, b) => a.at - b.at).filter((s, i, all) => !i || s.on !== all[i - 1].on)
 
 const FINE = 120 // steps per second
 const MOST = 2400 // but no more than this
