@@ -6,6 +6,7 @@ import { TEMPLATES } from './film/templates'
 import { openGPU } from './gpu'
 import { Renderer } from './render/renderer'
 import { SCENES } from './scenes'
+import { STYLES } from './blast/style'
 import { LOOK } from './dust/painter'
 import { GATE } from './props/home/front'
 import { indoors } from './props/home/plan'
@@ -31,6 +32,8 @@ let renderer: Renderer
 let scene: Demolition
 let pattern: string | undefined
 let show: Show | null = null
+/** How the charges look and sound; `?blasts=film` in the address chooses one. */
+let style = STYLES.find(s => s.id === new URLSearchParams(location.search).get('blasts')) ?? STYLES[0]
 let stop = new AbortController()
 let busy = false // a frame is being simulated
 let live = true // following the simulation as it goes
@@ -141,6 +144,22 @@ const actions = {
   pattern(id: string) { if (id !== pattern) void open(scene.id, id) },
   seek(t: number) { land(); live = false; state.time = t },
   play(on: boolean) { land(); live = false; state.playing = on },
+  blasts(id: string) {
+    const next = STYLES.find(s => s.id === id)
+    if (!next || next === style) return
+    const anew = next.gas !== style.gas
+    style = next
+    const at = new URL(location.href)
+    if (style === STYLES[0]) at.searchParams.delete('blasts')
+    else at.searchParams.set('blasts', style.id)
+    history.replaceState(null, '', at)
+    ui.setStyles(STYLES, style.id)
+    sound.bass = style.bass
+    shown = ''
+    // the jets are part of the simulated air
+    if (anew || !show) void open(scene.id, pattern)
+    else show.style = style
+  },
   speed(x: number) { state.speed = x },
   view(name: string) {
     land()
@@ -158,6 +177,9 @@ const actions = {
   sound(on: boolean) { state.sound = sound.enabled = on },
 }
 const ui = new UI(document.body, SCENES.map(({ id, name, blurb }) => ({ id, name, blurb, preview: `${import.meta.env.BASE_URL}previews/${id}.jpg` })), [], actions, walk.button, bar)
+
+ui.setStyles(STYLES, style.id)
+sound.bass = style.bass
 
 /** `#hillside/tip`: the scene, and which of its patterns unless it is the first. */
 const address = () => location.hash.slice(1).split('/') as [string, string?]
@@ -198,7 +220,7 @@ async function open(id: string, how?: string) {
   if (!same || (own && !film && !walk.active)) orbit.set(scene.views[first], same ? 1.6 : 0)
   live = true
   Object.assign(state, { duration: scene.seconds, ready: 0, time: 0, playing: true, busy: 'Putting up the building' })
-  const next = await Show.load(device, renderer, scene, pattern, mine.signal, s => (state.busy = s))
+  const next = await Show.load(device, renderer, scene, pattern, style, mine.signal, s => (state.busy = s))
   if (!next || mine.signal.aborted) return next?.destroy()
   show = next
   show.track.engine = scene.patterns?.find(p => p.id === pattern)?.engine?.()
@@ -261,7 +283,7 @@ async function shootFilm() {
   canvas.inert = true
   try {
     const file = await record({
-      canvas, ...frame(canvas.clientWidth, canvas.clientHeight), seconds: length, camera, time: at => flow.time(at), speed: at => (flow.stuck(at) ? 0 : flow.speed(at)), track: state.sound ? s.track : undefined, stop: mine.signal,
+      canvas, ...frame(canvas.clientWidth, canvas.clientHeight), seconds: length, camera, time: at => flow.time(at), speed: at => (flow.stuck(at) ? 0 : flow.speed(at)), track: state.sound ? s.track : undefined, bass: style.bass, stop: mine.signal,
       draw(at) { bar.at = at; state.time = flow.time(at); asFilmed(at); smoke = shareAt(bar.film.smoke, at); picture(camera(at), 2); return device.queue.onSubmittedWorkDone() },
       progress: x => bar.setRecording(x),
     })
@@ -404,7 +426,7 @@ function picture(camera = currentCamera(), rays = still ? 2 : sharp) {
   s.seek(enc, state.time, renderer.sunDir, smoke)
   s.dust.painter.look.rays = LOOK.rays * rays // a picture with fewer pixels needs fewer rays, too
   renderer.draw(enc, context.getCurrentTexture().createView(), canvas.width, canvas.height, {
-    camera: { eye, target: target.map((x, i) => x + q[i] * far) as Vec3, fov }, poses: s.poses, rest: s.rest, time: state.time, dust: smoke > 0 ? s.dust : undefined, chips: s.chips, flashes: s.flashes(state.time), fallout: scene.fallout, charges: state.charges ? s.charges : undefined,
+    camera: { eye, target: target.map((x, i) => x + q[i] * far) as Vec3, fov }, poses: s.poses, rest: s.rest, time: state.time, dust: smoke > 0 ? s.dust : undefined, chips: s.chips, ...s.bangs(state.time, eye, smoke > 0), fallout: scene.fallout, charges: state.charges ? s.charges : undefined,
   })
   device.queue.submit([enc.finish()])
   underway++

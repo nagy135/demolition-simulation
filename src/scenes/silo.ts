@@ -221,7 +221,7 @@ function build(quality = 1) {
   const blasts = []
   for (let j = -6; j <= 5; j++) {
     const a = (j + 0.5) * DOOR
-    for (let y = 0.9; y < lip(a) - 0.3; y += 1.1) blasts.push({ time: when(a), pos: [Math.cos(a) * rf, y, Math.sin(a) * rf] as Vec3, charge: 0.9 })
+    for (let y = 0.9; y < lip(a) - 0.3; y += 1.1) blasts.push({ time: when(a), pos: [Math.cos(a) * rf, y, Math.sin(a) * rf] as Vec3, charge: 0.9, out: [Math.cos(a), 0, Math.sin(a)] as Vec3 })
   }
   return { built: dress(ease(b.finish()), shell, R, top - 0.35), blasts }
 }

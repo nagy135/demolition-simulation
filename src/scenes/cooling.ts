@@ -203,9 +203,9 @@ function build(quality = 1) {
   for (let i = 0; i < PAIRS; i++) {
     const a = turnOf([Math.cos((i / PAIRS) * TAU), 0, Math.sin((i / PAIRS) * TAU)])
     if (!charged(a)) continue
-    for (const y of [2, 5.2]) blasts.push({ time: when(a), pos: [Math.cos(a) * radius(y), y, Math.sin(a) * radius(y)] as Vec3, charge: 1 })
+    for (const y of [2, 5.2]) blasts.push({ time: when(a), pos: [Math.cos(a) * radius(y), y, Math.sin(a) * radius(y)] as Vec3, charge: 1, out: [Math.cos(a), 0, Math.sin(a)] as Vec3 })
   }
-  for (const s of slots) for (let y = lintel + 0.6; y < ripped - 3 * Math.abs(s); y += 1.6) blasts.push({ time: when(s) + (y - lintel) * 0.004, pos: [Math.cos(s) * radius(y), y, Math.sin(s) * radius(y)] as Vec3, charge: 0.5 })
+  for (const s of slots) for (let y = lintel + 0.6; y < ripped - 3 * Math.abs(s); y += 1.6) blasts.push({ time: when(s) + (y - lintel) * 0.004, pos: [Math.cos(s) * radius(y), y, Math.sin(s) * radius(y)] as Vec3, charge: 0.5, out: [Math.cos(s), 0, Math.sin(s)] as Vec3 })
   return { built: dress(ease(b.finish()), new Set(shell), slope, top, BANDS), blasts }
 }
 

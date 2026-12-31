@@ -15,6 +15,7 @@ export interface DustVolume extends DustView {
   empty: GPUTextureView
   /** a quarter of the resolution of density */
   lightSize: Vec3
+  noise: GPUTextureView
 }
 
 export const VIEW = /* wgsl */ `
@@ -101,7 +102,7 @@ export class DustRecorder {
     const lin = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' })
     const wrap = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' })
     const mip = (l: number) => density.createView({ baseMipLevel: l, mipLevelCount: 1 })
-    this.view = { density: density.createView(), light: light.createView(), uniforms: this.uniforms, sun: sun.createView(), empty: empty[1].createView(), lightSize: half }
+    this.view = { density: density.createView(), light: light.createView(), uniforms: this.uniforms, sun: sun.createView(), empty: empty[1].createView(), lightSize: half, noise: sim.noise.createView() }
 
     const at = `const B = vec3i(${B.join(', ')});\nfn at(b: vec3i) -> u32 { return u32(b.x + B.x * (b.y + B.y * b.z)); }\nfn brick(i: i32) -> vec3i { return vec3i(i % B.x, (i / B.x) % B.y, i / (B.x * B.y)); }\nfn cell(li: u32) -> vec3i { return vec3i(vec3u(li & 3u, (li >> 2u) & 3u, li >> 4u)); }\n`
 

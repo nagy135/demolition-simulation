@@ -23,7 +23,7 @@ struct Frame {
   skyRows: f32, dust: f32, shadows: f32, rooms: f32,
   sh: array<vec4f, 9>,
   flash: array<vec4f, 16>,
-  openLo: vec3f, openCell: f32, openDims: vec3f, pad2: f32,
+  openLo: vec3f, openCell: f32, openDims: vec3f, flashReach: f32,
   right: vec3f, pad3: f32, up: vec3f, pad4: f32,
   fallLine: vec4f, fallout: vec4f, // dust that settles: along which line it falls; how much, from when on, how far
 }
@@ -542,7 +542,7 @@ fn light(i: Hit) -> vec4f {
   for (var k = 0u; k < u32(F.flashes); k++) {
     let l = F.flash[k].xyz - i.world;
     let d2 = dot(l, l);
-    direct += vec3f(1, .78, .5) * F.flash[k].w * 260.0 / (d2 + 1.0) * exp(-d2 / 160.0) * (diffuse / PI) * saturate(dot(n, l) / sqrt(d2) * 0.8 + 0.2);
+    direct += vec3f(1, .78, .5) * F.flash[k].w * 260.0 / (d2 + 1.0) * exp(-d2 / (F.flashReach * F.flashReach)) * (diffuse / PI) * saturate(dot(n, l) / sqrt(d2) * 0.8 + 0.2);
   }
   let open = openAt(i.world, ng);
   var vis = openTo(open, ng);

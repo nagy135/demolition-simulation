@@ -156,6 +156,8 @@ export interface Blast {
   pos: Vec3
   /** kilograms of explosive */
   charge: number
+  /** which way it bursts out of a wall, a unit vector; none: all around */
+  out?: Vec3
   /** it stands free in a room, all of its flash gets out */
   open?: boolean
 }
@@ -225,6 +227,8 @@ export interface DustTarget {
    *  (matrix * world).z at uv = xy * (0.5, -0.5) + 0.5. */
   shadow: { map: GPUTextureView; matrix: import('./math').Mat4 }
   flashes: Flash[]
+  /** burning gas, see src/blast/style.ts */
+  fires?: Float32Array<ArrayBuffer>
 }
 
 export interface DustPainter {
@@ -239,6 +243,10 @@ export interface DrawFrame {
   dust?: { view: DustView; painter: DustPainter }
   chips?: Chips
   flashes: Flash[]
+  /** metres after which little is left of their light */
+  flashReach?: number
+  fires?: Float32Array<ArrayBuffer>
+  sparks?: { draw(enc: GPUCommandEncoder, t: { color: GPUTextureView; depth: GPUTextureView; width: number; height: number; matrices: import('./math').CameraMatrices; eye: Vec3; fov: number }): void }
   fallout?: Fallout
   /** given when the charges that have not gone off yet are to be shown */
   charges?: Charges
@@ -294,6 +302,8 @@ export interface PlayerActions {
   scene(id: string): void
   /** another way to place the charges */
   pattern(id: string): void
+  /** another look for the charges */
+  blasts(id: string): void
   seek(time: number): void
   play(on: boolean): void
   speed(x: number): void

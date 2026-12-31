@@ -79,6 +79,9 @@ const actions = {
   pattern(id: string) {
     log.push(`pattern ${id}`)
   },
+  blasts(id: string) {
+    log.push(`blasts ${id}`)
+  },
   seek(t: number) {
     log.push(`seek ${t.toFixed(3)}`)
     state.time = t

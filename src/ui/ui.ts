@@ -19,6 +19,7 @@ const ICON = {
   mute: icon('M3 7.8v4.4h2.8L10 15.7V4.3L5.8 7.8zM13 7.9l4.2 4.2M17.2 7.9L13 12.1'),
   dust: icon('M5.6 15.5a3.1 3.1 0 0 1-.5-6.2A4.6 4.6 0 0 1 14 8.2a3.7 3.7 0 0 1 .6 7.3zM7.5 12.4h2M11 10.6h1.8'),
   patterns: icon('M4 5h.01M10 5h.01M16 5h.01M7 10h.01M13 10h.01M4 15h.01M10 15h.01M16 15h.01'),
+  blasts: icon('M10 2.5l1.6 4.2 4-2.2-1.9 4 4.3 1.5-4.3 1.5 1.9 4-4-2.2L10 17.5l-1.6-4.2-4 2.2 1.9-4L2 10l4.3-1.5-1.9-4 4 2.2z'),
   charges: icon('M10 6.2a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2'),
   hide: icon('M2.5 10S5.3 5.2 10 5.2 17.5 10 17.5 10 14.7 14.8 10 14.8 2.5 10 2.5 10zM4 16L16 4'),
   full: icon('M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4'),
@@ -94,6 +95,8 @@ export class UI {
   private dust: HTMLButtonElement
   private charges: HTMLButtonElement
   private patterns: HTMLButtonElement
+  private blasts: HTMLButtonElement
+  private styles: Menu
   private menu: Menu
   private now = el('span', 'now')
   private total = el('span', 'total')
@@ -157,7 +160,9 @@ export class UI {
     this.charges = this.button('icon charges', 'Show charges (C)', () => this.actions.charges(!this.at.charges), ICON.charges)
     this.patterns = this.button('icon patterns', 'Patterns: ways to bring it down', () => this.menu.toggle(), ICON.patterns)
     this.menu = new Menu(this.patterns, 'Patterns', 'patterns', id => this.actions.pattern(id))
-    const shows = el('div', 'shows', { role: 'group', 'aria-label': 'Show' }, this.menu.box, this.patterns, this.charges, this.dust)
+    this.blasts = this.button('icon blasts', 'Blasts: how the charges look and sound', () => this.styles.toggle(), ICON.blasts)
+    this.styles = new Menu(this.blasts, 'Blasts', 'blasts', id => this.actions.blasts(id))
+    const shows = el('div', 'shows', { role: 'group', 'aria-label': 'Show' }, this.menu.box, this.styles.box, this.patterns, this.blasts, this.charges, this.dust)
     this.patterns.hidden = true
     const tools = el('div', 'tools', {}, this.sound, hide, this.full)
 
@@ -187,6 +192,7 @@ export class UI {
   /** While a film is being written there is nothing to do but wait for it, or stop it. */
   setRecording(on: boolean) {
     this.menu.unfold(false)
+    this.styles.unfold(false)
     this.zoom(false)
     this.hide(false)
     for (const e of [this.box.querySelector('.top')!, ...this.box.querySelector('.deck')!.children]) if (e !== this.film?.box) (e as HTMLElement).inert = on
@@ -211,6 +217,8 @@ export class UI {
     this.menu.fill(list, current)
   }
 
+  setStyles(list: Choice[], current: string) { this.styles.fill(list, current) }
+
   /** `current` marks the view the camera is in at the start, if any. */
   setViews(names: string[], current?: string) {
     this.views.replaceChildren(
@@ -234,7 +242,7 @@ export class UI {
   /** Optional: draws the scene's shaking along the timeline as it becomes known. */
   setTrack(track: SoundTrack | null) {
     this.track = track
-    if (track) this.charges.hidden = !track.blasts.length
+    if (track) this.charges.hidden = this.blasts.hidden = !track.blasts.length
     this.drawn.ready = -1
     this.film?.setTrack(track)
   }

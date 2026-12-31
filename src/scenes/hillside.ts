@@ -708,7 +708,7 @@ function charge(b: Site, pattern: string): Blast[] {
   const hit = new Map<number, { p: Vec3; out: Vec3; time: number; size: number; fine: number }>()
   const hole = (p: Vec3, out: Vec3, time: number, size: number, fine = 0.195) => {
     const t = FIRE + time + r() * 0.012
-    blasts.push({ time: t, pos: mad(p, out, 0.16), charge: size * 0.55 })
+    blasts.push({ time: t, pos: mad(p, out, 0.16), charge: size * 0.55, out })
     for (const id of b.walls) {
       const q = b.pieces[id]
       if (q.fixed || Math.hypot(...sub(q.com, p)) > 0.4 * size ** 0.4 || (hit.get(id)?.time ?? 1e9) < t) continue
@@ -792,7 +792,7 @@ function charge(b: Site, pattern: string): Blast[] {
       hit.set(id, { p, out: typeof out === 'function' ? out(q.com) : out, time: t, size, fine })
       if (marks.some(m => Math.hypot(...sub(m, p)) < 0.45)) continue
       marks.push(p)
-      blasts.push({ time: t, pos: p, charge: size * 0.55 })
+      blasts.push({ time: t, pos: p, charge: size * 0.55, out: hit.get(id)!.out })
     }
   }
   /** Parts the house along a plane: small charges in the concrete that crosses it, all else there was sawn through. */
@@ -818,7 +818,7 @@ function charge(b: Site, pattern: string): Blast[] {
    *  out into the passage and the hall. */
   const garage = (time: number) => {
     const p: Vec3 = [CORNER.x0 + 0.05, 2.12, -1.84], out = norm([1, 0.12, -0.45]), t = FIRE + time
-    blasts.push({ time: t, pos: [CORNER.x1 - 0.015, p[1], p[2]], charge: 0.55 })
+    blasts.push({ time: t, pos: [CORNER.x1 - 0.015, p[1], p[2]], charge: 0.55, out })
     for (const id of b.corner) {
       const q = b.pieces[id], d = sub(q.com, p)
       if (Math.hypot(d[1], d[2]) > 0.46) continue

@@ -43,6 +43,8 @@ const force = (share: number) => Math.min(1.5, share ** 0.45)
 
 export class Sound {
   private on = true
+  /** how much of a low thump goes with every bang, 0: only the crack */
+  bass = 0
   private ctx: BaseAudioContext | null = null
   private live: AudioContext | null = null
   private master: AudioNode | null = null
@@ -194,6 +196,14 @@ export class Sound {
       const rnd = rng(i * 104729 + 17)
       const strength = clamp(Math.cbrt(v.charge / v.n / 2), 0.5, 1.4) * Math.min(1.7, v.n ** 0.3)
       play(bank.shot, arrives, strength * (i ? 0.55 + 0.9 * rnd() ** 2 : 1.6), rnd, v.pos, { detune: 0.22 })
+      if (this.bass) {
+        // The crack is over at once; what is felt in the chest is lower and lasts longer, more so for the first one.
+        const deep = this.bass * strength * (i ? 0.35 + 0.5 * rnd() : 1.3)
+        play(bank.slam, arrives + 0.004, deep * 0.9, rnd, v.pos, { rate: 0.5, detune: 0.12 })
+        play(bank.soft, arrives, deep * 1.1, rnd, v.pos, { rate: 0.36, detune: 0.1 })
+        // and what was wall patters down
+        if (i % 3 === 0) play(bank.grit, arrives + 0.25 + 0.5 * rnd(), 0.35 * strength, rnd, v.pos)
+      }
       // The hills and houses answer once to the lot of them, and again if it goes on.
       const last = this.volleys.findLastIndex((w, k) => k < i && w.n > 0 && v.time - w.time > 0.45)
       const first = i === 0 || v.time - this.volleys[i - 1].time > 0.3

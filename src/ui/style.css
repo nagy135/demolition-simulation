@@ -133,10 +133,13 @@
 .ui .patterns::after {
   content: 'Patterns';
 }
+.ui .blasts::after {
+  content: 'Blasts';
+}
 .ui .patterns svg {
   stroke-width: 3;
 }
-.ui .patterns[aria-expanded='true'] {
+.ui :is(.patterns, .blasts)[aria-expanded='true'] {
   background: var(--core);
   color: var(--face);
 }
@@ -481,7 +484,7 @@
     justify-content: flex-start;
   }
 }
-@media (max-width: 380px) {
+@media (max-width: 460px) {
   body:not(.walking) .ui .shows > button {
     padding: 0 0.6rem;
   }

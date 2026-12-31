@@ -1,5 +1,6 @@
 import type { DustDomain, DustPainter, DustTarget, DustView } from '../contracts'
 import { buffer, shader } from '../gpu'
+import { FIRES, FIRE_SIZE, flame } from '../blast/style'
 import { NEAR, norm, sub } from '../math'
 import { Kernel, volume } from './kernel'
 import { VIEW, type DustVolume } from './recorder'
@@ -28,10 +29,12 @@ struct P {
   sun: vec3f, flashes: f32,
   sunColor: vec3f, step: f32,
   sky: vec3f, gloom: f32,
-  ground: vec3f, pad1: f32,
+  ground: vec3f, fires: f32,
   albedo: vec3f, relief: f32,
+  flashColor: vec3f, pad2: f32,
   rooms: array<vec4f, ${ROOMS * 2}>,
   flash: array<vec4f, ${FLASHES}>,
+  fire: array<vec4f, ${FIRES * FIRE_SIZE / 4}>,
 }
 `
 
@@ -42,6 +45,7 @@ export class DustVolumePainter implements DustPainter {
   private lit: GPUTexture
   private lin: GPUSampler
   private cmp: GPUSampler
+  private wrap: GPUSampler
   private composite: GPURenderPipeline
   private low?: { w: number; h: number; tex: GPUTexture[]; views: GPUTextureView[] }
   private march?: Kernel
@@ -50,9 +54,10 @@ export class DustVolumePainter implements DustPainter {
   constructor(private device: GPUDevice, view: DustView, private domain: DustDomain, look: Partial<DustLook> = {}) {
     this.look = { ...LOOK, ...look }
     this.view = view as DustVolume
-    this.u = buffer(device, 'dust painter', 64 * 2 + 16 * 8 + 32 * ROOMS + 16 * FLASHES, GPUBufferUsage.UNIFORM)
+    this.u = buffer(device, 'dust painter', 64 * 2 + 16 * 9 + 32 * ROOMS + 16 * FLASHES + 4 * FIRES * FIRE_SIZE, GPUBufferUsage.UNIFORM)
     this.lit = volume(device, 'dust lit', this.view.lightSize, 'rgba16float')
     this.lin = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' })
+    this.wrap = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' })
     this.cmp = device.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' })
     const m = shader(device, 'dust composite', P + /* wgsl */ `
 @group(0) @binding(0) var<uniform> u: P;
@@ -129,11 +134,13 @@ fn dust(at: vec2f, depth: f32) -> vec4f { // its light, and what gets through fr
       ...t.sunDir, flashes.length,
       ...t.sunColor, look.step,
       ...t.skyColor, this.domain.gloom ?? 0,
-      ...t.groundColor, 0,
+      ...t.groundColor, (t.fires?.length ?? 0) / FIRE_SIZE,
       ...a, look.relief,
+      ...(t.fires ? [100, 38, 9] : [260, 161.2, 78]), 0,
       ...rooms.flatMap(r => [...r.min, r.rise, ...r.max, 0]),
       ...flashes.flatMap(f => [...f.pos, f.strength]),
     ], 32)
+    if (t.fires) data.set(t.fires, data.length - FIRES * FIRE_SIZE)
     const s = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.COPY_SRC, mappedAtCreation: true })
     new Float32Array(s.getMappedRange()).set(data)
     s.unmap()
@@ -181,7 +188,7 @@ fn dust(at: vec2f, depth: f32) -> vec4f { // its light, and what gets through fr
     let r = length(d);
     if (r > 60.) { continue; }
     let through = exp(-.35 * textureSampleLevel(D, lin, uvw + .5 * d / (v.dims * v.cell), 2.).x * v.scale * r);
-    c += vec3f(1, .62, .3) * u.flash[i].w * 260. * through / (r * r + 2.) * smoothstep(60., 30., r);
+    c += u.flashColor * u.flash[i].w * through / (r * r + 2.) * smoothstep(60., 30., r);
   }
   textureStore(O, g, vec4f(c, lit));
 }`)
@@ -195,11 +202,13 @@ fn dust(at: vec2f, depth: f32) -> vec4f { // its light, and what gets through fr
       'L: texture_3d<f32>': this.lit.createView(),
       'depth: texture_2d<f32>': t.depth,
       'lin: sampler': this.lin,
+      'N: texture_3d<f32>': view.noise,
+      'wrap: sampler': this.wrap,
       'O0: texture_storage_2d<rgba16float, write>': low.views[0],
       'O1: texture_storage_2d<rgba16float, write>': low.views[1],
       'O2: texture_storage_2d<rg32float, write>': low.views[2],
     }
-    this.march ??= new Kernel(device, 'dust march', marchArgs, P + VIEW + /* wgsl */ `
+    this.march ??= new Kernel(device, 'dust march', marchArgs, P + VIEW + flame + /* wgsl */ `
 fn hg(c: f32, g: f32) -> f32 { return .0796 * (1. - g * g) / pow(1. + g * g - 2. * g * c, 1.5); }
 fn indoors(p: vec3f) -> bool {
   for (var i = 0; i < ${ROOMS * 2}; i += 2) {
@@ -244,6 +253,17 @@ fn indoors(p: vec3f) -> bool {
   let ahead = dir > vec3f(0);
   var light = vec3f(0); var clear = 1.;
   var mark = vec4f(0, 0, 0, 1); var marked = false;
+  // the fires this ray goes through, and from where to where
+  var hits: array<u32, 8>; var many = 0u; var fire0 = 1e9; var fire1 = 0.;
+  for (var i = 0u; i < u32(u.fires) && many < 8u; i++) {
+    let f = u.fire[3u * i]; let r = f.w * 1.5 * u.fire[3u * i + 2u].w;
+    let m = f.xyz - u.eye; let mid = dot(m, dir); let off = r * r - dot(m, m) + mid * mid;
+    if (off <= 0.) { continue; }
+    let half = sqrt(off);
+    if (mid + half < enter || mid - half > end) { continue; }
+    hits[many] = i; many++;
+    fire0 = min(fire0, mid - half); fire1 = max(fire1, mid + half);
+  }
   // The steps of all rays are at the same distances from the eye, so that rays next to each other see the same.
   var t = enter; var last = 0.; var before = enter;
   for (var i = 0; i < 420 && t < end; i++) {
@@ -251,10 +271,10 @@ fn indoors(p: vec3f) -> bool {
     let gap = textureLoad(G, clamp(vec3i(uvw * grid), vec3i(0), vec3i(grid) - 1), 0).x;
     let far = max(0., log2(t * u.pixel * 1.4 / cell));
     let ds = cell * u.step * exp2(floor(far * 2.) * .5);
-    if (gap > .5) { // leave the empty box around this point
+    if (gap > .5 && (t < fire0 || t > fire1)) { // leave the empty box around this point
       let b = floor(uvw * grid);
       let q = (v.min + (b + select(vec3f(1. - gap), vec3f(gap), ahead)) * block - u.eye) / dir;
-      t = max(t, min(q.x, min(q.y, q.z)));
+      t = max(t, min(min(q.x, min(q.y, q.z)), select(1e9, fire0 + 1e-3, t < fire0)));
       t = (floor(t / ds + .01) + 1.) * ds; // without the .01 rounding may keep a ray where it is
       last = 0.; before = t - ds;
       continue;
@@ -265,6 +285,22 @@ fn indoors(p: vec3f) -> bool {
     before = t;
     let tau = .5 * (x + last) * wide;
     last = x;
+    if (many > 0u && t >= fire0 && t <= fire1 + wide) {
+      let p = u.eye + dir * (t - .5 * wide);
+      var thick = 0.; var hot = vec3f(0); var up = 0.;
+      for (var j = 0u; j < many; j++) {
+        let f = flame(p, hits[j]);
+        if (f.x > 0.) { thick += f.x; hot += f.x * glow(f.y); up += f.x * clamp((p.y - u.fire[3u * hits[j]].y) / u.fire[3u * hits[j]].w, -1., 1.); }
+      }
+      if (thick > 0.) {
+        let k = exp(-thick * wide);
+        // cold soot is nearly black; what light it has comes from above
+        let soot = .05 * (u.sky * (.6 + .4 * up / thick) + u.sunColor * .1);
+        light += clear * (1. - k) * (hot / thick + soot);
+        clear *= k;
+        if (clear < .012) { break; }
+      }
+    }
     if (tau > 1e-5) {
       let at = uvw - dir * .5 * wide / size;
       // What stands between here and the sun: close by from the density itself, farther away from the volume of light.

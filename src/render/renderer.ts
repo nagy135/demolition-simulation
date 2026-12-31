@@ -273,6 +273,7 @@ export class Renderer {
     d.set([width, height, (tan * width) / height, tan, ...fwd, flashes.length, sky.rows, f.dust ? 1 : 0, this.shadows ? 1 : 0, this.look.rooms ? 1 : 0], 108)
     d.set(sky.sh, 120)
     d.set(this.openness.box, 220)
+    d[227] = f.flashReach ?? 12.65
     d.set([m.view[0], m.view[4], m.view[8], 0, m.view[1], m.view[5], m.view[9], 0], 228)
     flashes.forEach((x, i) => d.set([...x.pos, x.strength], 156 + i * 4))
     const fall = f.fallout
@@ -388,8 +389,9 @@ export class Renderer {
       f.dust.painter.draw(enc, {
         color: t.color, depth: t.depth, behind: { color: t.behind, depth: t.depthMs }, width, height, camera, matrices: m,
         sunDir: this.sunDir, sunColor: this.sunColor, skyColor: this.skyColor, groundColor: this.groundColor,
-        shadow: { map: this.maps[1].createView(), matrix: views[1] }, flashes: f.flashes,
+        shadow: { map: this.maps[1].createView(), matrix: views[1] }, flashes: f.flashes, fires: f.fires,
       })
+    f.sparks?.draw(enc, { color: t.color, depth: t.depth, width, height, matrices: m, eye: camera.eye, fov: camera.fov })
 
     const glow = enc.beginComputePass({ label: 'bloom', timestampWrites: stamp('bloom') })
     for (const s of t.groups.bloom) {

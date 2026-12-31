@@ -92,6 +92,8 @@ export class DustSim {
   private time = 0
   private started = false
   private steps = 0
+  /** may add to what the air has to give way for, see src/blast/gas.ts */
+  push?: (p: GPUComputePassEncoder) => void
   readonly velocity: GPUTexture
   /** random numbers in 32^3 cells */
   readonly noise: GPUTexture
@@ -108,6 +110,7 @@ export class DustSim {
   /** kg/m3 */
   get dust() { return this.dustTex[this.odd ? 1 : 0] }
   get dustPair() { return this.dustTex }
+  get divergence() { return this.levels[0].b }
 
   constructor(private device: GPUDevice, readonly domain: DustDomain, private inputs: DustInputs, tuning: Partial<DustTuning> = {}, readonly solids: Solid[] = []) {
     this.tuning = { ...TUNING, ...domain.tuning, ...tuning }
@@ -740,6 +743,7 @@ fn d(q: vec3f, s: u32, a: u32) -> f32 { var e = vec3f(0); e[a] = .06; return (gr
     k.advect.run(p, x, y, z)
     k.correct.run(p, x, y, z)
     k.divergence.run(p, x, y, z)
+    this.push?.(p)
     for (let c = 0; c < t.cycles; c++) this.cycle(p, 0)
     k.project.run(p, x, y, z)
     const [bx, by, bz] = this.bricks.map(b => b / 4)
