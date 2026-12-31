@@ -706,10 +706,28 @@ function dining(f: Flat) {
 
 // The passage from kitchen to bedroom is also the laundry end of the bathroom.
 export function bathroom(f: Flat) {
-  const sand = plain(0xf5dfbe)
+  const sand = plain(0xf5dfbe),
+    tile = stoneware(0xf5e3c6)
+  // cream tiles, two hands wide, on both long walls; those on the outer one can fly off
+  for (let i = 0; i < 8; i++)
+    for (let j = 0; j < 11; j++) {
+      const a = -8.63 + 0.415 * j,
+        y = i * 0.321
+      f.item(
+        -4.95,
+        a + 0.001,
+        -4.922,
+        a + 0.414,
+        y + 0.319,
+        g => {
+          g.rnd = (i * 47 + j * 91) % 255
+          g.box(shade(tile, 0.965 + 0.05 * ((i * 0.37 + j * 0.61) % 1)), -4.942, y + 0.001, a + 0.001, -4.922, y + 0.319, a + 0.414)
+        },
+        y + 0.001,
+        'tile'
+      )
+    }
   f.trim(-4, 1, -7.83, g => {
-    // cream tiles, two hands wide, on both long walls
-    const tile = stoneware(0xf5e3c6)
     const tiled = (x: number, X: number, a: number, b: number) => {
       const n = Math.round((b - a) / 0.42)
       for (let i = 0; i < 8; i++)
@@ -727,7 +745,6 @@ export function bathroom(f: Flat) {
         }
       g.rnd = 128
     }
-    tiled(-4.942, -4.922, -8.63, -4.065)
     tiled(-3.184, -3.16, -8.625, -6.28)
     g.box(sand, -4.93, 0, -8.64, -3.17, 0.87, -8.44)
     g.box(ivory, -4.93, 0.865, -8.65, -3.17, 0.91, -8.33)

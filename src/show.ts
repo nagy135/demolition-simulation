@@ -155,7 +155,8 @@ export class Show {
     const out: Flash[] = []
     for (const b of this.track.blasts) {
       const t = time - b.time
-      if (t >= 0 && t < 0.09) out.push({ pos: b.pos, strength: 0.14 * (this.scene.dust.flash ?? 1) * Math.exp(-t / 0.018) * Math.min(1.5, b.charge) }) // drilled into the concrete, little of it gets out
+      if (b.open) { if (t >= 0 && t < 0.14) out.push({ pos: b.pos, strength: 0.3 * (this.scene.dust.flash ?? 1) * Math.exp(-t / 0.028) * b.charge }) }
+      else if (t >= 0 && t < 0.09) out.push({ pos: b.pos, strength: 0.14 * (this.scene.dust.flash ?? 1) * Math.exp(-t / 0.018) * Math.min(1.5, b.charge) }) // drilled into the concrete, little of it gets out
     }
     return out.sort((a, b) => b.strength - a.strength).slice(0, 16)
   }

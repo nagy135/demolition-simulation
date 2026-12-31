@@ -156,6 +156,8 @@ export interface Blast {
   pos: Vec3
   /** kilograms of explosive */
   charge: number
+  /** it stands free in a room, all of its flash gets out */
+  open?: boolean
 }
 /** Something heavy landing, with all that lands together with it. */
 export interface Hit {
