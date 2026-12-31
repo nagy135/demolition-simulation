@@ -2,7 +2,7 @@ import { FLAG, MAT, VERTEX_LAYOUT, VERTEX_STRIDE, type DrawFrame, type Look, typ
 import { buffer, shader } from '../gpu'
 import { ChargeMarks } from './charges'
 import { cameraMatrices, cross, len, lookAt, mad, matMul, mul, norm, ortho, sub, type Mat4 } from '../math'
-import { GROUND, loadSky, loadTextures, type Sky, type Textures } from './assets'
+import { GROUND, loadRooms, loadSky, loadTextures, type Sky, type Textures } from './assets'
 import { Openness } from './openness'
 import * as wgsl from './shaders'
 
@@ -74,6 +74,7 @@ export class Renderer {
   private empty: GPUBuffer
   private noDust: GPUTexture
   private openness: Openness
+  private rooms?: GPUTexture
   private queries?: { set: GPUQuerySet; resolve: GPUBuffer; read: GPUBuffer; busy: boolean; names: string[] }
 
   private constructor(private device: GPUDevice, private textures: Textures, private pipes: Awaited<ReturnType<typeof pipelines>>, private marks: ChargeMarks) {
@@ -103,8 +104,10 @@ export class Renderer {
 
   async setLook(look: Look): Promise<void> {
     const id = LOOKS[look.sky] ?? LOOKS[SKIES[0]]
-    const sky = await loadSky(this.device, id)
+    const [sky, rooms] = await Promise.all([loadSky(this.device, id), loadRooms(this.device, look.rooms)])
     const old = this.sky
+    this.rooms?.destroy()
+    this.rooms = rooms
     this.sky = sky
     if (old) for (const t of [old.detail, old.base, old.env]) t.destroy()
     this.look = look
@@ -267,7 +270,7 @@ export class Renderer {
     d.set([nearTexel, back * 2, nearOn ? 1 : 0, 4096, (2 * this.radius) / 4096, back * 2, 1, 4096, (2 * this.spread) / 4096, farBack * 2, 1, 4096], 80)
     const tan = Math.tan(camera.fov / 2)
     d.set([...camera.eye, f.time, ...this.sunDir, 1 / (this.look.visibility ?? 6000), ...this.sunColor, this.look.skyTurn ?? 0, ...this.groundColor, (this.look.exposure ?? 1) * EXPOSURE], 92)
-    d.set([width, height, (tan * width) / height, tan, ...fwd, flashes.length, sky.rows, f.dust ? 1 : 0, this.shadows ? 1 : 0, 0], 108)
+    d.set([width, height, (tan * width) / height, tan, ...fwd, flashes.length, sky.rows, f.dust ? 1 : 0, this.shadows ? 1 : 0, this.look.rooms ? 1 : 0], 108)
     d.set(sky.sh, 120)
     d.set(this.openness.box, 220)
     d.set([m.view[0], m.view[4], m.view[8], 0, m.view[1], m.view[5], m.view[9], 0], 228)
@@ -331,7 +334,7 @@ export class Renderer {
       f.dust?.view.light ?? this.noDust.createView(), { buffer: f.dust?.view.uniforms ?? this.empty, size: 32 },
       sky.detail.createView(), sky.base.createView(),
       { buffer: chips?.poses ?? this.empty }, { buffer: chips?.look ?? this.empty },
-      this.openness.texture.createView(), pipes.cloudy,
+      this.openness.texture.createView(), pipes.cloudy, this.rooms!.createView(),
     ]
     const main = enc.beginRenderPass({
       label: 'solids', timestampWrites: stamp('solids'),
@@ -422,7 +425,7 @@ export class Renderer {
 
   destroy(): void {
     this.targets?.textures.forEach(t => t.destroy())
-    for (const x of [this.vertices, this.indices, this.uniforms, ...this.shadowUniforms, ...this.maps, this.empty, this.openness, this.noDust, this.textures.colors, this.textures.normals, this.textures.noise, this.sky.detail, this.sky.base, this.sky.env, this.queries?.set, this.queries?.resolve, this.queries?.read]) x?.destroy()
+    for (const x of [this.vertices, this.indices, this.uniforms, ...this.shadowUniforms, ...this.maps, this.empty, this.openness, this.rooms, this.noDust, this.textures.colors, this.textures.normals, this.textures.noise, this.sky.detail, this.sky.base, this.sky.env, this.queries?.set, this.queries?.resolve, this.queries?.read]) x?.destroy()
   }
 }
 
@@ -448,7 +451,7 @@ async function pipelines(device: GPUDevice, format: GPUTextureFormat, textures: 
     { visibility: FR, texture: { viewDimension: '3d' } }, { visibility: FR, buffer: {} },
     { visibility: FR, texture: {} }, { visibility: FR, texture: {} },
     { visibility: VF, buffer: storage }, { visibility: VS, buffer: storage },
-    { visibility: FR, texture: { viewDimension: '3d' } }, { visibility: FR, sampler: {} },
+    { visibility: FR, texture: { viewDimension: '3d' } }, { visibility: FR, sampler: {} }, { visibility: FR, texture: { viewDimension: '3d' } },
   ]
   const solidLayout = device.createBindGroupLayout({ entries: layouts.map((l, binding) => ({ binding, ...l })) })
   const notesLayout = device.createBindGroupLayout({ entries: ([

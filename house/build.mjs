@@ -35,7 +35,7 @@ function sky(id) {
   return { sh, levels, sun: info.sun, sunColor: info.sunColor, rows: info.rows, width: w, height: h, base: raw.toString('base64'), detail: b64(`house/sky/${id}.webp`) };
 }
 const list = read('public/textures/index.json');
-const assets = { means: list.map((t) => t.mean), colors: list.map((t) => b64(`house/textures/${t.id}_c.webp`)), normals: list.map((t) => b64(`house/textures/${t.id}_n.webp`)), day: sky('kloofendal_48d_partly_cloudy_puresky'), evening: sky('belfast_sunset_puresky') };
+const assets = { means: list.map((t) => t.mean), colors: list.map((t) => b64(`house/textures/${t.id}_c.webp`)), normals: list.map((t) => b64(`house/textures/${t.id}_n.webp`)), day: sky('kloofendal_48d_partly_cloudy_puresky'), evening: sky('belfast_sunset_puresky'), light: { day: b64('public/light/day.bin'), evening: b64('public/light/evening.bin') } };
 
 const r = await build({ entryPoints: ['house/main.js'], bundle: true, minify: !process.env.PLAIN, format: 'iife', write: false, target: 'es2022', legalComments: 'none', tsconfigRaw: '{}',
   plugins: [{ name: 'assets', setup(b) { b.onResolve({ filter: /^virtual:assets$/ }, () => ({ path: 'assets', namespace: 'v' })); b.onLoad({ filter: /.*/, namespace: 'v' }, () => ({ contents: JSON.stringify(assets), loader: 'json' })); } }] });

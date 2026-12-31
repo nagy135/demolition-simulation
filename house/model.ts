@@ -58,6 +58,7 @@ export function* build(fine: number): Generator<Part> {
     if (!g) groups.set(part.place, (g = new Geo(1 << 16)))
     const p = new Plot(g, rng(seed + 2 + i * 17), trees, fine)
     p.birds = false // they are drawn one by one: they move
+    p.ceiling = 0x5c5a58
     buildPart(p, part.build, doors)
     if (PARTS[i + 1]?.place !== part.place) yield { name: part.place, around: part.place === 'around', mesh: g }
   }

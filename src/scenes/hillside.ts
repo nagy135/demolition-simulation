@@ -4,8 +4,12 @@ import { STUFF, stuffId, type StuffName } from '../build/stuff'
 import { MAT, type Blast, type Vec3 } from '../contracts'
 import { add, cross, dot, mad, mul, norm, rng, sub } from '../math'
 import type { Surface } from '../mesh'
+import { ATTIC as F2, LEVEL as F1, stair } from '../props/home/flat/kit'
+import { firstFloor } from '../props/home/flat'
+import { secondFloor } from '../props/home/upstairs'
+import { POSTS, STORE, WING, storeDoor, windows } from '../props/home/upstairs/plan'
 import { GATE } from '../props/home/front'
-import { COURT, ENTRY, TERRACE, ground as earth } from '../props/home/plan'
+import { CORNER, COURT, ENTRY, NICHE, POTTERY, TERRACE, ground as earth } from '../props/home/plan'
 import { thuja } from '../props/nature'
 import { drive, motor, stunt } from './car'
 import type { Demolition, Model } from './scene'
@@ -18,7 +22,7 @@ import type { Demolition, Model } from './scene'
 /** half width and depth */
 const HX = 5.3, D = 9
 /** tops of the floors: cellar, ground, first, attic; upper edge of the walls */
-const CELLAR = 0.26, G = 3.78, F1 = 6.78, F2 = 9.83, EAVES = 10.08
+const CELLAR = 0.26, G = 3.78, EAVES = 10.08
 const SLAB = 0.22
 const COURSE = 0.15, ROWS = 42, L = 0.3
 /** thickness of the outer leaf and of the whole wall */
@@ -30,7 +34,8 @@ const under = (z: number) => (z > ZR ? RIDGE - FRONT * (z - ZR) : RIDGE + REAR *
 const RAFTER = 0.18, APEX = RIDGE + RAFTER
 const EDGE = 6.1 // half length of the roof
 const OUT = 0.75, BACK1 = -9.85, BACK2 = -12.15 // eaves: front, rear left, rear right over the extension
-const STEP = -EDGE + 19 * 0.305
+const LEFT = 27 // columns of tiles left of the wing, 40 in all
+const STEP = -EDGE + LEFT * 0.305 // the wing's roof begins here
 /** x0, z0, x1, z1 */
 const STACK: Rect = [-0.85, -4.75, 0.85, -3.9]
 const MID: P2 = [-0.96, -0.72] // wall in the middle
@@ -52,6 +57,8 @@ const CLINKER: Surface = { mat: MAT.CLINKER, tint: [1, 1, 1], rand: 0.5 }
 const NOOK: P2 = [-4.92, -7.05]
 const plaster = (tint: Vec3): Surface => ({ mat: MAT.PLASTER, tint, rand: 0.5 })
 const render = (tint: Vec3): Surface => ({ mat: MAT.RENDER, tint, rand: 0.5 })
+/** what the rooms are painted with */
+const painting = (tint: Vec3): Surface => ({ mat: MAT.WALL, tint, rand: 0.5 })
 const painted = (tint: Vec3): Surface => ({ mat: MAT.METAL, tint, rand: 0.5 })
 
 const WALLS: Record<'front' | 'back' | 'west' | 'east', Wall> = {
@@ -62,34 +69,36 @@ const WALLS: Record<'front' | 'back' | 'west' | 'east', Wall> = {
 }
 type Side = keyof typeof WALLS
 
+const EXT_IN: P2 = [STORE.x0, HX - T - 0.3]
 /** Openings: along the wall in metres, courses from .. to, sashes, bars across each. */
 interface Opening { u: P2; v: P2; sashes: number; bars: number; door?: boolean }
 const OPEN: Record<Side, Opening[]> = {
   front: [2.88, 7.72].flatMap(c => [[8, 16], [27, 35]].map((v): Opening => ({ u: [c - 1.1, c + 1.1], v: v as P2, sashes: 4, bars: 2 }))),
   east: [
-    { u: [0.95, 2.45], v: [27, 36], sashes: 3, bars: 2 }, { u: [6.47, 7.32], v: [25, 35], sashes: 2, bars: 2 }, { u: [8.02, 8.47], v: [28, 34], sashes: 1, bars: 2 },
+    { u: [0.95, 2.45], v: [27, 36], sashes: 3, bars: 2 }, { u: [5.14, 6.745], v: [26, 35], sashes: 2, bars: 2 }, { u: [8.02, 8.47], v: [28, 34], sashes: 1, bars: 2 },
     { u: [5.6, 6.6], v: [0, 14], sashes: 0, bars: 0, door: true }, { u: [6.98, 7.26], v: [5, 12], sashes: 1, bars: 0 },
   ],
-  west: [{ u: [6.35, 7.25], v: [29, 35], sashes: 2, bars: 1 }, { u: [2.25, 3.35], v: [29, 35], sashes: 2, bars: 1 }],
+  west: [{ u: [6.35, 7.25], v: [29, 35], sashes: 2, bars: 1 }],
   back: [
-    { u: [6.4, 7.6], v: [28, 36], sashes: 2, bars: 1 }, { u: [8.5, 9], v: [26, 36], sashes: 1, bars: 1 }, { u: [6.6, 7.3], v: [9, 15], sashes: 1, bars: 1 }, { u: [8.75, 9.05], v: [6, 11], sashes: 1, bars: 0 },
+    { u: [6.5, 8.29], v: [27, 35], sashes: 3, bars: 2 }, { u: [9.07, 9.53], v: [26, 36], sashes: 1, bars: 2 }, { u: [6.6, 7.3], v: [9, 15], sashes: 1, bars: 1 }, { u: [8.75, 9.05], v: [6, 11], sashes: 1, bars: 0 },
     { u: [2.4, 4.1], v: [20, 34], sashes: 0, bars: 0 },
+    { u: [HX - EXT_IN[1], HX - EXT_IN[0]], v: [(F2 - G) / COURSE, 43], sashes: 0, bars: 0 }, // the floor under the roof runs on into the wing
   ],
 }
 
 /** Colours of the rooms: storey, front or back, left or right of the middle wall. */
 const PAPER: Vec3[][][] = [
   [[[0.95, 0.9, 0.76], [0.9, 0.78, 0.62]], [[0.86, 0.92, 0.9], [0.93, 0.91, 0.86]]],
-  [[[0.74, 0.84, 0.9], [0.95, 0.83, 0.8]], [[0.93, 0.92, 0.86], [0.78, 0.86, 0.72]]],
+  [[[0.76, 0.88, 0.84], [0.99, 0.975, 0.945]], [[0.98, 0.94, 0.89], [0.99, 0.975, 0.945]]],
 ]
 const PARTING = [-4.6, -5.2] // walls across, left and right
 /** where they and the wall in the middle meet the outer walls, along each */
 const SEAM: Record<Side, number> = { front: HX + (MID[0] + MID[1]) / 2, back: HX - (MID[0] + MID[1]) / 2, west: D + PARTING[0], east: -PARTING[1] }
 function paper(c: Vec3): Surface {
   if (c[1] < G - 0.05) return plaster([0.86, 0.85, 0.82])
-  if (c[1] > F2 - 0.1) return { mat: MAT.WOOD, tint: [0.96, 0.88, 0.74], rand: 0.5 }
+  if (c[1] > F2 - 0.1) return painting([0.97, 0.955, 0.92])
   const right = c[0] > (MID[0] + MID[1]) / 2 ? 1 : 0
-  return render(PAPER[c[1] > F1 - 0.1 ? 1 : 0][c[2] > PARTING[right] ? 0 : 1][right])
+  return painting(PAPER[c[1] > F1 - 0.1 ? 1 : 0][c[2] > PARTING[right] ? 0 : 1][right])
 }
 
 interface Cast {
@@ -117,6 +126,8 @@ class Site extends Mason {
   /** the floors, and the concrete below the front wall */
   slabs: number[] = []
   plinth: number[] = []
+  /** the foot of the garage's corner and the skirting on it: they stay unless they are charged */
+  corner: number[] = []
   private pour = this.form()
   /** what the walls are made of */
   walling: StuffName = 'cast'
@@ -267,10 +278,17 @@ function cellar(b: Site) {
 function floors(b: Site) {
   const x = HX - T
   for (const [y, tint] of [[G, [0.86, 0.66, 0.46]], [F1, [0.93, 0.76, 0.56]], [F2, [0.95, 0.85, 0.7]]] as [number, Vec3][])
-    b.slabs.push(...b.cast({ at: [-x, y - SLAB / 2, -T], u: X, v: [0, 0, -1], size: [2 * x, D - 2 * T, SLAB], stuff: 'cast', grain: () => 0.72, rebar: true, detail: 0.2, front: { mat: MAT.WOOD, tint }, back: { mat: MAT.PLASTER, tint: [0.95, 0.94, 0.91] }, edge: { mat: MAT.CONCRETE, tint: [0.9, 0.88, 0.84] } }))
+    b.slabs.push(...b.cast({ at: [-x, y - SLAB / 2, -T], u: X, v: [0, 0, -1], size: [2 * x, D - 2 * T, SLAB], holes: y === F2 ? [[stair.top + x, -T - stair.front, stair.foot + x, -T - stair.back]] : [], stuff: 'cast', grain: () => 0.72, rebar: true, detail: 0.2, front: { mat: MAT.WOOD, tint }, back: { mat: MAT.WALL, tint: [0.95, 0.94, 0.91] }, edge: { mat: MAT.CONCRETE, tint: [0.9, 0.88, 0.84] } }))
 
   for (const y of [CELLAR, G, F1]) {
     const top = (y === CELLAR ? G : y === G ? F1 : F2) - SLAB, h = (top - y) / 14, z0 = T - D
+    if (y === F1) {
+      b.wall({ O: [MID[0], y, -4], A: Z, W: [-1, 0, 0] }, {
+        size: [4 - T, top - y], t: MID[1] - MID[0], load: [[0.12, 1.9]], holes: [[2.09, 0, 3.04, 2.14]],
+        out: () => painting(PAPER[1][0][0]), inside: () => painting(PAPER[1][0][1]), reveal: () => plaster(WHITE),
+      })
+      continue
+    }
     // the wall in the middle carries the floors
     b.wall({ O: [MID[0], y, z0], A: Z, W: [-1, 0, 0] }, {
       size: [D - 2 * T, top - y], t: MID[1] - MID[0], load: [[0.12, 1.9]], holes: [[3.05, 0, 4.25, h * 11]],
@@ -288,19 +306,23 @@ function floors(b: Site) {
 }
 
 /** Two storeys of concrete behind the house; the slab under them stays. */
-const EXT = { x0: -0.05, x1: HX, z: -11.3, y: COURT, t: 0.25 }
+const EXT = { x0: -0.05, x1: HX, z: -11.3, y: COURT - COURSE, t: 0.25 }
 const BRICKS = 3.35 // height of the bricks on its rear wall
+const FLAT = F2 + 0.13 - EXT.y // height of its walls around the flat roof
 function extension(b: Site) {
   const { x0, x1, z, y, t } = EXT
-  b.panel({ at: [x0, y - 0.06, -D - 0.002], u: X, v: [0, 0, -1], size: [x1 - x0, -D - z - 0.002, 0.12], stuff: 'concrete', grain: 0.9, detail: 0.3, fixed: () => true, front: { mat: MAT.PAVING, tint: [0.9, 0.85, 0.78] }, back: {} })
-  const look = { t, load: [[0.12, 0.9]] as P2[], inside: () => plaster([0.93, 0.92, 0.87]), out: () => render(ORANGE), reveal: (u: number) => render(u > 3.3 && u < 4.9 ? BROWN : ORANGE) }
-  const door: Rect = [3.42, 0, 4.72, 15 * COURSE], w = -D - z, high = 23 * COURSE, back: Wall = { O: [x1, y, z], A: [-1, 0, 0], W: [0, 0, -1] }
-  b.wall(back, { ...look, size: [x1 - x0, 30 * COURSE], holes: [door, [-1, high, T, 9]], out: c => (c[1] < y + BRICKS && c[0] > 0.5 ? CLINKER : render(ORANGE)), marks: { u: [x1 - 0.5], v: [BRICKS] } }) // the attic wall stands in the corner above
-  opening(b, back, door[0], 0, door[2], door[3], { sashes: 2, bars: 2, door: true }, 0)
+  b.panel({ at: [x0, F1 - 0.06, -D - 0.002], u: X, v: [0, 0, -1], size: [x1 - x0, -D - z - 0.002, 0.12], stuff: 'concrete', grain: 0.9, detail: 0.3, fixed: () => true, front: { mat: MAT.PAVING, tint: [0.9, 0.85, 0.78] }, back: {} })
+  const look = { t, load: [[0.12, 0.9]] as P2[], inside: () => painting([0.97, 0.96, 0.92]), out: () => render(ORANGE), reveal: (u: number) => render(u > 1.98 && u < 3.52 ? BROWN : ORANGE) }
+  const door: Rect = [2.1, COURSE, 3.4, 16 * COURSE], w = -D - z, high = 23 * COURSE, back: Wall = { O: [x1, y, z], A: [-1, 0, 0], W: [0, 0, -1] }
+  b.wall(back, { ...look, size: [x1 - x0, 30 * COURSE], holes: [door, [-1, high, T, 9], [x1 - WING, FLAT, 9, 9]], out: c => (c[1] < y + BRICKS && c[0] > 0.5 ? CLINKER : render(ORANGE)), marks: { u: [x1 - 0.5], v: [BRICKS] } }) // the attic wall stands in the corner above
+  // The open glazed leaf and fixed sidelight are built with the vestibule.
   b.wall({ O: [x1, y, -D], A: [0, 0, -1], W: X }, { ...look, size: [w - t, high] })
   // up to the rafters
-  b.wall({ O: [x0, y, z + t], A: Z, W: [-1, 0, 0] }, { ...look, size: [w - t, 36 * COURSE], trim: [[0, under(z + t) - y, -REAR, 1]] })
-  b.slabs.push(...b.panel({ at: [x0 + t, F2 - SLAB / 2, -D], u: X, v: [0, 0, -1], size: [x1 - x0 - 2 * t, w - t, SLAB], stuff: 'cast', grain: 0.7, rebar: true, detail: 0.2, front: { mat: MAT.WOOD, tint: PINE }, back: { mat: MAT.PLASTER, tint: WHITE } }))
+  b.wall({ O: [x0, y, z + t], A: Z, W: [-1, 0, 0] }, { ...look, size: [w - t, FLAT] })
+  b.wall({ O: [WING, F2, z + t], A: Z, W: [-1, 0, 0] }, { ...look, load: [], size: [T - D - z - t, 2.5], trim: [[0, under(z + t) - F2, -REAR, 1]] })
+  // gravel on the flat roof beside it
+  for (let i = 0; i < 3; i++) b.long(x0 + t, WING, F2 + 0.004, F2 + 0.03, -D - 0.02 - ((w - t) * (i + 1)) / 3, -D - 0.02 - ((w - t) * i) / 3, 'sheet', { mat: MAT.PEBBLE, tint: [0.62, 0.6, 0.56] })
+  b.slabs.push(...b.panel({ at: [x0 + t, F2 - SLAB / 2, -D], u: X, v: [0, 0, -1], size: [x1 - x0 - 2 * t, w - t, SLAB], stuff: 'cast', grain: 0.7, rebar: true, detail: 0.2, front: { mat: MAT.WOOD, tint: PINE }, back: { mat: MAT.WALL, tint: WHITE } }))
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -310,18 +332,18 @@ function extension(b: Site) {
 const attic = (rows: number) => F2 + rows * COURSE
 const PURLINS: [number, number, number, number, number][] = [
   [-4.6, -4.4, attic(22), -EDGE + 0.05, STACK[0]], [-4.6, -4.4, attic(22), STACK[2], EDGE - 0.05],
-  [-2.2, -2.06, attic(11), -EDGE + 0.05, EDGE - 0.05], [-7, -6.86, attic(17), -EDGE + 0.05, EDGE - 0.05],
+  [-2.2, -2.06, F2 + 1.74, -EDGE + 0.05, EDGE - 0.05], [-7, -6.86, attic(17), -EDGE + 0.05, EDGE - 0.05],
 ]
 const PLATES: [number, number, number, number, number][] = [
-  [-0.34, -0.04, EAVES, -EDGE + 0.05, EDGE - 0.05], [-8.62, -8.33, attic(14), -EDGE + 0.05, EXT.x0], [-11.28, -11.07, EXT.y + 30 * COURSE, EXT.x0 + 0.02, EDGE - 0.05],
+  [-0.34, -0.04, EAVES, -EDGE + 0.05, EDGE - 0.05], [-8.62, -8.33, attic(14), -EDGE + 0.05, WING], [-11.28, -11.07, EXT.y + 30 * COURSE, WING + 0.02, EDGE - 0.05],
 ]
 
 function attics(b: Site) {
   const t = 0.3, x = HX - T, y = F2
-  const look = { t, inside: (): Surface => ({ mat: MAT.WOOD, tint: [0.97, 0.88, 0.72], rand: 0.5 }), out: () => render(ATTIC), reveal: () => render(ATTIC) }
+  const look = { t, inside: () => painting([0.97, 0.955, 0.92]), out: () => render(ATTIC), reveal: () => render(ATTIC) }
   // the beams lie in slots
   const slots = (z: (u: number) => number) => PURLINS.slice(1).map((p): Rect => { const a = z(p[0]), e = z(p[1]); return [Math.min(a, e), p[2] - y, Math.max(a, e), 9] })
-  const row = (a: number, e: number, r0: number, r1: number): Rect => [Math.min(a, e), r0 * COURSE, Math.max(a, e), r1 * COURSE]
+  const placed = ([a, low, e, top]: Rect, at: (v: number) => number): Rect => [Math.min(at(a), at(e)), low, Math.max(at(a), at(e)), top]
   const high = 24 * COURSE
   // gable walls, set back behind the little roofs; the eastern one crosses the rear wall of the house
   const gable = (wall: Wall, len: number, z: (u: number) => number, windows: Rect[]) => {
@@ -330,11 +352,13 @@ function attics(b: Site) {
     for (const o of windows) opening(b, wall, o[0], o[1], o[2], o[3], { sashes: 2, bars: 1 }, 0)
   }
   const zw = (z: number) => z - (T - D) - t, ze = (z: number) => -T - z
-  gable({ O: [-x, y, T - D + t], A: Z, W: [-1, 0, 0] }, D - 2 * T - t, zw, [row(zw(-3.65), zw(-2.75), 5, 11), row(zw(-6.45), zw(-5.55), 5, 11)])
-  gable({ O: [x, y, -T], A: [0, 0, -1], W: X }, ze(EXT.z + EXT.t), ze, [row(ze(-4.3), ze(-5.1), 5, 11), row(ze(-6.05), ze(-6.72), 5, 13), row(ze(-9.1), ze(-10.3), 5, 11)])
-  const back: Wall = { O: [EXT.x0, y, T - D], A: [-1, 0, 0], W: [0, 0, -1] }, o = row(2.3, 3.7, 5, 12)
-  b.wall(back, { ...look, size: [x + EXT.x0, 14 * COURSE], holes: [o] })
-  opening(b, back, o[0], o[1], o[2], o[3], { sashes: 2, bars: 1 }, 0)
+  gable({ O: [-x, y, T - D + t], A: Z, W: [-1, 0, 0] }, D - 2 * T - t, zw, [placed(windows.bedroom, zw), placed(windows.blind, zw)])
+  gable({ O: [x, y, -T], A: [0, 0, -1], W: X }, ze(EXT.z + EXT.t), ze, [placed(windows.kitchen, ze), placed(windows.desk, ze), placed(windows.store, ze)])
+  const inner = x - t, back: Wall = { O: [inner, y, T - D], A: [-1, 0, 0], W: [0, 0, -1] }, xb = (v: number) => inner - v
+  const garden = [windows.guest, windows.landing, windows.craft].map(o => placed(o, xb))
+  // it closes the gable's corner on the left, on the right it runs through to the wall of the wing
+  b.wall(back, { ...look, size: [inner + x, 14 * COURSE], holes: [...garden, placed(storeDoor, xb)] })
+  garden.forEach((o, i) => opening(b, back, o[0], o[1], o[2], o[3], { sashes: [3, 1, 2][i], bars: 1 }, 0))
 
   // beams, posts, rafters
   const beam = (z0: number, z1: number, y0: number, a: number, e: number) => {
@@ -344,7 +368,7 @@ function attics(b: Site) {
     for (let i = 0; i < n; i++) b.prism([[z0, y0], [z1, y0], ...top], [a + ((e - a) * i) / n, 0, 0], Z, Y, X, 0, (e - a) / n, 'timber', g, () => ({ mat: MAT.WOOD, tint, rand }))
   }
   for (const p of [...PURLINS, ...PLATES]) beam(...p)
-  for (const [z0, z1, top] of PURLINS.slice(2)) for (const px of [-2.4, 2.4]) b.long(px - 0.07, px + 0.07, y, top, z0, z1, 'wood', { tint: PINE }, 0.9)
+  for (const [px, purlin] of POSTS) { const [z0, z1, top] = PURLINS[purlin === 'front' ? 2 : 3]; b.long(px - 0.06, px + 0.06, y, top, z0, z1, 'wood', painting([0.97, 0.955, 0.92]), 0.9) }
   for (let i = 0; i < 16; i++) {
     const c = -6 + i * 0.8
     const run = (from: number, to: number) => {
@@ -387,8 +411,8 @@ function covering(b: Mason) {
   const front = down(FRONT, 1), back = down(REAR, -1)
   const clear = (S: Slope, z: number) => (u: number, q: number) => u < STACK[0] - 0.01 || u > STACK[2] + 0.01 || Math.abs(q * S.Q[2]) > Math.abs(z - ZR) + 0.03
   cover(front, -EDGE, 40, 0.06, 19, clear(front, STACK[3]))
-  cover(back, -EDGE, 19, 0.06, 16, clear(back, STACK[1]))
-  cover(back, STEP, 21, 0.06, 23, clear(back, STACK[1]))
+  cover(back, -EDGE, LEFT, 0.06, 16, clear(back, STACK[1]))
+  cover(back, STEP, 40 - LEFT, 0.06, 23, clear(back, STACK[1]))
 
   // ridge: a lath on the tips of the rafters, and the tiles on it
   for (const [x0, x1] of [[-EDGE + 0.05, STACK[0] - 0.03], [STACK[2] + 0.03, EDGE - 0.05]]) for (const s of [-1, 1]) {
@@ -631,7 +655,7 @@ function bush(b: Mason) {
 
 function rooms(b: Mason) {
   const oak: Vec3 = [0.85, 0.66, 0.46], dark: Vec3 = [0.5, 0.36, 0.27], pine: Vec3 = [1, 0.88, 0.7]
-  const { cupboard, table, chair, bed, sofa } = joinery(b)
+  const { cupboard, table, chair, sofa } = joinery(b)
   // living room behind the left windows, kitchen behind the right ones
   sofa(-4.6, -2.4, G, -4.4, -3.5, [0.6, 0.36, 0.28])
   table(-4.1, -2.9, G, 0.45, -3, -2.4, oak)
@@ -642,16 +666,7 @@ function rooms(b: Mason) {
   table(1.6, 3.2, G, 0.75, -3.6, -2.7, pine)
   for (const x of [2, 2.8]) { chair(x, -2.42, G, 0, 1, pine); chair(x, -3.88, G, 0, -1, pine) }
   cupboard(4.4, 4.92, G, 1.9, -4.9, -3.9, '-x', WHITE, 2, MAT.METAL)
-  // bedrooms above
-  bed(-4.1, -2.4, -4.45, -2.4, F1, oak, [0.55, 0.65, 0.75])
-  cupboard(-4.92, -4.35, F1, 2.05, -2.2, -0.5, 'x', pine, 3)
-  bed(3.8, 4.8, -4.9, -2.9, F1, WHITE, [0.95, 0.72, 0.5])
-  table(1.2, 2.5, F1, 0.72, -1.1, -0.45, pine)
-  chair(1.85, -1.45, F1, 0, -1, pine)
-  cupboard(-0.68, -0.25, F1, 1.8, -3.6, -2, 'x', WHITE, 3)
-  bed(-4.2, -2.7, -8.55, -6.6, F1, dark, [0.8, 0.8, 0.74])
-  // boxes and old things under the roof and in the cellar
-  for (const [x, z, h] of [[-3.8, -2.2, 0.5], [-3.1, -2.4, 0.36], [2.9, -7.6, 0.6], [3.7, -7.4, 0.42], [3.2, -3, 0.5], [-3.5, -7.4, 0.55]]) b.box(x, x + 0.55, F2 + LIFTED, F2 + LIFTED + h, z, z + 0.45, 'cloth', { mat: MAT.FABRIC, tint: [0.78, 0.62, 0.45] })
+  // old things in the cellar
   cupboard(-4.9, -4.45, CELLAR, 1.9, -3.6, -1, 'x', pine, 0, MAT.WOOD, 4)
 }
 
@@ -736,6 +751,19 @@ function charge(b: Site, pattern: string): Blast[] {
       if (!q.fixed && !hit.has(id) && Math.min(...s) < d && Math.max(...s) > d && where(q.com)) q.blast = [0, 0, 0, FIRE + time]
     }
   }
+  /** One charge in the corner of the garage, at the foot of the passage. Behind the wall is the workshop: all of it flies
+   *  out into the passage and the hall. */
+  const garage = (time: number) => {
+    const p: Vec3 = [CORNER.x0 + 0.05, 2.12, -1.84], out = norm([1, 0.12, -0.45]), t = FIRE + time
+    blasts.push({ time: t, pos: [CORNER.x1 - 0.015, p[1], p[2]], charge: 0.55 })
+    for (const id of b.corner) {
+      const q = b.pieces[id], d = sub(q.com, p)
+      if (Math.hypot(d[1], d[2]) > 0.46) continue
+      q.fixed = false
+      if (q.stuff === stuffId('tile')) q.blast = [2 + 3 * r(), 1 + r(), -1.5 * r(), t]
+      else hit.set(id, { p, out, time: t, size: 0.8, fine: 0.13 })
+    }
+  }
   const ROWS1 = [0.38, 0.82, 1.28, 1.75], ALL = [...ROWS1, 2.2, 2.6]
   // the rooms at the back stand on the slope and get their own
   const { x0, x1, z, y } = EXT
@@ -745,7 +773,7 @@ function charge(b: Site, pattern: string): Blast[] {
     wall({ O: [x0, y, z], A: Z, W: [-1, 0, 0] }, -D - z, v, 0.6, [], u => t + 0.16 - u * 0.02 + wave(x0), 0.8, 0.29)
   }
   /** its corners are cut, or it would come down as a box and stay one */
-  const corners = (t: number, wave = (_x: number) => 0) => { for (const [x, out] of [[x1 - T / 2, 1], [x0 + T / 2, -1]]) for (let v = 1.5; v < 4.2; v += 0.36) hole([x, y + v, z + T / 2], [out * 0.7, 0, -0.7], t + v * 0.03 + wave(x), 0.9) }
+  const corners = (t: number, wave = (_x: number) => 0) => { for (const [x, out] of [[x1 - T / 2, 1], [x0 + T / 2, -1]]) for (let v = 1.5; v < (out < 0 ? FLAT : 4.2); v += 0.36) hole([x, y + v, z + T / 2], [out * 0.7, 0, -0.7], t + v * 0.03 + wave(x), 0.9) }
   const up = [0.4, 0.85, 1.3].map(v => F1 - G + v)
   const plan: Record<string, () => void> = {
     /** A wave from the front to the back below each floor, the lower storey half a second ahead. */
@@ -815,6 +843,7 @@ function charge(b: Site, pattern: string): Blast[] {
       round([0.35, 0.75, 1.15], 4.1)
       corners(4.3)
       round([2.1, 2.5], 4.8)
+      garage(0)
     },
     /** The core goes on all floors; then front and back from the middle to the corners, the sides last. */
     fold() {
@@ -879,6 +908,17 @@ export function untouched(rolls = 14) {
   return mesh
 }
 
+/** The bit of the garage that can be blown out: blocks below the render, cream outside and white in the workshop. */
+function corner(b: Site) {
+  const { x0, x1, y0, y1, z0, z1 } = CORNER, cream: Skin = render([0.941, 0.863, 0.737]), h = (TERRACE - NICHE) / 3
+  b.corner = b.panel({ at: [(x0 + x1) / 2, y0, z1], u: [0, 0, -1], v: Y, size: [z1 - z0, y1 - y0, x1 - x0], stuff: 'block', grain: 0.21, detail: 0.08, fixed: () => true, front: cream, edge: cream, back: render([0.98, 0.973, 0.957]) })
+  for (const [k, a, e] of [[2, -1.77, -1.47], [1, z0, -1.77]]) {
+    const id = b.box(x1, x1 + 0.012, y0 + k * h, y0 + k * h + 0.1, a, e, 'tile', { mat: MAT.PLASTER, tint: [0.361, 0.227, 0.188] })
+    b.pieces[id].fixed = true
+    b.corner.push(id)
+  }
+}
+
 function assemble(b: Site) {
   cellar(b)
   shell(b)
@@ -891,6 +931,9 @@ function assemble(b: Site) {
   gatehouse(b)
   terrace(b)
   bush(b)
+  corner(b)
+  firstFloor(b)
+  secondFloor(b)
 }
 
 function build(pattern = 'drop'): Model {
@@ -907,11 +950,11 @@ export const hillsideScene: Demolition = {
   name: 'Orange House',
   blurb: 'A family home on a slope, dropped into its own cellar',
   seconds: 17,
-  look: { sky: 'dusk', skyTurn: 0 },
+  look: { sky: 'dusk', skyTurn: 0, rooms: 'dusk' },
   patterns: [
     { id: 'drop', name: 'Straight down', blurb: 'The foot goes first, the house drops into its cellar' },
     { id: 'tip', name: 'Tip forward', blurb: 'A wedge out of the front, and it falls towards the street' },
-    { id: 'split', name: 'Split in half', blurb: 'One cut from ridge to cellar, the halves lean apart' },
+    { id: 'split', name: 'Split in half', blurb: 'One cut from ridge to cellar, the halves lean apart; one more charge takes a corner of the garage' },
     { id: 'fold', name: 'Fold inwards', blurb: 'The core sinks and pulls the walls in after it' },
     { id: 'wave', name: 'Side to side wave', blurb: 'From the left wall to the right in two seconds' },
     { id: 'top', name: 'From the top down', blurb: 'The upper floor first, then each one below' },
@@ -926,9 +969,13 @@ export const hillsideScene: Demolition = {
     Meadow: { eye: [7.4, 3.5, 45.5], target: [-1.6, 3.9, 20], fov: 0.86 },
     Kitchen: { eye: [-0.45, 5.35, -4.75], target: [2.5, 4.9, 0], fov: 1.1 },
     'Living room': { eye: [-1.35, 4.75, -4.2], target: [-3.6, 4.1, 0], fov: 1.1 },
+    'Back door': { eye: [2.39, 8.53, -13.1], target: [2.6, 7.64, -10.5], fov: 1.18 },
+    'First floor': { eye: [1.68, 8.42, -3.72], target: [2.48, 7.88, -0.95], fov: 1.25 },
+    'Second floor': { eye: [-1.72, 11.45, -8.05], target: [-0.6, 10.75, -5.2], fov: 1.25 },
+    Workshop: { eye: [-7.72, 3.4, -1.75], target: [-8.75, 2.3, 2.6], fov: 1.2 },
   },
   film: [[0, 'Street'], [1.3, 'Living room'], [1.98, 'Gate'], [4.4, 'Street'], [7, 'Above'], [10.4, 'Yard'], [12.8, 'Garden'], [14.8, 'Street']],
-  dust: { min: [-30, -0.3, -30], cells: [224, 88, 184], cell: 0.27, wind: [0.6, 0, -1.8], albedo: [0.74, 0.63, 0.53] },
+  dust: { min: [-30, -0.3, -30], cells: [224, 88, 184], cell: 0.27, wind: [0.6, 0, -1.8], albedo: [0.74, 0.63, 0.53], rooms: POTTERY },
   fallout: { from: [-4, -3], to: [4, -3], start: 2.6, lasts: 9, reach: 15, strength: 0.75 },
   place: { kind: 'hillside', clear: { x: 9, z: 12 } },
   earth,

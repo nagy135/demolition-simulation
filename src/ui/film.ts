@@ -52,6 +52,8 @@ export interface FilmActions {
   /** shows the film as it is at its head */
   look(): void
   changed(): void
+  /** brings the building down in this way, unless it does already; says how that is called if it changes */
+  pattern(id: string): string | undefined
   preview(on: boolean): void
   record(): void
   cancel(): void
@@ -462,7 +464,9 @@ export class FilmBar {
   private load(id: string) {
     const t = this.templates.find(x => x.id === id)
     // a copy: the template stays as it is, whatever is done to the film
-    if (t && this.busy === undefined) this.replace(structuredClone(t.film), `“${t.name}” is loaded. Play it, change what you like, or record it as it is.`)
+    if (!t || this.busy !== undefined) return
+    const other = t.pattern && this.act.pattern(t.pattern)
+    this.replace(structuredClone(t.film), `“${t.name}” is loaded. ${other ? `It is made for “${other}”, which is being simulated now.` : 'Play it, change what you like, or record it as it is.'}`)
   }
 
   private undo() {

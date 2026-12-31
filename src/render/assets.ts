@@ -1,6 +1,7 @@
 import type { Vec3 } from '../contracts'
 import { dot, norm, rng } from '../math'
 import { toHalf } from '../mesh'
+import { SIZE, spread } from '../light'
 
 const root = import.meta.env.BASE_URL
 interface TextureInfo { id: string; metres: number; mean: Vec3 }
@@ -94,6 +95,18 @@ function noiseVolume(device: GPUDevice): GPUTexture {
     data = small
     s = h
   }
+  return t
+}
+
+/** Light in the rooms, see src/light.ts: its colour, and behind that where it comes from. */
+export async function loadRooms(device: GPUDevice, id?: string): Promise<GPUTexture> {
+  const [w, h, d] = id ? SIZE : [1, 1, 1]
+  const t = device.createTexture({ label: 'rooms', size: [w, h, d * 2], dimension: '3d', format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST })
+  if (!id) return t
+  const packed = (await fetch(`${root}light/${id}.bin`)).body!.pipeThrough(new DecompressionStream('gzip'))
+  const all = new Uint8Array(w * h * d * 8), half = all.length / 2
+  spread(new Uint8Array(await new Response(packed).arrayBuffer()), all.subarray(0, half), all.subarray(half))
+  device.queue.writeTexture({ texture: t }, all, { bytesPerRow: w * 4, rowsPerImage: h }, [w, h, d * 2])
   return t
 }
 

@@ -1,13 +1,68 @@
 import type { Camera } from '../contracts'
 import { clamp } from '../math'
+import { firstFloor } from '../props/home/flat'
+import { ATTIC, LEVEL, stair } from '../props/home/flat/kit'
+import { secondFloor } from '../props/home/upstairs'
+import { STORE, headroom, storeDoor } from '../props/home/upstairs/plan'
 import { GATE } from '../props/home/front'
-import { COURT, ENTRY, FIRST, GARAGE, GARAGE_STEPS, LANDING, LAWN, NICHE, OLD, PATIO, SKEW, STEPS, TERRACE, TOP, TUNNEL, garageSteps, old, right, stairs, tunnelFloor } from '../props/home/plan'
+import { COURT, ENTRY, FIRST, GARAGE, GARAGE_STEPS, HALL, LANDING, LAWN, NICHE, OLD, PATIO, SKEW, STEPS, TERRACE, TOP, WORKSHOP, garageSteps, old, right, stairs } from '../props/home/plan'
 
 const ramp = (z: number, from: number, to: number, low: number, high: number) => low + (high - low) * clamp((z - from) / (to - from), 0, 1)
 
+/** Between the furniture of the workshop: from the door down into the kitchen, and up to the studio. */
+function pottery(x: number, z: number) {
+  const { x0, door, landing, down, pit, up, rail, climb, z0 } = WORKSHOP
+  if (z < z0 + 0.2) return x > door.x0 + 0.2 && x < door.x1 - 0.24 ? NICHE : null
+  if (z < landing.z1 - 0.2) {
+    if (x > door.x1 - 0.24 || x < x0 + 0.5) return null
+    return ramp(x, landing.x0, landing.x0 - down.n * down.run + 0.1, NICHE, pit)
+  }
+  // past the kiln, then between the counter and the table
+  if (z < 0.25) return x > x0 + 0.24 && x < -9.24 ? pit : null
+  if (z < climb.z0 - 0.02 && x > x0 + 0.24 && x < -8.08) return pit
+  if (z < rail + 0.1) return x > x0 + 0.2 && x < climb.x1 - 0.16 ? ramp(z, climb.z0 - 0.12, rail, pit, up) : null
+  // the shelves and the aprons on one side, the tables on the other
+  if (z < 3.65) return x > x0 + 0.24 && x < -9.32 ? up : null
+  return z < 7 && x > x0 + 0.58 && x < -9.18 ? up : null
+}
+
+const furniture = firstFloor(), above = secondFloor()
+const clear = (blocks: readonly (readonly number[])[], x: number, z: number, clearance: number) => blocks.every(([a, b, c, d]) => {
+  const dx = Math.max(a - x, 0, x - c), dz = Math.max(b - z, 0, z - d)
+  return dx * dx + dz * dz >= clearance * clearance
+})
+/** Halfway up the stairs the plan of the first floor gives way to the one under the roof. */
+const HALFWAY = (LEVEL + ATTIC) / 2
+const steps = (x: number, z: number) => z < stair.back + 0.49 ? null : ramp(x, stair.foot + 0.1, stair.top, LEVEL, ATTIC)
+
+/** From the top of the stairs through the rooms under the roof, as far as the slopes leave room for a head. */
+function attic(x: number, z: number) {
+  if (z < stair.front && x < stair.foot && x > stair.top) return steps(x, z)
+  if (z < STORE.z1 + 0.15) {
+    if (z < STORE.z1 - 0.1 ? x < STORE.x0 + 0.18 || x > 4.47 : x < storeDoor[0] + 0.2 || x > storeDoor[2] - 0.2) return null
+  } else if (Math.abs(x) > 4.47) return null
+  return headroom(z) > 1.72 && clear(above, x, z, 0.175) ? ATTIC : null
+}
+
+/** From the courtyard, past the open leaf and into the hall. */
+function apartment(x: number, z: number) {
+  if (z < -10.87) return x > 2.18 && x < 2.62 ? ramp(z, -11.3, -11.1, COURT, LEVEL) : null
+  if (z < -9.18) {
+    if (x < 0.71 || x > 3.78) return null
+  } else if (z < -8.47) {
+    if (x < 2.035 || x > 2.68) return null
+  } else if (Math.abs(x) > 4.7 || z > -0.72 || (x > 3 && z < -7.46)) return null
+  if (!clear(furniture, x, z, 0.175)) return null
+  if (z < -8.47) return LEVEL
+  if (z < stair.front && x < stair.foot && x > stair.top) return steps(x, z)
+  return LEVEL
+}
+
 // Walkable strips in the house plan, inset for shoulders. Unlike the orbit camera's
 // ground clearance these follow the paving, including the stairs under the gate roof.
-export function floor(x: number, z: number) {
+// `from` is the height of whoever asks: it tells the two storeys apart.
+export function floor(x: number, z: number, from = 0) {
+  if (x > -5.3 && x < 5.3 && z >= -11.61 && z < 0) return from > HALFWAY ? attic(x, z) : apartment(x, z)
   if (z >= 9.7 && z <= 16.3 && Math.abs(x) < 15) return 0
   if (z >= 8.95 && z < 9.7 && x > -10 && x < 8.1) return 0
   if (z >= 3 && z < 8.95) {
@@ -17,10 +72,10 @@ export function floor(x: number, z: number) {
   }
   // Front path, passage beside the garage, and the two flights on the right.
   if (z >= 0.25 && z <= 1.23 && x > -6.2 && x < 6.1) return TERRACE
-  if (z < 0.25 && z > TUNNEL.back + 0.16 && x > -6.47 && x < -5.58) return ramp(z, -1.3, -2.2, TERRACE, NICHE)
-  // Turn left at the mosaic and climb into the tunnel, then turn right through the rear door.
-  if (z > TUNNEL.back + 0.16 && z < TUNNEL.front - 0.2 && x > TUNNEL.jamb + 0.18 && x <= -6.47) return tunnelFloor(x, true)
-  if (z > GARAGE.z0 - 0.3 && z <= TUNNEL.back + 0.16 && x > TUNNEL.jamb + 0.18 && x < TUNNEL.hinge - 0.25) return GARAGE_STEPS.low
+  if (z < 0.25 && z > HALL.front - 0.2 && x > -6.47 && x < -5.58) return ramp(z, -1.3, -2.2, TERRACE, NICHE)
+  // The hall: the mosaic ahead, open steps to the patio on its left, the workshop behind the door on the other side.
+  if (z <= HALL.front - 0.2 && z > HALL.back + 0.25 && x > HALL.left + 0.22 && x < -5.58) return NICHE
+  if (x > GARAGE.x0 && x < GARAGE.x1 && z > HALL.front - 0.2 && z < GARAGE.z1) return pottery(x, z)
   if (z >= -0.2 && z < 3 && x > 5.98 && x < 7.38) return TERRACE
   if (z < -0.2 && z > -10.6 && x < right(z) - 0.23) {
     if (z > -3.72 && x > right(z) - 1.03) return ramp(z, -0.2, -3.5, TERRACE, ENTRY)
@@ -37,7 +92,7 @@ export function floor(x: number, z: number) {
   // Lawn and old steps descending to the patio behind the garage.
   if (x > OLD.x0 + 0.2 && x < OLD.x1 - 0.2 && z < OLD.z0 && z > -14.45) return old(z)
   if (x > -9.5 && x < -6.65 && z >= OLD.z0 && z < -6) return PATIO
-  if (x > GARAGE_STEPS.x0 + 0.22 && x < GARAGE_STEPS.x1 - 0.22 && z >= -6 && z <= GARAGE.z0 - 0.3) return garageSteps(z, true)
+  if (x > GARAGE_STEPS.x0 + 0.22 && x < GARAGE_STEPS.x1 - 0.22 && z >= -6 && z <= HALL.back + 0.25) return garageSteps(z, true)
   if (z <= -13.42 && z > STEPS.f[0][0] && x > -9.5 && x < 8.4) {
     if (x < -4.5 && (z < -14.9 || z > -13.87)) return null
     if (x > 6.08 && z > -14.25) return null
@@ -54,9 +109,13 @@ export function floor(x: number, z: number) {
 
 const keys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
 
-type Start = [x: number, z: number, yaw: number, pitch: number]
+type Start = [x: number, z: number, yaw: number, pitch: number, height?: number]
 export const street: Start = [6.16, 15.9, -0.065, 0.2]
 export const garden: Start = [5.65, -16.3, 2.43, 0.15]
+export const rear: Start = [1.98, -12.29, Math.PI + 0.47, -0.07]
+export const apartmentStart: Start = [1.68, -3.72, Math.PI + 0.28, -0.18]
+export const secondFloorStart: Start = [-1.72, -6.95, Math.PI + 0.75, -0.14, ATTIC]
+export const workshop: Start = [-7.76, -1.6, 3.4, -0.12]
 
 /** The house page and the demolition player use the same eye-level camera and inputs. */
 export function walker(canvas: HTMLCanvasElement, start: () => Start, onToggle: (on: boolean) => void, onCamera?: (view: Camera) => void) {
@@ -75,11 +134,11 @@ export function walker(canvas: HTMLCanvasElement, start: () => Start, onToggle: 
   const knob = stick.querySelector('i')!
   const held = new Set<string>()
   const pressed = (code: string) => held.has(code) ? 1 : 0
-  let active = false, x: number, z: number, yaw: number, pitch: number, across = 0, forward = 0
+  let active = false, x: number, z: number, ground: number, yaw: number, pitch: number, across = 0, forward = 0
   let drag: { id: number; x: number; y: number } | null = null, thumb: number | null = null
   let camera: Camera
   const place = () => {
-    const y = floor(x, z)! + 1.64
+    const y = ground + 1.64
     const h = Math.cos(pitch)
     camera = {
       eye: [x, y, z],
@@ -104,7 +163,9 @@ export function walker(canvas: HTMLCanvasElement, start: () => Start, onToggle: 
     reset()
     onToggle(on)
     if (on) {
-      [x, z, yaw, pitch] = start()
+      let height: number | undefined
+      ;[x, z, yaw, pitch, height] = start()
+      ground = floor(x, z, height)!
       place()
     }
   }
@@ -179,16 +240,18 @@ export function walker(canvas: HTMLCanvasElement, start: () => Start, onToggle: 
       const dx = (r * Math.cos(yaw) - f * Math.sin(yaw)) * distance
       const dz = (-r * Math.sin(yaw) - f * Math.cos(yaw)) * distance
       // Slide along walls, without stepping across a drop between adjacent paths.
-      const canStep = (a: number, b: number) => {
-        const y = floor(a, b)
-        return y !== null && Math.abs(y - floor(x, z)!) < 0.22
+      const step = (a: number, b: number) => {
+        const y = floor(a, b, ground)
+        if (y === null || Math.abs(y - ground) >= 0.22) return false
+        x = a
+        z = b
+        ground = y
+        return true
       }
-      if (canStep(x + dx, z)) x += dx
-      if (canStep(x, z + dz)) z += dz
-      else if (x > 6.8 && z < -0.2 && z > -10.6) {
+      step(x + dx, z)
+      if (!step(x, z + dz) && x > 6.8 && z < -0.2 && z > -10.6) {
         // The side stair walls run askew. Slide along them even with only W or S held.
-        const along = x - SKEW * dz
-        if (canStep(along, z + dz)) { x = along; z += dz; }
+        step(x - SKEW * dz, z + dz)
       }
       place()
     },

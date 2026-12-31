@@ -5,6 +5,7 @@ import { Kernel, volume } from './kernel'
 import { VIEW, type DustVolume } from './recorder'
 
 const FLASHES = 24
+const ROOMS = 2
 
 /** How the cloud looks. Its shape comes from the simulation alone. */
 export const LOOK = {
@@ -29,6 +30,7 @@ struct P {
   sky: vec3f, pad0: f32,
   ground: vec3f, pad1: f32,
   albedo: vec3f, relief: f32,
+  rooms: array<vec4f, ${ROOMS * 2}>,
   flash: array<vec4f, ${FLASHES}>,
 }
 `
@@ -48,7 +50,7 @@ export class DustVolumePainter implements DustPainter {
   constructor(private device: GPUDevice, view: DustView, private domain: DustDomain, look: Partial<DustLook> = {}) {
     this.look = { ...LOOK, ...look }
     this.view = view as DustVolume
-    this.u = buffer(device, 'dust painter', 64 * 2 + 16 * 8 + 16 * FLASHES, GPUBufferUsage.UNIFORM)
+    this.u = buffer(device, 'dust painter', 64 * 2 + 16 * 8 + 32 * ROOMS + 16 * FLASHES, GPUBufferUsage.UNIFORM)
     this.lit = volume(device, 'dust lit', this.view.lightSize, 'rgba16float')
     this.lin = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' })
     this.cmp = device.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' })
@@ -116,6 +118,7 @@ fn dust(at: vec2f, depth: f32) -> vec4f { // its light, and what gets through fr
     const low = this.resize(Math.ceil(t.width / scale), Math.ceil(t.height / scale))
     const flashes = t.flashes.slice().sort((a, b) => b.strength - a.strength).slice(0, FLASHES)
     const a = this.domain.albedo ?? [0.7, 0.665, 0.615]
+    const rooms = Array.from({ length: ROOMS }, (_, i) => this.domain.rooms?.[i] ?? { min: [0, 0, 0], max: [0, 0, 0], rise: 0 })
     const data = new Float32Array(this.u.size / 4)
     data.set(t.matrices.invViewProj, 0)
     data.set(t.shadow.matrix, 16)
@@ -128,6 +131,7 @@ fn dust(at: vec2f, depth: f32) -> vec4f { // its light, and what gets through fr
       ...t.skyColor, 0,
       ...t.groundColor, 0,
       ...a, look.relief,
+      ...rooms.flatMap(r => [...r.min, r.rise, ...r.max, 0]),
       ...flashes.flatMap(f => [...f.pos, f.strength]),
     ], 32)
     const s = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.COPY_SRC, mappedAtCreation: true })
@@ -197,6 +201,13 @@ fn dust(at: vec2f, depth: f32) -> vec4f { // its light, and what gets through fr
     }
     this.march ??= new Kernel(device, 'dust march', marchArgs, P + VIEW + /* wgsl */ `
 fn hg(c: f32, g: f32) -> f32 { return .0796 * (1. - g * g) / pow(1. + g * g - 2. * g * c, 1.5); }
+fn indoors(p: vec3f) -> bool {
+  for (var i = 0; i < ${ROOMS * 2}; i += 2) {
+    let a = u.rooms[i]; let b = u.rooms[i + 1];
+    if (all(p > a.xyz) && all(p.xz < b.xz) && p.y < b.y + (p.x - b.x) * a.w) { return true; }
+  }
+  return false;
+}
 
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
   let low = vec2u(u.low);
@@ -249,7 +260,7 @@ fn hg(c: f32, g: f32) -> f32 { return .0796 * (1. - g * g) / pow(1. + g * g - 2.
       continue;
     }
     if (!marked && t > stop.x) { mark = vec4f(light, clear); marked = true; }
-    let x = textureSampleLevel(D, lin, uvw, far).x * v.scale;
+    let x = select(textureSampleLevel(D, lin, uvw, far).x * v.scale, 0., indoors(u.eye + dir * t));
     let wide = t - before;
     before = t;
     let tau = .5 * (x + last) * wide;

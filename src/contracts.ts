@@ -56,6 +56,14 @@ export const MAT = {
   PEBBLE: 21, // slabs of washed gravel
   LITTER: 22, // ground under fallen leaves
   CLINKER: 23, // facing bricks of a pale rose, as a pattern
+  // what rooms are furnished with. The renderer keeps five bits for a material, so 31 is the last one
+  WALL: 24, // paint on an inner wall, and anything else smooth and dull, tinted
+  GRAIN_X: 25, // planed and oiled wood, its grain along x, y or z of the piece at rest
+  GRAIN_Y: 26,
+  GRAIN_Z: 27,
+  CHROME: 28, // polished or brushed metal, tinted
+  GLAZE: 29, // enamel, porcelain, lacquer, tinted
+  TILE: 30, // stoneware with a dull shine, tinted
 } as const
 
 export const FLAG = {
@@ -90,6 +98,8 @@ export interface Look {
   sky: string
   /** turns the sky about the vertical, radians */
   skyTurn?: number
+  /** light in the rooms as they stand, a file of public/light, see src/light.ts */
+  rooms?: string
   /** scales the sun and sky together */
   exposure?: number
   /** metres of clear air until haze takes 63 % of the light */
@@ -119,6 +129,9 @@ export interface DustDomain {
   wind?: Vec3
   /** scattering colour of the dust, linear; concrete is pale grey, brick is warmer */
   albedo?: Vec3
+  /** Closed rooms among the surroundings, two at most. The grid is too coarse for their walls, so no dust is drawn in
+   *  there. `max` is the highest corner, `rise` how much the roof rises for each metre of x. */
+  rooms?: { min: Vec3; max: Vec3; rise: number }[]
 }
 
 /** What the dust makes available for drawing one moment. density: extinction per metre. light: r = sun transmittance,

@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { Orbit } from '../src/ui/orbit.ts';
 import { ground } from '../src/props/home/plan.ts';
 import { DOORS } from '../src/props/home/front.ts';
-import { garden, street, walker } from '../src/ui/walk.ts';
+import { apartmentStart, garden, rear, secondFloorStart, street, walker, workshop } from '../src/ui/walk.ts';
 import { Engine } from './engine.js';
+import { LAMPS } from './lamps.js';
 import { BOXES, Openness, birds as flock, block, build } from './model.ts';
 
 const CUT_X = 2.15;
@@ -13,8 +14,8 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // anchor = where the pin stands; view = [target, azimuth, elevation, distance]
 const PLACES = {
-  1: { name: 'Clayhouse', lvl: 'street level', text: 'The long clay-coloured building beside the parking, with the garage door, brick band and one-way sloping roof.', pin: [-8.6, 3.5, 4], view: [[-8.6, 1.7, 4.6], 38, 19, 25] },
-  2: { name: 'House', lvl: 'underground + 3 floors', text: 'One underground section, two normal floors and a third in the roof. Behind it, a brick extension opens onto a sunken court and the lawn.', pin: [-2.6, 12.1, -2.6], view: [[0, 5.9, -3.5], 34, 17, 34] },
+  1: { name: 'Clayhouse', lvl: 'street level', text: 'The long clay-coloured building beside the parking, with the garage door, brick band and one-way sloping roof. Behind it, reached through the white door by the mosaic, is a pottery with its kiln.', pin: [-8.6, 3.5, 4], view: [[-8.6, 1.7, 4.6], 38, 19, 25] },
+  2: { name: 'House', lvl: 'underground + 3 floors', text: 'One underground section, two normal floors and a third in the roof. Choose Back door and Walk to enter from the garden, or First floor to start in the living room. The stairs there lead on up to the rooms under the roof.', pin: [-2.6, 12.1, -2.6], view: [[0, 5.9, -3.5], 34, 17, 34] },
   3: { name: 'Shop', lvl: '≈ 8 m above the street', text: 'The little red shed for tools and stuff, on a paved pad at the end of the garden wall.', pin: [-6.2, 10.8, -17.2], view: [[-5.6, 8.8, -16.8], 40, 26, 13] },
   4: { name: 'First floor above the garden', lvl: '≈ 9 m above the street', text: 'One floor up from the grass, reached by the pebbled garden stairs. Yew, laurel and red berries grow below the cages.', pin: [0.6, 9.5, -19.8], view: [[1.4, 9.4, -19.6], 24, 36, 13] },
   5: { name: 'Bird cages', lvl: '≈ 11 m above the street', text: 'Another floor up. Separate parrot aviaries jut out of the front of the Birdhouse, with bamboo growing up between them.', pin: [3.2, 13.8, -22.4], view: [[0.6, 12.4, -22.6], 26, 15, 15] },
@@ -25,30 +26,23 @@ const VIEWS = {
   overview: [[0.2, 6.4, -13], 34, 30, 92, 32, 1.0],
   street: [[-1.4, 5.3, .8], 28, -6, 27, 46, 1.26],
   steps: [[6.3, 3.4, -.9], 40, 50, 25, 38, 1.13],
+  workshop: [[-8.75, 2.3, 2.6], 166.7, 14, 4.6, 62, 0, 'walk'],
   garden: [[0.8, 8.8, -19], 25, 39, 34, 34, 1.1],
   uphill: [[3.6, 10.5, -20.5], 14, -10, 8.2, 62, 0, 'walk'],
-  rear: [[1.2, 8.3, -10], 141, 5, 8.6, 60, 0, 'walk'],
+  apartment: [[2.56, 7.88, -.95], 196.1, 10.3, 2.93, 72, 0, 'walk', 91],
+  second: [[-0.6, 10.75, -5.2], 201.5, 12.9, 3.14, 72, 0, 'walk', 91],
+  rear: [[2.3, 8.3, -10], 141, 5, 8.6, 60, 0, 'walk'],
   entry: [[5.4, 5.6, -5.6], 158, 24, 7.2, 72, 0, 'walk', 92],
   turns: [[6.9, 5.7, -8.9], 40, 52, 14, 38, 0.8],
   plan: [[0.2, 7, -16.5], 0, 89.4, 118, 32, .63],
   cutTall: [[0, 7.4, -15.6], 58, 19, 74, 30, 1.46],
   cut: [[0, 8.4, -14.6], 74, 11, 78, 30, 1.7],
 };
-const FLOORS = [['Underground', 1.9], ['1st floor', 5.2], ['2nd floor', 8.2], ['3rd floor, in the roof', 11.1]];
+const FLOORS = [['Underground', 1.9], ['Ground floor', 5.2], ['First floor', 8.2], ['Second floor', 11.1]];
 
 const AVIARY = new THREE.Vector3(0, 12.5, -23);
-const warm = [1, .62, .30], room = [1, .70, .42];
-const LAMPS = [
-  // rooms: front left and right on both floors, the wing at the back, the cellar stairs
-  { at: [-3, 6.0, -2.4], reach: 5.6, color: room, power: 16 }, { at: [2.6, 6.0, -2.4], reach: 5.6, color: room, power: 16 }, { at: [-3, 9.2, -2.4], reach: 5.6, color: room, power: 13 }, { at: [2.6, 9.2, -2.4], reach: 5.6, color: room, power: 13 },
-  { at: [2.6, 8.9, -9.8], reach: 5.2, color: room, power: 15 }, { at: [-2.4, 6.2, -7.2], reach: 4.6, color: room, power: 9 },
-  // outside: gate, entrance, passage beside the garage, terrace, court, steps, summer house, aviary
-  { at: [6.75, 2.35, 7.0], reach: 5, color: warm, power: 5 }, { at: [6.35, 5.7, -5.7], reach: 5.5, color: warm, power: 6 }, { at: [-6.2, 4.0, -1.5], reach: 5.5, color: warm, power: 9 }, { at: [-6.3, 4.1, 0.9], reach: 4.5, color: warm, power: 6 },
-  { at: [0.2, 9.0, -11.9], reach: 7, color: warm, power: 9 }, { at: [6.5, 7.9, -11.1], reach: 5, color: warm, power: 4 }, { at: [6.4, 9.6, -18.6], reach: 5.5, color: warm, power: 5 }, { at: [10.6, 9.7, -15.2], reach: 6, color: warm, power: 10 },
-  { at: [-2.6, 13.2, -23.2], reach: 6.5, color: warm, power: 9 }, { at: [2.6, 13.2, -23.2], reach: 6.5, color: warm, power: 9 }, { at: [5.0, 13.6, -26.6], reach: 5, color: warm, power: 6 }, { at: [0, 14, -28], reach: 6, color: room, power: 8 },
-];
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true, alpha: false, powerPreference: 'high-performance' }); }
+try { renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: false, alpha: false, powerPreference: 'high-performance' }); }
 catch (e) { $('#err').style.display = 'grid'; throw e; }
 renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = true; renderer.info.autoReset = false;
 
@@ -241,7 +235,7 @@ function start(engine) {
   const uphill = [6.35, -15.3, 0, 0.32];
   const starts = {
     steps: terrace, entry: [7.46, -4.74, 1.44, -0.07], turns: [7.78, -6.3, -0.1, 0.27],
-    garden, uphill, rear: garden,
+    workshop, garden, uphill, rear, apartment: apartmentStart, second: secondFloorStart,
     1: [-4.6, 9.3, 0.74, 0.1], 3: [-3.6, -14.3, 0.77, 0.13], 4: uphill,
     5: [1.9, -20.48, 0, 0.55], 6: [6.4, -25.7, 1.1, 0.12], 7: [6.53, -36.1, 1.06, 0.16],
   };

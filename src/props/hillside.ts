@@ -3,7 +3,7 @@ import { rng } from '../math'
 import { balcony, house, row, style, type Style } from './buildings'
 import { car } from './cars'
 import { parkedCar } from './city'
-import { F, FLAG, Geo, MAT, fbm, noise, paint, pick, shade, span, type Paint, type Rand } from './geo'
+import { F, FLAG, Geo, MAT, fbm, noise, paint, pick, shade, span, type Collider, type Paint, type Rand } from './geo'
 import { ASPHALT, KERB, SOIL, countryside, patch, relief, streetDetail } from './ground'
 import { PLOT, ground, land, plot } from './home'
 import { smooth } from './home/kit'
@@ -250,8 +250,9 @@ export function hillside(opts: { clear: { x: number; z: number }; seed?: number 
   const doors = plot(g, forest, seed + 2)
   pit(g)
   around(g, forest, seed)
-  // only what the rubble can reach has to be solid
-  return { mesh: g.finish(), doors, colliders: g.colliders.filter(c => Math.abs(c.c[0]) - c.h[0] < 34 && Math.abs(c.c[2]) - c.h[2] < 30) }
+  // Only what the rubble can reach has to be solid. The solver takes the first 256, so those nearest to the house come first.
+  const far = ({ c, h }: Collider) => Math.hypot(Math.max(0, Math.abs(c[0]) - h[0] - 5.3), Math.max(0, c[2] - h[2], -10 - c[2] - h[2]))
+  return { mesh: g.finish(), doors, colliders: g.colliders.filter(c => Math.abs(c.c[0]) - c.h[0] < 34 && Math.abs(c.c[2]) - c.h[2] < 30).sort((a, b) => far(a) - far(b)) }
 }
 
 /** Street, neighbours, hill and meadows around the plot. */

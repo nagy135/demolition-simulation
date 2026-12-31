@@ -1,3 +1,4 @@
+import type { DustDomain } from '../../contracts'
 import { noise } from '../geo'
 import { smooth, type P2 } from './kit'
 
@@ -5,7 +6,7 @@ import { smooth, type P2 } from './kit'
 // z = 0 between x = -5.3 and 5.3, the street at y = 0. Heights follow from counting the steps in photographs.
 
 /** terrace in front, side entrance (and ground floor), landing above it, court behind the house, lawn */
-export const TERRACE = 2.18, ENTRY = 3.78, LANDING = 5.68, COURT = 6.58, LAWN = 7.34
+export const TERRACE = 2.18, ENTRY = 3.78, LANDING = 5.68, COURT = 6.73, LAWN = 7.34
 /** first terrace, bird cages, raised beds, garden house */
 export const FIRST = 9.4, CAGE = 11.46, BEDS = 14, TOP = 16.4
 /** shop, and the low walls with beds in front of the first terrace */
@@ -24,17 +25,32 @@ export const stairs = (z: number) => {
   for (let i = 0; i < 4; i++) { const [a, b] = STEPS.f[i]; if (z > a) return l[i]; if (z > b) return l[i] + ((l[i + 1] - l[i]) * (a - z)) / (a - b) }
   return TOP
 }
-/** Left of the house: a passage beside the garage leads down to a door, behind it a small patio at the foot of old steps. */
+/** Left of the house: a passage beside the garage leads down to a hall with a mosaic; from there open steps climb to a
+ *  small patio at the foot of the old steps, and a door leads into the workshop in the garage. */
 export const PATIO = 3.4, NICHE = 1.7, GARAGE = { x0: -10.32, x1: -7.05, z0: -3.2, z1: 8.01 }, DAISY = -6.9
-/** Recess in the patio for the stairs down to the garage's rear door. */
-export const GARAGE_STEPS = { x0: -8.2, x1: -7.12, top: -5.75, foot: -3.95, low: TERRACE + 0.02, n: 7 }
-/** The tiled passage turns left at the mosaic, then out through the rear door. */
-export const TUNNEL = { front: -2.05, back: GARAGE.z0 + 0.1, left: GARAGE_STEPS.x0, jamb: -8.1, hinge: -7.25, run: 0.22, n: 3 }
-export function tunnelFloor(x: number, ramp = false) {
-  const step = (GARAGE.x1 - x) / TUNNEL.run
-  const up = ramp ? step + 0.5 : Math.floor(step) + 1
-  return NICHE + (GARAGE_STEPS.low - NICHE) * Math.max(0, Math.min(1, up / TUNNEL.n))
+/** Recess in the patio for the steps from the hall. */
+export const GARAGE_STEPS = { x0: -8.2, x1: -7.12, top: -5.75, foot: -3.25, low: NICHE, n: 10 }
+/** The hall in front of the mosaic, on its left the foot of those steps. */
+export const HALL = { left: GARAGE_STEPS.x0, front: -2.05, back: GARAGE.z0 }
+/** Lower edge of the garage roof above any x: it rises towards the house. */
+export const garageRoof = (x: number) => 3.655 + ((x - GARAGE.x0) * 0.84) / (GARAGE.x1 - GARAGE.x0)
+/** The pottery behind the garage door, on two levels: inner faces of its walls, the lower and the upper floor, where the
+ *  upper one begins. A door from the hall opens onto a landing, tiled steps lead down from it, wooden ones up again. */
+export const WORKSHOP = {
+  x0: -10.2, x1: -7.27, z0: -1.9, z1: 7.6, pit: 0.98, up: 1.86, rail: 2.7,
+  door: { x0: -8.12, x1: -7.3, h: 2.02 },
+  landing: { x0: -8.2, z1: -0.92 }, down: { n: 4, run: 0.27 },
+  climb: { x1: -9.36, z0: 1.62, n: 5 },
+  /** the store beside the door, as high as the landing: back wall, wall towards the hall, edge of the panel in front of it */
+  store: { z0: -3.05, x1: -8.4, panel: -9.2 },
 }
+/** Foot of the garage's corner between the passage and the white door. This bit of wall belongs to the demolition, as it can
+ *  be blown out. */
+export const CORNER = { x0: WORKSHOP.x1, x1: GARAGE.x1, z0: HALL.front, z1: -1.4, y0: NICHE, y1: 2.72 }
+/** The same for the dust, which stays outside: the workshop and the store behind it, up to the outer faces of their walls. */
+export const POTTERY: DustDomain['rooms'] = [[HALL.front, GARAGE.x1], [GARAGE.z0, HALL.left]].map(([z, x]) => ({ min: [GARAGE.x0, 0, z], max: [x, garageRoof(x), GARAGE.z1], rise: garageRoof(1) - garageRoof(0) }))
+/** Under the roof of the hall or the workshop. */
+export const indoors = (x: number, y: number, z: number) => x > GARAGE.x0 && x < -5.4 && y > 0.9 && y < garageRoof(x) && z > HALL.back && z < (x < GARAGE.x1 ? GARAGE.z1 : HALL.front)
 /** Ground follows the treads. For walking, join their centres with a smooth ramp. */
 export function garageSteps(z: number, ramp = false) {
   const { top, foot, low, n } = GARAGE_STEPS, run = (foot - top) / (n - 1)
@@ -85,13 +101,14 @@ export function ground(x: number, z: number): number {
   if (x < PLOT.x0 || x > PLOT.x1 || z < PLOT.z0 || z > PLOT.z1) return land(x, z)
   if (z > 3.0 || (z > 2.4 && (x < 5.63 || x > RIGHT + 0.24))) return x > 8.2 && z < 2.6 ? 1.72 : 0
   if (Math.abs(x) < 5.3 && z < 0 && z > -9) return 0
+  if (x < GARAGE.x1 && z >= 0) return 0 // the lower floor of the workshop lies below the terrace
   if (x > -0.06 && x < 5.3 && z <= -9 && z > -11.3) return COURT
   if (x >= GARAGE_STEPS.x0 && x <= GARAGE_STEPS.x1 && z >= GARAGE_STEPS.top && z <= GARAGE.z0) return garageSteps(z)
   if (x < -5.3 && z > DAISY && z < 0) {
     if (z <= GARAGE.z0) return PATIO
-    if (x < GARAGE.x1) return x >= TUNNEL.left && z <= TUNNEL.front ? tunnelFloor(x) : 0
+    if (x < GARAGE.x1) return x >= HALL.left && z <= HALL.front ? NICHE : 0
     // The three steps down to the mosaic.
-    return TERRACE + (NICHE - TERRACE) * Math.max(0, Math.min(3, Math.floor((TUNNEL.front - z) / 0.3) + 3)) / 3
+    return TERRACE + (NICHE - TERRACE) * Math.max(0, Math.min(3, Math.floor((HALL.front - z) / 0.3) + 3)) / 3
   }
   if (z > -3.5) return x > right(z) + 0.24 ? land(x, z) : z < -0.2 && x > 5.3 && x < 6.45 ? TERRACE + 0.8 : z < -0.2 && x > 5.3 ? TERRACE + ((ENTRY - TERRACE) * (-0.2 - z)) / 3.3 : TERRACE
   if (z > -11.7) {

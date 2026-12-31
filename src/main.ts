@@ -7,6 +7,7 @@ import { openGPU } from './gpu'
 import { Renderer } from './render/renderer'
 import { SCENES } from './scenes'
 import { LOOK } from './dust/painter'
+import { indoors } from './props/home/plan'
 import { sub } from './math'
 import type { Demolition } from './scenes/scene'
 import { Show } from './show'
@@ -14,7 +15,7 @@ import { FilmBar, GAP } from './ui/film'
 import { Orbit } from './ui/orbit'
 import { Sound } from './ui/sound'
 import { UI } from './ui/ui'
-import { garden, street, walker } from './ui/walk'
+import { apartmentStart, garden, rear, secondFloorStart, street, walker, workshop } from './ui/walk'
 import './ui/walk.css'
 
 const canvas = document.createElement('canvas')
@@ -59,6 +60,12 @@ const bar = new FilmBar({
   },
   look,
   changed: keep,
+  pattern(id) {
+    const other = id !== pattern && scene.patterns?.find(p => p.id === id)
+    if (!other) return
+    void open(scene.id, id)
+    return other.name
+  },
   preview(on) {
     if (!on) { look(); return }
     if (bar.parked || bar.at >= bar.film.length - 0.01) bar.at = 0
@@ -70,11 +77,20 @@ const bar = new FilmBar({
   cancel: () => filming?.abort(),
   save,
 })
-const walk = walker(canvas, () => ui.currentView === 'Garden' ? garden : street, on => {
-  ui.setWalking(on)
-  show?.openDoors(renderer, on)
-})
+const walk = walker(canvas, () => {
+  switch (ui.currentView) {
+    case 'Garden': return garden
+    case 'Back door': return rear
+    case 'First floor': return apartmentStart
+    case 'Second floor': return secondFloorStart
+    case 'Workshop': return workshop
+    default: return street
+  }
+}, on => ui.setWalking(on))
 const currentCamera = () => led?.camera ?? (walk.active ? walk.camera : orbit.camera)
+/** The doors stand open for a visitor on foot, for a film that leads inside, and for whoever looks at the workshop from within. */
+const inside = ({ eye }: Camera) => scene.id === 'hillside' && indoors(...eye)
+const doors = () => walk.active || (filming || led?.camera ? bar.film.points.some(p => inside(p.camera)) : inside(currentCamera()))
 /** Ends the flight where it is; the hand goes on from there. */
 function land() {
   if (!led) return
@@ -182,7 +198,6 @@ async function open(id: string, how?: string) {
   if (!next || mine.signal.aborted) return next?.destroy()
   show = next
   show.track.engine = scene.patterns?.find(p => p.id === pattern)?.engine?.()
-  if (walk.active) show.openDoors(renderer, true)
   state.busy = undefined
   ui.setTrack(show.track)
   sound.setTrack(show.track)
@@ -336,7 +351,7 @@ function tick(now: number) {
   // while the rest is still being computed every second picture will do
   if (s.done < s.frames && !debug.hold && now - drawn < 30) return
   // the same picture twice would only cost power, but one that stands still gets all the pixels there are
-  const sight = [state.time, state.dust, state.charges, s.done === 1, fov, ...eye, ...target].join()
+  const sight = [state.time, state.dust, state.charges, doors(), s.done === 1, fov, ...eye, ...target].join()
   if (sight !== seen) { seen = sight; since = now }
   still = now - since > 250
   const ratio = Math.min(2, devicePixelRatio) * (still ? 1 : sharp)
@@ -379,6 +394,7 @@ function picture(camera = currentCamera(), rays = still ? 2 : sharp) {
   const enc = device.createCommandEncoder()
   const { eye, target, fov } = camera
   const q = s.shake(state.time, eye)
+  s.openDoors(renderer, doors())
   const far = Math.hypot(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2])
   s.seek(enc, state.time, renderer.sunDir)
   s.dust.painter.look.rays = LOOK.rays * rays // a picture with fewer pixels needs fewer rays, too

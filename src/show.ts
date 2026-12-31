@@ -44,8 +44,11 @@ export class Show {
   private gone = false
   private doors?: Place['doors']
 
+  private open = false
   openDoors(renderer: Renderer, on: boolean) {
-    if (this.doors) renderer.updateVertices(this.doors.offset, on ? this.doors.open : this.doors.closed)
+    if (!this.doors || on === this.open) return
+    this.open = on
+    renderer.updateVertices(this.doors.offset, on ? this.doors.open : this.doors.closed)
   }
 
   /** the last surroundings: they stay the same whatever happens to the building */

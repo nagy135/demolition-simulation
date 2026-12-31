@@ -1,0 +1,41 @@
+import type { Rect } from '../../../build/mason'
+
+// The floor under the roof in metres: heights above its boards, x and z as in the plan of the house.
+
+/** The room behind the craft room lies in the wing. Left of it the wing ends in a flat roof, so that the window beside its
+ *  door looks into the garden. */
+export const WING = 2.2
+export const CEILING = 2.42
+/** Undersides of the sloping ceilings, just clear of rafters and purlins. */
+export const FRONT = 0.7333,
+  REAR = 0.32
+export const slopes = { front: (z: number) => 3.38 - FRONT * (z + 4.5), rear: (z: number) => 3.505 + REAR * (z + 4.5) }
+export const headroom = (z: number) => Math.min(CEILING, slopes.front(z), slopes.rear(z))
+export const BEND = { front: -4.5 + (3.38 - CEILING) / FRONT, rear: -4.5 - (3.505 - CEILING) / REAR }
+
+/** Inner faces of the outer walls, the low wall in front of the eaves, the far end of the store. */
+export const SIDE = 4.65,
+  BACK = -8.35,
+  KNEE = -0.95,
+  STORE = { x0: WING + 0.25, z0: -11.05, z1: -8.65 }
+
+/** Posts below the purlins. They stand inside the partitions. */
+export const POSTS: [x: number, purlin: 'front' | 'rear'][] = [
+  [-2.2, 'front'],
+  [-2.2, 'rear'],
+  [0.92, 'rear'],
+]
+
+/** Windows as [from, sill, to, head]: along x in the rear wall, along z in the gables. */
+export const windows = {
+  guest: [-4.05, 0.95, -2.75, 1.95] as Rect,
+  landing: [-2.08, 0.95, -1.5, 1.95] as Rect,
+  craft: [1.1, 0.97, 2.02, 1.97] as Rect,
+  bedroom: [-3.6, 0.95, -2.76, 1.9] as Rect,
+  kitchen: [-3.5, 1, -2.72, 1.9] as Rect,
+  desk: [-7.15, 0.95, -5.95, 1.95] as Rect,
+  store: [-10.3, 0.75, -9.1, 1.6] as Rect,
+  /** seen from outside only: a panel closes it behind the shelf of the guest room */
+  blind: [-6.45, 0.75, -5.55, 1.65] as Rect,
+}
+export const storeDoor: Rect = [2.75, 0, 3.55, 2.04]

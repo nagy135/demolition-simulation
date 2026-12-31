@@ -1,7 +1,7 @@
 import type { Vec3 } from '../../contracts'
 import { F, MAT, noise, paint, shade, type Paint } from '../geo'
 import { leaf, tuft } from '../nature'
-import { C, leafy, woody, mix, type P2, type Plot } from './kit'
+import { C, across, leafy, woody, mix, type P2, type Plot } from './kit'
 import { shingles } from './rear'
 import { FIRST, LAWN, PAD, STEPS, TIER } from './plan'
 
@@ -179,19 +179,22 @@ export function mast(p: Plot) {
 /** Two low walls with beds between them, one behind the other, cut at the steps. */
 export function tiers(p: Plot) {
   const g = p.g, r = p.r, { x0, x1, f } = STEPS
-  const low = (a: P2[], y: number, foot: number) => { for (let i = 0; i + 1 < a.length; i++) p.wall(a[i], a[i + 1], foot, y, y, 0.2, AGG); p.cope(a.map((q): Vec3 => [q[0], y, q[1]]), 0.34, 0.07, C.copingDark, 1.1) }
+  const low = (a: P2[], y: number, foot: number) => { p.run(a, foot, y, 0.2, AGG); p.cope(a.map((q): Vec3 => [q[0], y, q[1]]), 0.34, 0.07, C.copingDark, 1.1) }
   // left of the steps
   g.solid(-2.9, 0, WALL, x0, TIER, FRONT); g.solid(-10.3, 0, -21.5, x0, FIRST, WALL)
-  low([[-2.86, WALL + 0.06], [-2.86, -17.0], [4.75, -17.0], [5.12, -17.2], [5.3, -17.55], [5.3, WALL + 0.06]], TIER, LAWN - 0.3); p.field(-2.8, WALL, 5.25, -17.0, (x, z) => TIER - 0.09 + 0.03 * noise(x * 2, z * 2, 7), C.bed, 0.3)
+  const left: P2[] = [[-2.86, WALL + 0.06], [-2.86, -17.0], [4.75, -17.0], [5.12, -17.2], [5.3, -17.55], [5.3, WALL + 0.06]]
+  low(left, TIER, LAWN - 0.3); p.field(across(left, -1), WALL + 0.06, across(left, 1), -17.0, (x, z) => TIER - 0.09 + 0.03 * noise(x * 2, z * 2, 7), C.bed, 0.3)
   low([[-8.44, WALL - 0.1], [4.95, WALL - 0.1], [5.3, WALL - 0.4], [5.3, f[0][1] - 0.35]], FIRST + 0.05, LAWN)
   p.rocks(p.many(110), () => [p.span(-2.6, 5), TIER - 0.05, p.span(-17.35, -17.12)], 0.035, 0.085, [C.whiteRock, C.whiteRock, C.rock]); p.litter(280, () => [p.span(-2.6, 5.1), TIER - 0.05, p.span(-18.3, -17.1)], 0.05)
   for (const [x, h] of [[-2.1, 0.8], [-0.6, 0.7], [0.5, 0.75], [2.3, 0.55]]) p.stems(x, TIER - 0.1, -17.9, h, 0.45, 26, 0xa87c68); p.hydrangea(-1.3, TIER - 0.1, -17.8, 0.6, 0.4, 16); p.bush(3.3, TIER + 0.1, -17.7, 0.3, 0.16, 0.25, { n: 260, size: 0.05, colours: [0xa8583c, 0x8c6c4c] })
   // right of them, up to the summer house
   g.solid(x1, 0, WALL, 8.75, TIER, FRONT); g.solid(x1, 0, -21.5, 14.2, FIRST, WALL)
-  low([[7.5, WALL + 0.06], [7.5, -17.5], [7.68, -17.15], [8.0, -16.98], [8.72, -16.98]], TIER, LAWN - 0.3); p.field(7.55, WALL, 8.75, -17.0, (x, z) => TIER - 0.09 + 0.03 * noise(x * 2, z * 2, 7), C.bed, 0.3)
+  const right: P2[] = [[7.5, WALL + 0.06], [7.5, -17.5], [7.68, -17.15], [8.0, -16.98], [8.72, -16.98]]
+  low(right, TIER, LAWN - 0.3); p.field(across([...right, [8.75, WALL + 0.06]], -1), WALL + 0.06, 8.75, -16.98, (x, z) => TIER - 0.09 + 0.03 * noise(x * 2, z * 2, 7), C.bed, 0.3)
   low([[7.5, f[0][1] - 0.35], [7.5, WALL - 0.45], [7.85, WALL - 0.1], [13.7, WALL - 0.1]], FIRST + 0.05, LAWN)
   for (const [x, z, h] of [[7.95, -17.9, 0.85], [8.3, -17.6, 0.8], [8.05, -17.4, 0.6]]) p.stems(x, TIER - 0.1, z, h, 0.4, 40, 0xa07464)
   p.column(8.55, TIER - 0.1, -17.75, 2.0, 0.34, t => (t < 0.15 ? 0.7 + 2 * t : 1 - 0.85 * ((t - 0.15) / 0.85) ** 1.4), { n: 2400, size: 0.085, colours: [0xc8b850, 0xb0a844, 0xd8c85c, 0x98983c], core: 0x6c6828 })
+  for (const [a, b] of [[4.7, x0], [x1, 8.05]]) g.box(C.pebbleDark, a, LAWN - 0.4, -17.6, b, LAWN - 0.006, f[0][0], F.PY | F.PZ); for (const [a, b] of [[5.05, x0], [x1, 7.8]]) g.box(C.pebbleDark, a, LAWN - 0.4, -17.6, b, LAWN + 0.3, f[0][0] - 0.26, F.PY | F.PZ | F.PX | F.NX) // fills the corners between the beds, the paving and the first step
   // the steps themselves; the lamp in the wall
   p.flight({ x0, x1, z0: f[0][0], z1: f[0][1], y0: LAWN, y1: FIRST, n: 13, riser: C.pinkRiser, tile: 2.1, skirt: 0, foot: LAWN - 0.2 }); g.box(C.steel, x1 - 0.004, FIRST - 0.35, -18.7, x1, FIRST - 0.23, -18.52, F.NX)
   g.solid(x0, 0, f[1][0], x1, FIRST, f[0][1]); p.slabs(x0, f[1][0], x1, f[0][1], FIRST, 0.5, 0.35); g.box(C.pinkRiser, x0, FIRST - 0.3, f[0][1] - 0.1, x1, FIRST - 0.02, f[0][1] - 0.01, F.PZ | F.PY)

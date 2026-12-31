@@ -112,7 +112,7 @@ export function side(p: Plot) {
   // ---- green wall, the bed behind it
   g.box(C.oldConcrete, X, T - 0.1, -0.42, 6.44, T + 0.83, -0.212, F.ALL, 0.7)
   g.at(X, T, -0.212, 0, () => greenWall(p, 1.135, 0.83)); p.cope([[X, T + 0.83, -0.3], [6.35, T + 0.83, -0.3]], 0.28, 0.07, C.coping, 0.56)
-  p.field(X, -3.5, 6.6, -0.4, (x, z) => T + 0.76 + 0.03 * Math.sin(x * 7 + z * 5), C.bed, 0.3); p.litter(170, () => [p.span(5.36, 6.4), T + 0.79, p.span(-3.4, -0.5)], 0.05)
+  p.field(X, -3.5, z => right(z) - W2 - 0.11, -0.4, (x, z) => T + 0.76 + 0.03 * Math.sin(x * 7 + z * 5), C.bed, 0.3); p.litter(170, () => [p.span(5.36, 6.4), T + 0.79, p.span(-3.4, -0.5)], 0.05)
   for (const [x, z, h] of [[5.75, -0.95, 0.75], [6.05, -1.5, 0.8], [5.65, -1.9, 0.7]]) { p.stems(x, T + 0.76, z, h, 0.4, 34, 0x9a5c4c); p.bush(x, T + 0.76 + h * 0.55, z, 0.38, h * 0.42, 0.36, { n: 420, size: 0.045, colours: [0xa8604c, 0x8c4c40, 0xb47860] }) }
   hazel(p, 6.0, T + 0.76, -2.3)
   // front edge of the landing with its railing
@@ -146,7 +146,7 @@ export function side(p: Plot) {
   { const x = 6.42, y = ENTRY + 1.78; p.ring(paint(MAT.PLASTER, 0x9c5c34), [x, y, z + 0.02], 0.1, 0.03, 0, 16); g.tube(paint(MAT.PLASTER, 0xc88848), [x, y, z], [x, y, z + 0.03], 0.09, 0.08, 14); for (let i = 0; i < 9; i++) p.ball(paint(MAT.PLASTER, p.pick([0xd8a048, 0x7c8c48, 0xb85c34, 0xe8c070])), x + p.span(-0.07, 0.07), y + p.span(-0.02, 0.1), z + 0.035, 0.022, 7) }
 
   // ---- bed beside the upper flight: a tall thuja, a stake
-  p.field(6.38, -10.3, 7.4, z - 0.16, (x, q) => LANDING - 0.52 + 0.04 * Math.sin(x * 9 + q * 4), C.bed, 0.3); g.solid(6.38, 0, -10.3, 7.1, LANDING - 0.5, z - 0.16)
+  p.field(6.38, -10.3, q => right(q) - W3 - 0.1, z - 0.16, (x, q) => LANDING - 0.52 + 0.04 * Math.sin(x * 9 + q * 4), C.bed, 0.3); g.solid(6.38, 0, -10.3, 7.1, LANDING - 0.5, z - 0.16)
   p.column(6.74, LANDING - 0.5, -8.95, 4.7, 0.66, t => (t < 0.22 ? 0.7 + 1.3 * t : 1 - 0.55 * ((t - 0.22) / 0.78) ** 2.2), { n: 7600, size: 0.085, colours: [0x6c8450, 0x5c7446, 0x849458, 0x50683e, 0x94985c], core: 0x3c4a2c })
   p.column(6.86, LANDING - 0.45, -8.05, 2.25, 0.56, t => Math.sin(Math.min(1, t * 1.02 + 0.12) * 3.1) ** 0.6 + 0.05, { n: 3000, size: 0.085, colours: [0x74904c, 0x688444, 0x8ca058], core: 0x44542e })
   g.solid(6.5, LANDING - 0.5, -9.2, 7, LANDING + 3.6, -8.7)

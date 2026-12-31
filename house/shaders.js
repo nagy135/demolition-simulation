@@ -1,30 +1,21 @@
 // Surfaces, light and sky of the page. The materials are those of the demolition scene (scanned textures laid on by
 // position, blotches and streaks from a noise volume), lit by a photographed sky, the sun and, in the evening, lamps.
 import { MAT } from '../src/contracts';
+import { TABLE } from './materials.js';
+import { CELL, PANES, ROOMS, SIZE } from '../src/light';
 
 const consts = Object.entries(MAT).map(([k, v]) => `const int ${k} = ${v};`).join('\n');
-// layer, 1/metres, relief, metal | colour, blotches | roughness = x + y * scan
-const TABLE = {
-  CONCRETE: [0, 1 / 2.2, 1, 0, .40, .385, .355, 1, .25, .75], PLASTER: [1, .5, .8, 0, .80, .79, .77, .6, .45, .55], RENDER: [1, .5, .8, 0, .80, .79, .77, .14, .5, .5],
-  BRICK: [4, 1 / 1.1, 1, 0, .36, .135, .075, .5, .6, .4], BRICKWORK: [5, 1 / 1.15, 1, 0, .27, .135, .085, .7, .4, .6], CLINKER: [4, 1 / 1.1, .8, 0, .385, .172, .12, .4, .5, .5],
-  GLASS: [1, .15, .02, 0, .03, .04, .04, 0, .03, 0], METAL: [1, .7, .12, 0, .80, .80, .80, .25, .32, .25], STEEL: [6, 1 / 1.1, 1, .35, .17, .085, .05, .8, .35, .6],
-  WOOD: [7, 1.25, .8, 0, .42, .29, .175, .6, .3, .7], ROOF_TILE: [8, .4, 1.2, 0, .33, .125, .065, .8, .4, .6], ASPHALT: [9, .25, 1, 0, .125, .123, .12, 1, .5, .5],
-  PAVING: [10, 1 / 1.8, 1, 0, .36, .34, .31, .8, .5, .5], GRASS: [11, .5, 1.3, 0, .085, .115, .03, 1.3, .6, .4], DIRT: [12, .5, 1.3, 0, .25, .19, .13, 1, .6, .4],
-  FOLIAGE: [4, 1.3, .3, 0, .135, .235, .06, .5, .6, .25], BARK: [13, 1, 1.2, 0, .25, .19, .13, .5, .6, .4], FABRIC: [4, 2, .5, 0, .75, .75, .75, .3, .9, .1],
-  RUBBER: [4, 2, .3, 0, .055, .055, .056, .3, .65, .2], GLOW: [1, 1, 0, 0, .5, .5, .5, 0, .4, 0], PEBBLE: [3, 1 / 1.05, 1.15, 0, .36, .325, .28, .6, .35, .6],
-  LITTER: [14, 1 / 1.6, 1.3, 0, .17, .115, .065, 1, .6, .4], ROAD_PAINT: [9, .25, .7, 0, .72, .72, .69, .8, .4, .5],
-};
 const other = [4, 1 / 1.2, 1, 0, .48, .455, .41, .7, .6, .4];
 const f = (v) => (Number.isInteger(v) ? v + '.' : String(+v.toFixed(5)));
-const byId = Array.from({ length: 24 }, (_, i) => TABLE[Object.keys(MAT).find((k) => MAT[k] === i)] ?? other);
-const table = (a, b) => `vec4[24](${byId.map((m) => `vec4(${[...m, 0, 0].slice(a, b).map(f).join(',')})`).join(',')})`;
+const byId = Array.from({ length: 32 }, (_, i) => TABLE[Object.keys(MAT).find((k) => MAT[k] === i)] ?? other);
+const table = (a, b) => `vec4[32](${byId.map((m) => `vec4(${[...m, 0, 0].slice(a, b).map(f).join(',')})`).join(',')})`;
 
 const COMMON = (means) => /* glsl */ `
 precision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler3D; precision highp sampler2DShadow;
 ${consts}
-const vec4 MA[24] = ${table(0, 4)};
-const vec4 MB[24] = ${table(4, 8)};
-const vec4 MC[24] = ${table(8, 12)};
+const vec4 MA[32] = ${table(0, 4)};
+const vec4 MB[32] = ${table(4, 8)};
+const vec4 MC[32] = ${table(8, 12)};
 const vec3 MEAN[${means.length}] = vec3[${means.length}](${means.map((m) => `vec3(${m.join(',')})`).join(',')});
 #define PI 3.14159265
 #define saturate(x) clamp(x, 0.0, 1.0)
@@ -93,6 +84,65 @@ uniform vec3 shDay[9], shEve[9];
 uniform vec3 openLo, openDims; uniform float openCell, cut, cutX, shadowTexel;
 uniform int lamps; uniform vec4 lampAt[LAMPS]; uniform vec3 lampColor[LAMPS];
 uniform float grow; // share of the light that lamps give
+uniform sampler3D bounceColor, bounceWay; // light in the rooms, from house/light.mjs: by day, behind it in the evening
+uniform vec4 paneAt[PANES], paneRoom[PANES]; uniform vec3 paneTall[PANES];
+uniform sampler2D glassMap; uniform mat4 glassMatrix; uniform vec4 glassAt; uniform vec3 glassTall; // the looking glass in view: x, z from, to, on; y from, to
+
+/** Which of the grids holds a place, and how far inside the building it is. */
+float roomAt(vec3 p, out int r) {
+  r = 0; vec3 a = p - vec3(-5.03, 6.72, -11.2), b = vec3(5.03, 12.9, -.2) - p; float d;
+  if (a.x > 0.0 && a.y > 0.0 && a.z > 0.0 && b.x > 0.0 && b.z > 0.0) {
+    d = min(min(a.x, a.z), min(b.x, b.z));
+    float roof = 9.83 + min(3.38 - .7333 * (p.z + 4.5), 3.505 + .32 * (p.z + 4.5)) + .12; d = min(d, roof - p.y);
+    if (p.z < -8.8) d = min(d, max(p.z + 8.86, p.x - (p.y > 9.75 ? 2.3 : .1)));
+    return saturate(d * 14.0);
+  }
+  r = 1; a = p - vec3(-10.29, .9, -3.17); b = vec3(-7.09, 0, 7.97) - p; d = min(min(min(a.x, a.y), min(b.x, b.z)), min(a.z, 3.655 + (p.x + 10.32) * .2569 - p.y));
+  return saturate(d * 14.0);
+}
+struct Bounce { vec3 c; vec3 way; };
+/** Light around a place on a surface. Points of the grid behind the surface belong to the next room. */
+Bounce gather(vec3 p, vec3 n, int r, int layer) {
+  vec3 lo = r == 0 ? vec3(${ROOMS[0].lo.map(f)}) : vec3(${ROOMS[1].lo.map(f)}), dims = r == 0 ? vec3(${ROOMS[0].n.map(f)}) : vec3(${ROOMS[1].n.map(f)});
+  vec3 g = clamp((p - lo) / ${f(CELL)}, vec3(0.001), dims - 1.001), c = floor(g), t = g - c, col = vec3(0), way = vec3(0); ivec3 base = ivec3(c) + ivec3(0, 0, layer + (r == 0 ? 0 : ${ROOMS[1].from})); float w = 0.0, bright = 0.0;
+  for (int k = 0; k < 8; k++) {
+    vec3 o = vec3(k & 1, (k >> 1) & 1, k >> 2), q = mix(1.0 - t, t, o); float side = dot(o - t, n) * ${f(CELL)};
+    vec4 a = texelFetch(bounceColor, base + ivec3(o), 0); float m0 = (q.x * q.y * q.z + 0.001) * (0.002 + smoothstep(-0.05, 0.06, side)) * a.a, m = m0;
+    vec4 b = texelFetch(bounceWay, base + ivec3(o), 0); vec3 tone = vec3(a.rg, max(1.0 - a.r - a.g, 0.0)); m *= exp2((a.b * 65280.0 + b.a * 255.0) / 65535.0 * 16.0 - 13.0);
+    col += tone / max(luma(tone), 1e-3) * m; way += (b.rgb * 2.0 - 1.0) * m; bright += m; w += m0;
+  }
+  return Bounce(col / w, way / max(bright, 1e-9));
+}
+/** What of it a surface facing n gets. */
+float share(vec3 way, vec3 n) { float l = clamp(length(way), 1e-3, 0.97), q = 0.5 + 0.5 * dot(way, n) / l, p = 1.0 + 2.0 * l, a = (1.0 - l) / (1.0 + l); return a + (1.0 - a) * (p + 1.0) * pow(saturate(q), p); }
+/** What a shining surface mirrors: the light of the room, and its windows. */
+vec3 mirrored(vec3 p, vec3 r, float rough, vec3 c, vec3 way) {
+  vec3 room = c * clamp(1.0 + 2.2 * dot(way, r), 0.25, 3.5), sky = vec3(0); float open = 0.0;
+#ifndef LITE
+  for (int k = 0; k < PANES; k++) {
+    vec4 R = paneRoom[k], A = paneAt[k]; vec3 Y = paneTall[k];
+    if (p.x < R.x || p.z < R.y || p.x > R.z || p.z > R.w || p.y < Y.z - .3 || p.y > Y.z + 2.9) continue;
+    float t = A.x < 1.0 ? (A.y - p.x) / r.x : (A.y - p.z) / r.z; if (t <= 0.0) continue;
+    vec3 q = p + r * t; float u = A.x < 1.0 ? q.z : q.x, blur = 0.02 + rough * rough * 1.6 * t;
+    vec4 e = saturate(vec4(u - A.z, A.w - u, q.y - Y.x, Y.y - q.y) / blur + 0.5);
+    // the bar between two sashes
+    float mid = (A.z + A.w) * 0.5, bar = 1.0 - (1.0 - smoothstep(0.05, 0.05 + blur, abs(u - mid))) * 0.8 / (1.0 + blur * 12.0);
+    open = max(open, e.x * e.y * e.z * e.w * bar);
+  }
+  if (open > 0.0) sky = envAt(normalize(vec3(r.x, abs(r.y) + 0.1, r.z)), max(rough, 0.35)) * 0.8;
+#endif
+  return mix(room, max(sky, room), open);
+}
+
+/** Light at a place in a room, by day and in the evening, as a camera would show it. */
+Bounce around(vec3 p, vec3 n, int grid) {
+  Bounce b = Bounce(vec3(0), vec3(0));
+  if (eve < 1.0) { b = gather(p, n, grid, 0); b.c *= (1.0 - eve) * exposure.x; }
+  if (eve > 0.0) { Bounce e = gather(p, n, grid, ${SIZE[2]}); e.c *= eve * exposure.y; float w = luma(e.c) / max(luma(e.c) + luma(b.c), 1e-5); b = Bounce(b.c + e.c, mix(b.way, e.way, w)); }
+  // a phone's camera lifts what is dark and holds back what is bright; so does this
+  float all = luma(b.c); b.c = mix(vec3(all), b.c, 0.58) * mix(1.7, 0.72, eve) * pow(max(all, 1e-3), -0.63);
+  return b;
+}
 
 struct Scan { vec3 col; vec3 bump; float rough; };
 Scan plane(int layer, vec3 p, vec3 dx, vec3 dy, vec3 U, vec3 W) {
@@ -180,6 +230,11 @@ void main() {
 #ifdef THIN
   if (!thin && !gl_FrontFacing) rn = -rn;
 #endif
+#if !defined(LITE) && !defined(PANE) && !defined(CAP) && !defined(EARTH)
+  if (m == CHROME && glassAt.w > 0.0 && abs(p.x - glassAt.x) < 0.003 && p.z > glassAt.y && p.z < glassAt.z && p.y > glassTall.x && p.y < glassTall.y) {
+    vec4 q = glassMatrix * vec4(p, 1); color = vec4(textureLod(glassMap, q.xy / q.w, 0.0).rgb * vec3(.95, .965, .955), 0); return;
+  }
+#endif
   vec4 A = MA[m], B = MB[m], C = MC[m];
   vec3 linear = vTint * vTint * (vTint * 0.305306011 + 0.682171111) + vTint * 0.012522878;
 #ifdef CAP
@@ -243,6 +298,25 @@ void main() {
     rough = 0.55 + 0.4 * s.rough;
     vec2 lean = px < 0.012 ? sign(off - 0.5) * (1.0 - smoothstep(vec2(wide), vec2(wide + 0.004), edge)) * (1.0 - away) : vec2(0);
     bump = s.bump * 0.7 + ((!lying && r.x > r.z ? vec3(0, 0, 1) : vec3(1, 0, 0)) * lean.x + (lying ? vec3(0, 0, 1) : vec3(0, 1, 0)) * lean.y) * 0.45;
+  } else if (m >= WALL) {
+    float px = exp2(foot) / 64.0;
+    if (m <= GRAIN_Z && m != WALL) {
+      // sawn from one trunk: the rings are layers that wander along the grain, fibres and pores run with it
+      int k = m - GRAIN_X; float l = p[k]; vec2 q = (k == 0 ? p.yz : k == 1 ? p.xz : p.xy) + vec2(3.7, 1.9) * rand;
+      float far = cloudy(vec3(q * .62, l * .13 + rand), foot - .7).r, ring = (q.x * .8 + q.y * 1.05 + (far - .5) * .34 + (blotch.x - .5) * .05) / .013, t = fract(ring), each = hash1(uint(int(floor(ring)) + 40000));
+      float late = smoothstep(.15, .9, t) * (1.0 - smoothstep(.93, 1.0, t)), near = 1.0 - smoothstep(.0022, .007, px);
+      vec2 fibre = vec2(cloudy(vec3(q * 13.0, l * .7), foot + 2.2).g, cloudy(vec3(q.yx * 37.0, l * 1.9), foot + 3.6).b);
+      float tone = 1.0 + ((.42 - late) * .26 * (.3 + each)) * near + (fibre.x - .5) * .5 + (fibre.y - .5) * .26 + (far - .5) * .25;
+      albedo = B.rgb * pow(vec3(max(tone, .25)), vec3(1.0, 1.18, 1.42)); rough = C.x + C.y * fibre.x + .05 * late;
+      bump = (vec3(fibre.y, fibre.x, fibre.y) - .5) * .05 * near; bump[k] = 0.0;
+    } else if (m == WALL) {
+      // rolled on: a skin like an orange's
+      vec3 skin = cloudy(odd * 6.1, foot + 2.6).rgb; bump = (skin - .5) * .11 * (1.0 - smoothstep(.0015, .006, px));
+      albedo = B.rgb * (1.0 + (blotch.x - .5) * .05); rough = C.x;
+    } else if (m == TILE) {
+      float cloud = cloudy(odd * .8, foot - .3).r, grit = cloudy(odd * 5.3, foot + 2.4).g;
+      albedo = B.rgb * (1.0 + (cloud - .5) * .17 + (grit - .5) * .12 + (rand - .5) * .04); rough = C.x + C.y * cloud; bump = (fine - .5) * .01;
+    } else { albedo = B.rgb; rough = C.x + C.y * fine.r; bump = (fine - .5) * (m == CHROME ? .03 : .008); }
   } else {
     vec3 at = p;
     bool clay = m == ROOF_TILE && (abs(rn.y) < 0.35 || abs(rn.y) > 0.94);
@@ -261,6 +335,14 @@ void main() {
     if (m == BRICKWORK) { c = mix(vec3(luma(c)), c, 0.75); c = mix(vec3(1), c, 0.8); }
     if (m == METAL || m == GLOW || m == FOLIAGE || m == RUBBER || m == FABRIC || m == RENDER) c = mix(vec3(1), c, 0.35);
     albedo = B.rgb * c; rough = C.x + C.y * s.rough; bump = s.bump * A.z;
+    if (m == FABRIC) {
+      // threads over and under each other, and the unevenness of cloth that is used
+      vec3 r = abs(rn); vec2 u = (r.x > max(r.y, r.z) ? p.zy : r.y > r.z ? p.xz : p.xy) / .0055, g = fract(u) - .5; float px = exp2(foot) / 64.0, near = 1.0 - smoothstep(.0009, .0032, px), over = mod(floor(u.x) + floor(u.y), 2.0);
+      float yarn = over > .5 ? cos(g.y * 3.0) : cos(g.x * 3.0); vec2 lean = over > .5 ? vec2(g.x * .3, g.y) : vec2(g.x, g.y * .3);
+      bump += (r.x > max(r.y, r.z) ? vec3(0, lean.y, lean.x) : r.y > r.z ? vec3(lean.x, 0, lean.y) : vec3(lean, 0)) * .75 * near;
+      vec3 worn = cloudy(odd * 2.3, foot + 1.2).rgb; bump += (worn - .5) * .16;
+      albedo *= mix(1.0, .74 + .4 * yarn, near) * (.93 + .14 * worn.g);
+    }
     if (clay) albedo *= mix(vec3(.62, .66, .72), vec3(1.25, 1.2, 1.15), rand);
     if (m == BRICK) albedo *= mix(vec3(.62, .58, .6), vec3(1.25, 1.3, 1.3), rand);
     if (m == FOLIAGE) {
@@ -289,20 +371,29 @@ void main() {
   if (sunColor.g > 0.02 && (side > 0.0 || thin)) sun = sunlight(p, thin && side < 0.0 ? -rn : rn);
   vec3 direct = sunColor * sun * max(nl, 0.0) * (diffuse / PI + ggx(n, v, sunDir, a2, f0));
   if (thin) direct += sunColor * sun * max(-nl, 0.0) * diffuse * vec3(1.3, 1.3, .6) * 0.6 / PI;
-  if (grow > 0.0) for (int k = 0; k < lamps; k++) {
+  int grid; float room = roomAt(p, grid);
+  if (grow > 0.0 && room < 1.0) for (int k = 0; k < lamps; k++) {
     vec3 l = lampAt[k].xyz - p; float d2 = dot(l, l), R = lampAt[k].w;
     if (d2 > R * R) continue;
-    float q = d2 / (R * R), fall = (1.0 - q) * (1.0 - q) / (d2 + 0.25), c = dot(n, l) / sqrt(d2 + 1e-4);
+    float q = d2 / (R * R), fall = (1.0 - q) * (1.0 - q) / (d2 + 0.25) * (1.0 - room), c = dot(n, l) / sqrt(d2 + 1e-4);
     direct += lampColor[k] * grow * fall * diffuse * (thin ? abs(c) * 0.8 : saturate(c * 0.9 + 0.1));
   }
   vec4 open = openAt(p, rn);
   float vis = openTo(open, rn), vao = vAo;
   vis += (1.0 - vis) * 0.5 * openAt(p + rn * openCell * 9.0, rn).w * (1.0 - smoothstep(0.1, 0.5, open.w));
   if (m == FOLIAGE) { vis = mix(vis, 1.0, 0.4); vao = sqrt(vao); direct += sunColor * diffuse * vec3(.015, .017, .008); }
-  vec3 ambient = irradiance(n) * diffuse / PI * vis;
+  // a ceiling faces the floor of its room, not the ground outside: it gets back what comes in through the windows
+  float bounce = saturate(-rn.y) * (1.0 - smoothstep(0.1, 0.4, open.w));
+  vec3 ambient = mix(irradiance(n), irradiance(vec3(n.x, 0.25, n.z)) * vec3(1.9, 1.76, 1.58), bounce) * diffuse / PI * vis;
   if (thin) ambient = mix(ambient, irradiance(-n) * diffuse / PI * vis, 0.4);
-  float nv = saturate(dot(n, v)); vec3 r = reflect(-v, n);
-  ambient += envAt(r, r2) * envBrdf(f0, r2, nv) * saturate(1.0 + dot(r, rn) * 3.0) * openTo(open, r);
+  float nv = saturate(dot(n, v)); vec3 r = reflect(-v, n), shine = envBrdf(f0, r2, nv) * saturate(1.0 + dot(r, rn) * 3.0);
+  ambient += envAt(r, r2) * shine * openTo(open, r);
+  if (room > 0.0) {
+    Bounce b = around(p, rn, grid);
+    vec3 soft = b.c * share(b.way, n) * diffuse; if (thin) soft = mix(soft, b.c * share(b.way, -n) * diffuse, 0.4);
+    if (m == FABRIC) soft *= 1.0 + 0.7 * pow(1.0 - nv, 3.0); // fluff catches light at the rim
+    ambient = mix(ambient, soft + mirrored(p, r, r2, b.c, b.way) * shine * mix(.6, 1.0, metal), room);
+  }
   ambient *= vao;
   if (m == GLOW) direct += linear * (0.35 + 2.4 * grow);
   float T = exp(-dist * haze); vec3 air = hazeAt(-v) * (1.0 - T) * mix(1.0, 0.3, eve);
@@ -310,11 +401,16 @@ void main() {
   // evening: light in every window of the house, in some of the neighbours', none in cars
   float lit = p.x > -6.4 && p.x < 6.4 && p.z < 7.0 && p.z > -12.0 ? 1.0 : p.y < 1.75 && p.z > 2.6 && p.z < 18.0 ? 0.0 : step(0.52, rand) * 0.8;
   float fres = 0.04 + 0.96 * pow(1.0 - nv, 5.0), both = 2.0 * fres / (1.0 + fres), through = (1.0 - both) * 0.72, dirt = 0.03;
-  vec3 shine = envAt(r, r2) * both + sunColor * sun * max(nl, 0.0) * ggx(n, v, sunDir, max(a2, 0.0004), vec3(0.04));
-  shine += (direct + ambient) * dirt + vec3(1.0, .55, .22) * grow * 0.07 * lit; through *= 1.0 - dirt;
-  color = vec4(shown(shine * T + air), through * T);
+  // inside a building a pane mirrors the room, not the sky
+  vec3 seen = envAt(r, r2), hither = p + r * 0.3; int here; float inside = roomAt(hither, here);
+  if (inside > 0.0) { Bounce b = around(hither, r, here); seen = mix(seen, mirrored(hither, r, r2, b.c, b.way), inside); }
+  vec3 gleam = seen * both + sunColor * sun * max(nl, 0.0) * ggx(n, v, sunDir, max(a2, 0.0004), vec3(0.04));
+  int own; if (roomAt(eye, own) > 0.0) lit = 0.0; // from inside there is no lit room behind the pane
+  gleam += (direct + ambient) * dirt + vec3(1.0, .55, .22) * grow * 0.07 * lit; through *= 1.0 - dirt;
+  color = vec4(shown(gleam * T + air), through * T);
 #else
-  color = vec4(shown((direct + ambient) * T + air), 1);
+  // how much of it the corners may darken
+  color = vec4(shown((direct + ambient) * T + air), T * (1.0 - 0.45 * room) * luma(ambient) / max(luma(ambient + direct), 1e-5));
 #endif
 }`;
 
@@ -344,5 +440,77 @@ void main() {
   c = mix(c, groundColor * mix(exposure.x, exposure.y, eve) * 0.6 + low * 0.35, smoothstep(-0.02, -0.35, d.y));
   vec3 s = shown(c); vec2 at = (ndc - vec2(0.0, 0.2)) * vec2(0.75, 0.8);
   s = mix(s, mix(mix(vec3(.875, .905, .90), vec3(.69, .755, .755), smoothstep(0.0, 1.3, length(at))), mix(vec3(.30, .355, .47), vec3(.105, .13, .20), smoothstep(0.0, 1.3, length(at))), eve), cut);
-  color = vec4(s, 1);
+  color = vec4(s, 0);
+}`;
+
+
+/* ----- the finished picture: corners where things meet, light that spills from bright places ----- */
+export const FULL_VERTEX = /* glsl */ `out vec2 at01; void main() { at01 = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+const AHEAD = /* glsl */ `
+precision highp float; precision highp sampler2D;
+#define PI 3.14159265
+in vec2 at01; out vec4 color; uniform vec2 near, lens; // near and far, half width and height of the picture at one metre
+float metres(float d) { return near.x * near.y / (near.y - d * (near.y - near.x)); }
+`;
+/** Distances at half size. */
+export const SHRINK = /* glsl */ `${AHEAD}
+uniform sampler2D depth;
+void main() { ivec2 p = ivec2(gl_FragCoord.xy) * 2, top = textureSize(depth, 0) - 1; float d = 1.0; for (int k = 0; k < 4; k++) d = min(d, texelFetch(depth, min(p + ivec2(k & 1, k >> 1), top), 0).r); color = vec4(d >= 1.0 ? 1e6 : metres(d), 0, 0, 1); }`;
+/** How open every place is to what stands around it (GTAO after Jimenez et al.). */
+export const OCCLUDE = /* glsl */ `${AHEAD}
+uniform sampler2D src;
+const float RADIUS = 1.1;
+float at0(ivec2 p) { return texelFetch(src, clamp(p, ivec2(0), textureSize(src, 0) - 1), 0).r; }
+vec3 at(vec2 p, float z, vec2 size) { return vec3(((p + 0.5) / size * 2.0 - 1.0) * lens, -1.0) * z; }
+void main() {
+  vec2 size = vec2(textureSize(src, 0)); ivec2 p = ivec2(gl_FragCoord.xy); vec2 c = vec2(p); float z = at0(p);
+  if (z > 400.0) { color = vec4(1); return; }
+  vec3 P = at(c, z, size); float l = at0(p - ivec2(1, 0)), r = at0(p + ivec2(1, 0)), b = at0(p - ivec2(0, 1)), t = at0(p + ivec2(0, 1));
+  vec3 ex = abs(r - z) < abs(l - z) ? at(c + vec2(1, 0), r, size) - P : P - at(c - vec2(1, 0), l, size), ey = abs(t - z) < abs(b - z) ? at(c + vec2(0, 1), t, size) - P : P - at(c - vec2(0, 1), b, size);
+  vec3 n = normalize(cross(ex, ey)), v = normalize(-P); if (dot(n, v) < 0.0) n = -n;
+  float pixels = min(RADIUS / z * size.y / (2.0 * lens.y), size.y * 0.3); int cell = (p.x & 3) * 4 + (p.y & 3);
+  float turn = (float((cell * 7 + 3) % 16) + 0.5) / 16.0, jitter = (float((cell * 11 + 5) % 16) + 0.5) / 16.0, seen = 0.0;
+  for (int s = 0; s < SLICES; s++) {
+    float phi = (float(s) + turn) / float(SLICES) * PI; vec3 dir = vec3(cos(phi), sin(phi), 0), od = dir - dot(dir, v) * v, axis = normalize(cross(od, v)), pn = n - axis * dot(n, axis);
+    float len = length(pn), cosN = clamp(dot(pn, v) / len, 0.0, 1.0), g = sign(dot(od, pn)) * acos(cosN); vec2 low = vec2(cos(g + PI / 2.0), cos(g - PI / 2.0)), h = low;
+    for (int k = 0; k < STEPS; k++) {
+      float q = (float(k) + jitter) / float(STEPS); vec2 o = round(dir.xy * max(q * q * pixels, float(k) + 1.0));
+      vec3 da = at(c + o, at0(p + ivec2(o)), size) - P, db = at(c - o, at0(p - ivec2(o)), size) - P; float la = length(da), lb = length(db);
+      h.x = max(h.x, mix(low.x, dot(da / la, v), clamp(2.0 - 2.0 * la / RADIUS, 0.0, 1.0))); h.y = max(h.y, mix(low.y, dot(db / lb, v), clamp(2.0 - 2.0 * lb / RADIUS, 0.0, 1.0)));
+    }
+    float h0 = -acos(clamp(h.y, -1.0, 1.0)), h1 = acos(clamp(h.x, -1.0, 1.0));
+    seen += len * ((cosN + 2.0 * h0 * sin(g) - cos(2.0 * h0 - g)) + (cosN + 2.0 * h1 * sin(g) - cos(2.0 * h1 - g))) / 4.0;
+  }
+  color = vec4(clamp(seen / float(SLICES), 0.0, 1.0));
+}`;
+/** Evens out the grain, but not across edges. */
+export const EVEN = /* glsl */ `${AHEAD}
+uniform sampler2D src, ao; uniform int stride;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy), top = textureSize(ao, 0) - 1; float z = texelFetch(src, p, 0).r, s = 0.0, w = 0.0;
+  float gx = texelFetch(src, min(p + ivec2(1, 0), top), 0).r - z, hx = z - texelFetch(src, max(p - ivec2(1, 0), ivec2(0)), 0).r, gy = texelFetch(src, min(p + ivec2(0, 1), top), 0).r - z, hy = z - texelFetch(src, max(p - ivec2(0, 1), ivec2(0)), 0).r;
+  vec2 slope = vec2(abs(gx) < abs(hx) ? gx : hx, abs(gy) < abs(hy) ? gy : hy);
+  for (int y = -2; y <= 3 - stride; y++) for (int x = -2; x <= 3 - stride; x++) { ivec2 i = ivec2(x, y) * stride, q = clamp(p + i, ivec2(0), top); float e = texelFetch(src, q, 0).r - z - dot(slope, vec2(i)), k = exp(-abs(e) / (0.004 * z + 0.012)); s += texelFetch(ao, q, 0).r * k; w += k; }
+  color = vec4(s / max(w, 1e-4));
+}`;
+/** What is bright, blurred: each step halves the picture. */
+export const SPILL = /* glsl */ `
+precision highp float; in vec2 at01; out vec4 color; uniform sampler2D src; uniform float first;
+void main() {
+  vec2 e = 1.0 / vec2(textureSize(src, 0)); vec3 c = vec3(0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 q = texture(src, at01 + vec2(x, y) * e * 1.6).rgb; if (first > 0.5) q *= smoothstep(0.72, 1.0, max(q.r, max(q.g, q.b))); c += q * float((2 - abs(x)) * (2 - abs(y))) / 16.0; }
+  color = vec4(c, 1);
+}`;
+export const FINISH = /* glsl */ `${AHEAD}
+uniform sampler2D picture, depth, src, ao, spillA, spillB; uniform float strength;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy), top = textureSize(src, 0) - 1; vec4 c = texelFetch(picture, p, 0); float a = 1.0;
+  if (c.a > 0.004) {
+    float d = texelFetch(depth, p, 0).r, z = metres(d), s = 0.0, w = 0.0; vec2 h = (vec2(p) - 0.5) * 0.5, b = floor(h), t = h - b;
+    for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1), q = clamp(ivec2(b) + o, ivec2(0), top); float g = ((o.x == 1 ? t.x : 1.0 - t.x) * (o.y == 1 ? t.y : 1.0 - t.y) + 0.02) / (abs(texelFetch(src, q, 0).r - z) / z + 0.002); s += texelFetch(ao, q, 0).r * g; w += g; }
+    a = s / w; a = mix(1.0, a, c.a * strength);
+  }
+  // pale things throw light back into their corners, in their own colour; the picture is no longer linear, hence the root
+  vec3 o = c.rgb * pow(vec3(a), mix(vec3(1.0), vec3(0.62), c.rgb)), glow = texture(spillA, at01).rgb * 0.5 + texture(spillB, at01).rgb * 0.5;
+  color = vec4(1.0 - (1.0 - o) * (1.0 - glow * 0.16), 1.0);
 }`;

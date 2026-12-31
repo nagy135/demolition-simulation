@@ -1,4 +1,5 @@
 import { FLAG, MAT } from '../contracts'
+import { CELL, ROOMS, SIZE } from '../light'
 
 const constants = Object.entries(MAT).map(([k, v]) => `const ${k} = ${v}u;`).join('\n')
 
@@ -18,7 +19,7 @@ struct Frame {
   ground: vec3f, exposure: f32,
   size: vec2f, tan: vec2f,
   fwd: vec3f, flashes: f32,
-  skyRows: f32, dust: f32, shadows: f32, pad1: f32,
+  skyRows: f32, dust: f32, shadows: f32, rooms: f32,
   sh: array<vec4f, 9>,
   flash: array<vec4f, 16>,
   openLo: vec3f, openCell: f32, openDims: vec3f, pad2: f32,
@@ -87,6 +88,7 @@ struct DustBox { lo: vec3f, cell: f32, dims: vec3f, scale: f32 }
 @group(0) @binding(19) var<storage, read> chipLook: array<u32>;
 @group(0) @binding(21) var cloudy: sampler;
 @group(0) @binding(20) var openness: texture_3d<f32>;
+@group(0) @binding(22) var rooms: texture_3d<f32>;
 struct ChipPose { pos: vec3f, size: f32, q: vec4f }
 @group(1) @binding(0) var notes: texture_multisampled_2d<u32>;
 @group(1) @binding(1) var tints: texture_multisampled_2d<f32>;
@@ -177,6 +179,11 @@ fn material(m: u32, broken: bool) -> Mat {
     case PEBBLE: { return Mat(3, 1.0 / 1.05, vec3f(.36, .325, .28), 1.15, vec2f(.35, .6), 0, .6); }
     case LITTER: { return Mat(14, 1.0 / 1.6, vec3f(.17, .115, .065), 1.3, vec2f(.6, .4), 0, 1.0); }
     case ROAD_PAINT: { return Mat(9, 1.0 / 4.0, vec3f(.72, .72, .69), .7, vec2f(.4, .5), 0, .8); }
+    case WALL: { return Mat(1, 1.0, vec3f(.83, .82, .80), 0, vec2f(.80, .10), 0, .05); }
+    case GRAIN_X, GRAIN_Y, GRAIN_Z: { return Mat(1, 1.0, vec3f(.46, .315, .19), 0, vec2f(.34, .20), 0, 0); }
+    case CHROME: { return Mat(1, 1.0, vec3f(.80, .80, .79), 0, vec2f(.12, .16), 1, 0); }
+    case GLAZE: { return Mat(1, 1.0, vec3f(.84, .84, .835), 0, vec2f(.10, .10), 0, 0); }
+    case TILE: { return Mat(1, 1.0, vec3f(.78, .775, .76), 0, vec2f(.20, .16), 0, 0); }
     default: { return Mat(4, 1.0 / 1.2, vec3f(.48, .455, .41), 1.0, vec2f(.6, .4), 0, .7); }
   }
 }
@@ -289,6 +296,40 @@ fn ggx(n: vec3f, v: vec3f, l: vec3f, a2: f32, f0: vec3f) -> vec3f {
   return (f0 + (1.0 - f0) * pow(1.0 - saturate(dot(v, h)), 5.0)) * min(a2 / (PI * d * d) * vis, 60.0);
 }
 
+/** How far inside the rooms of the standing house a place is; y: which of the two grids holds it. As in house/shaders.js. */
+fn roomAt(p: vec3f) -> vec2f {
+  let a = p - vec3f(-5.03, 6.72, -11.2); let b = vec3f(5.03, 12.9, -.2) - p;
+  if (a.x > 0.0 && a.y > 0.0 && a.z > 0.0 && b.x > 0.0 && b.z > 0.0) {
+    var d = min(min(a.x, a.z), min(b.x, b.z));
+    d = min(d, 9.95 + min(3.38 - .7333 * (p.z + 4.5), 3.505 + .32 * (p.z + 4.5)) - p.y);
+    if (p.z < -8.8) { d = min(d, max(p.z + 8.86, p.x - select(.1, 2.3, p.y > 9.75))); }
+    return vec2f(saturate(d * 14.0), 0);
+  }
+  let e = p - vec3f(-10.29, .9, -3.17); let g = vec3f(-7.09, 0, 7.97) - p;
+  return vec2f(saturate(min(min(min(e.x, e.y), min(g.x, g.z)), min(e.z, 3.655 + (p.x + 10.32) * .2569 - p.y)) * 14.0), 1);
+}
+struct Bounce { c: vec3f, way: vec3f }
+/** Light around a place on a surface. Points of the grid behind the surface belong to the next room. */
+fn gather(p: vec3f, n: vec3f, second: bool) -> Bounce {
+  let lo = select(vec3f(${ROOMS[0].lo.join(', ')}), vec3f(${ROOMS[1].lo.join(', ')}), second); let dims = select(vec3f(${ROOMS[0].n.join(', ')}), vec3f(${ROOMS[1].n.join(', ')}), second);
+  let g = clamp((p - lo) / ${CELL}, vec3f(0.001), dims - 1.001); let c = floor(g); let t = g - c;
+  let base = vec3i(c) + vec3i(0, 0, select(0, ${ROOMS[1].from}, second));
+  var col = vec3f(0); var way = vec3f(0); var w = 0.0; var bright = 0.0;
+  for (var k = 0; k < 8; k++) {
+    let i = vec3i(k & 1, (k >> 1u) & 1, k >> 2u); let o = vec3f(i); let q = mix(1.0 - t, t, o);
+    let a = textureLoad(rooms, base + i, 0); let b = textureLoad(rooms, base + i + vec3i(0, 0, ${SIZE[2]}), 0);
+    let m0 = (q.x * q.y * q.z + 0.001) * (0.002 + smoothstep(-0.05, 0.06, dot(o - t, n) * ${CELL})) * a.a;
+    let m = m0 * exp2((a.b * 65280.0 + b.a * 255.0) / 65535.0 * 16.0 - 13.0); let tone = vec3f(a.rg, max(1.0 - a.r - a.g, 0.0));
+    col += tone / max(luma(tone), 1e-3) * m; way += (b.rgb * 2.0 - 1.0) * m; bright += m; w += m0;
+  }
+  return Bounce(col / max(w, 1e-9), way / max(bright, 1e-9));
+}
+/** What of it a surface facing n gets. */
+fn share(way: vec3f, n: vec3f) -> f32 {
+  let l = clamp(length(way), 1e-3, 0.97); let p = 1.0 + 2.0 * l; let a = (1.0 - l) / (1.0 + l);
+  return a + (1.0 - a) * (p + 1.0) * pow(saturate(0.5 + 0.5 * dot(way, n) / l), p);
+}
+
 /** A place on a surface. */
 struct Hit {
   world: vec3f, rn: vec3f, tint: vec3f, vao: f32,
@@ -363,6 +404,31 @@ fn light(i: Hit) -> vec4f {
     let lean = select(vec2f(0), sign(off - 0.5) * (1.0 - smoothstep(vec2f(wide), vec2f(wide + 0.004), edge)), px < 0.012) * (1.0 - away);
     let U = select(select(vec3f(1, 0, 0), vec3f(0, 0, 1), r.x > r.z), vec3f(1, 0, 0), flat1); let W = select(vec3f(0, 1, 0), vec3f(0, 0, 1), flat1);
     bump = s.bump * 0.7 + (U * lean.x + W * lean.y) * 0.45;
+  } else if (m >= WALL) {
+    // things in rooms: their patterns are drawn, not photographed. The house page draws the same (house/shaders.js)
+    let px = exp2(foot) / 64.0;
+    albedo = mat.base; rough = mat.rough.x + mat.rough.y * fine.r;
+    if (m == GRAIN_X || m == GRAIN_Y || m == GRAIN_Z) {
+      // sawn from one trunk: the rings are layers that wander along the grain, fibres and pores run with it
+      let k = m - GRAIN_X; let l = p[k];
+      let q2 = select(select(p.xy, p.xz, k == 1u), p.yz, k == 0u) + vec2f(3.7, 1.9) * rand;
+      let far = textureSampleLevel(noise, cloudy, vec3f(q2 * .62, l * .13 + rand), max(foot - .7, 0.0)).r;
+      let ring = (q2.x * .8 + q2.y * 1.05 + (far - .5) * .34 + (blotch.x - .5) * .05) / .013;
+      let t = fract(ring); let each = hash1(u32(i32(floor(ring)) + 40000));
+      let late = smoothstep(.15, .9, t) * (1.0 - smoothstep(.93, 1.0, t)); let near = 1.0 - smoothstep(.0022, .007, px);
+      let fibre = vec2f(textureSampleLevel(noise, cloudy, vec3f(q2 * 13.0, l * .7), max(foot + 2.2, 0.0)).g, textureSampleLevel(noise, cloudy, vec3f(q2.yx * 37.0, l * 1.9), max(foot + 3.6, 0.0)).b);
+      let tone = 1.0 + (.42 - late) * .26 * (.3 + each) * near + (fibre.x - .5) * .5 + (fibre.y - .5) * .26 + (far - .5) * .25;
+      albedo *= pow(vec3f(max(tone, .25)), vec3f(1.0, 1.18, 1.42)); rough = mat.rough.x + mat.rough.y * fibre.x + .05 * late;
+      bump = (vec3f(fibre.y, fibre.x, fibre.y) - .5) * .05 * near; bump[k] = 0.0;
+    } else if (m == WALL) {
+      // rolled on: a skin like an orange's
+      let skin = textureSampleLevel(noise, cloudy, odd * 6.1, max(foot + 2.6, 0.0)).rgb;
+      bump = (skin - .5) * .11 * (1.0 - smoothstep(.0015, .006, px)); rough = mat.rough.x;
+    } else if (m == TILE) {
+      let cloud = textureSampleLevel(noise, cloudy, odd * .8, max(foot - .3, 0.0)).r; let speck = textureSampleLevel(noise, cloudy, odd * 5.3, max(foot + 2.4, 0.0)).g;
+      albedo *= 1.0 + (cloud - .5) * .17 + (speck - .5) * .12 + (rand - .5) * .04; rough = mat.rough.x + mat.rough.y * cloud; bump = (fine - .5) * .01;
+    } else { bump = (fine - .5) * select(.008, .03, m == CHROME); }
+    if (broken) { bump += (fine - 0.5) * 0.9; rough = 0.95; metal = 0; if (m == WALL) { albedo = vec3f(.45, .42, .38); } }
   } else {
     var at = p;
     // buildings that fall have real tiles; chimney pots and ridges are single pieces of clay, too
@@ -385,6 +451,16 @@ fn light(i: Hit) -> vec4f {
     albedo = mat.base * c;
     rough = mat.rough.x + mat.rough.y * s.rough;
     bump = s.bump * mat.bump;
+    if (m == FABRIC) {
+      // threads over and under each other, and the unevenness of cloth that is used
+      let r = abs(rn); let sideways = r.x > max(r.y, r.z); let lying = !sideways && r.y > r.z;
+      let u = select(select(p.xy, p.xz, lying), p.zy, sideways) / .0055; let g = fract(u) - .5; let px = exp2(foot) / 64.0;
+      let near = 1.0 - smoothstep(.0009, .0032, px); let sum = floor(u.x) + floor(u.y); let over = sum - 2.0 * floor(sum * .5) > .5;
+      let yarn = select(cos(g.x * 3.0), cos(g.y * 3.0), over); let lean = select(vec2f(g.x, g.y * .3), vec2f(g.x * .3, g.y), over);
+      bump += select(select(vec3f(lean, 0), vec3f(lean.x, 0, lean.y), lying), vec3f(0, lean.y, lean.x), sideways) * .75 * near;
+      let worn = textureSampleLevel(noise, cloudy, odd * 2.3, max(foot + 1.2, 0.0)).rgb; bump += (worn - .5) * .16;
+      albedo *= mix(1.0, .74 + .4 * yarn, near) * (.93 + .14 * worn.g);
+    }
     if (broken) { bump = bump * 1.5 + (fine - 0.5) * 0.9; rough = 0.95; albedo *= 1.15; }
     if (clay) { albedo *= mix(vec3f(.62, .66, .72), vec3f(1.25, 1.2, 1.15), rand); }
     if (m == BRICK) { albedo *= mix(vec3f(.62, .58, .6), vec3f(1.25, 1.3, 1.3), rand) ; }
@@ -416,7 +492,8 @@ fn light(i: Hit) -> vec4f {
     let line = F.fallLine.zw - F.fallLine.xy; let off = i.world.xz - F.fallLine.xy;
     let far = length(off - line * saturate(dot(off, line) / max(dot(line, line), 0.01)));
     let since = (F.time - F.fallout.y - far / 12.0) / F.fallout.w;
-    let much = F.fallout.x * exp(-far * far / (F.fallout.z * F.fallout.z)) * smoothstep(0.0, 1.0, since);
+    var much = F.fallout.x * exp(-far * far / (F.fallout.z * F.fallout.z)) * smoothstep(0.0, 1.0, since);
+    if (much > 0.004) { much *= smoothstep(0.02, 0.12, openAt(i.world, ng).w); } // none of it in a room
     if (much > 0.004) {
       coat = max(coat, much * mix(0.3, 1.0, saturate(ng.y * 1.3)) * (0.65 + 0.7 * blotch.y));
       let w = ODD * i.world;
@@ -472,12 +549,31 @@ fn light(i: Hit) -> vec4f {
   vis += (1.0 - vis) * 0.5 * openAt(i.world + ng * F.openCell * 9.0, ng).w * (1.0 - smoothstep(0.1, 0.5, open.w));
   // leaves pass the light on to each other
   if (m == FOLIAGE) { vis = mix(vis, 1.0, 0.4); vao = sqrt(vao); direct += F.sunColor * diffuse * vec3f(.015, .017, .008) * haze.x; }
-  var ambient = irradiance(n) * diffuse / PI * vis;
+  // a ceiling faces the floor of its room, not the ground outside: it gets back what comes in through the windows
+  let bounce = saturate(-ng.y) * (1.0 - smoothstep(0.1, 0.4, open.w));
+  var ambient = mix(irradiance(n), irradiance(vec3f(n.x, 0.25, n.z)) * vec3f(1.9, 1.76, 1.58), bounce) * diffuse / PI * vis;
   if (thin) { ambient = mix(ambient, irradiance(-n) * diffuse / PI * vis, 0.4); }
   let nv = saturate(dot(n, v));
   let r = reflect(-v, n);
   let mirror = envAt(r, r2) * envBrdf(f0, r2, nv) * saturate(1.0 + dot(r, ng) * 3.0) * openTo(open, r);
-  ambient = (ambient + mirror) * vao * haze.y;
+  ambient = ambient + mirror;
+  if (F.rooms > 0.0 && !i.chip) {
+    // light worked out for the house as it stood holds as long as a thing is in its place and the sky has not come in
+    let at = roomAt(p);
+    var kept = at.x * (1.0 - smoothstep(0.3, 0.6, open.w));
+    if (i.body != 0u) { kept *= 1.0 - smoothstep(0.01, 0.25, distance(pos, offset)); }
+    if (kept > 0.0) {
+      let b = gather(p, rn, at.y > 0.5); let all = luma(b.c) * F.exposure;
+      // the eye gets used to a dark room
+      let c = mix(vec3f(luma(b.c)), b.c, 0.6) * F.exposure * 0.42 * pow(max(all, 1e-3), -0.6);
+      var soft = c * share(b.way, normalize(rn + bump)) * diffuse;
+      if (thin) { soft = mix(soft, c * share(b.way, -rn) * diffuse, 0.4); }
+      let back = qinv(q, r);
+      let shine = c * clamp(1.0 + 2.2 * dot(b.way, back), 0.25, 3.5) * envBrdf(f0, r2, nv) * saturate(1.0 + dot(r, ng) * 3.0);
+      ambient = mix(ambient, soft + shine, kept);
+    }
+  }
+  ambient *= vao * haze.y;
   if (m == GLOW) { direct += i.tint * 2.5; }
 
   let T = exp(-dist * F.haze);
@@ -486,7 +582,16 @@ fn light(i: Hit) -> vec4f {
     // light through the pane, and the sky in it from both faces
     let fres = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
     let both = 2.0 * fres / (1.0 + fres);
-    var glow = envAt(r, r2) * both * haze.y + F.sunColor * sun * max(nl, 0.0) * ggx(n, v, F.sunDir, max(a2, 0.0004), vec3f(0.04));
+    // inside the house a pane mirrors the room, not the sky
+    var seen = envAt(r, r2) * haze.y;
+    if (F.rooms > 0.0) {
+      let hither = p + qinv(q, r) * 0.3; let at = roomAt(hither); let inside = at.x * (1.0 - smoothstep(0.3, 0.6, open.w));
+      if (inside > 0.0) {
+        let b = gather(hither, qinv(q, r), at.y > 0.5); let all = luma(b.c) * F.exposure;
+        seen = mix(seen, mix(vec3f(luma(b.c)), b.c, 0.6) * F.exposure * 0.42 * pow(max(all, 1e-3), -0.6), inside);
+      }
+    }
+    var glow = seen * both + F.sunColor * sun * max(nl, 0.0) * ggx(n, v, F.sunDir, max(a2, 0.0004), vec3f(0.04));
     var through = (1.0 - both) * 0.72;
     let dirt = saturate(coat * 0.6 + 0.03 + select(0.0, 0.35, broken));
     glow += (direct + ambient) * dirt;

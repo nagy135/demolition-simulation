@@ -7,6 +7,8 @@ export interface Template {
   name: string
   /** one short line for the menu */
   blurb: string
+  /** the pattern its moments are made for: it is chosen along with the film; without one any will do */
+  pattern?: string
   film: Film
 }
 
@@ -15,16 +17,24 @@ export interface Template {
 const shot = (at: number, eye: Vec3, target: Vec3, fov: number, time?: number): Point => ({ at, camera: { eye, target, fov }, ...(time === undefined ? {} : { time }) })
 /** The camera stays where it is while time goes on, or back: from which second of the film to which moment. */
 const still = ({ eye, target, fov }: Camera, ...times: [at: number, time: number][]) => times.map(([at, time]) => shot(at, [...eye], [...target], fov, time))
+/** At eye level, as on foot: where one stands, which way one looks (0 is towards the house, a quarter turn to the left is
+ *  a half π) and how far up or down. */
+const step = (at: number, x: number, y: number, z: number, yaw: number, pitch: number, time?: number, fov = 1.2): Point =>
+  // what it turns about is close to the eye, so that a turn doesn't swing it into a wall
+  shot(at, [x, y, z], [x - 0.2 * Math.cos(pitch) * Math.sin(yaw), y + 0.2 * Math.sin(pitch), z - 0.2 * Math.cos(pitch) * Math.cos(yaw)], fov, time)
 /** On or off at first, then the other way round at each of these seconds. */
 const switches = (on: boolean, ...at: number[]): Switch[] => [0, ...at].map((s, i) => ({ at: s, on: i % 2 ? !on : on }))
 /** The points give the speed, so that the line has nothing to add. */
 const film = (length: number, points: Point[], shown: Partial<Pick<Film, 'smoke' | 'charges'>> = {}): Film => ({ ...blank(length), points, ...shown })
 
-/** By scene. The charges of the house go off from 1.7 s on, those of its upper floor from 2.8 s on; at 9 s it lies there. */
+/** By scene. The first charges of the house go off at 1.7 s, and at 9 s it lies there. In between every pattern has moments of
+ *  its own. Straight down: the upper floor goes from 2.8 s on. Split in half: the cut runs from the ridge to the cellar until
+ *  1.95 s, the outer sides go from 2.2 to 2.8 s, then the rooms tear apart until 4.2 s while the halves lean outwards. */
 export const TEMPLATES: Record<string, Template[]> = {
   hillside: [
     {
       id: 'through',
+      pattern: 'drop',
       name: 'Through the explosion',
       blurb: 'In through the window, round to the garden, then back in time and once more without the smoke',
       film: film(42, [
@@ -53,6 +63,83 @@ export const TEMPLATES: Record<string, Template[]> = {
         // gone before time turns round: the house rises and falls again in clear air
         smoke: switches(true, 28.2),
       }),
+    },
+    {
+      id: 'split',
+      pattern: 'split',
+      name: 'Through the split',
+      blurb: 'The cut and the fall from outside, then back in time and into a bedroom while it tears apart',
+      film: film(54, [
+        // from the street to the middle of the front, where the charges show from the ridge to the cellar
+        shot(0, [12, 3, 24.6], [1.4, 5.1, 2.2], 0.86, 0.2),
+        shot(3.4, [-0.4, 9, 15.5], [-0.4, 7.6, -2], 0.86, 1.3),
+        shot(4.6, [-0.4, 9.2, 14.6], [-0.4, 7.7, -2], 0.86, 1.69),
+        // the cut runs down, in slow motion, then the outer sides go
+        shot(8, [-0.4, 9.6, 13.4], [-0.4, 7.7, -2], 0.86, 2),
+        shot(11, [-0.4, 10.2, 13.2], [-0.4, 7.7, -2.4], 0.88, 2.9),
+        // up over the gap while the halves lean apart, the chimney alone between them
+        shot(14.5, [-0.4, 15, 11.5], [-0.4, 7.4, -3], 0.9, 4.2),
+        shot(18.5, [-0.4, 19, 8.5], [-0.4, 6, -4], 0.9, 6),
+        // back to the front, where the smoke goes, and with it the time that has passed
+        shot(22, [-0.2, 13, 16], [-0.2, 6.4, -4], 0.92, 9),
+        shot(23.4, [-0.2, 12.8, 16], [-0.2, 6.4, -4], 0.92, 9.3),
+        shot(27.4, [-0.4, 10.4, 14.6], [-0.4, 7.4, -3], 0.9, 1.3),
+        shot(28.2, [-0.4, 10.3, 14.4], [-0.4, 7.4, -3], 0.9, 1.6),
+        // it falls once more in clear air. Not before all charges are through does the camera go in at the upper window
+        shot(31.6, [-0.9, 9.6, 11.5], [-0.9, 7.8, -3], 0.92, 2.35),
+        shot(33.8, [-1.95, 8.7, 4.6], [-2.4, 8, -3.4], 1, 2.85),
+        // through the middle of a pane, here and on the way out
+        shot(35.2, [-2.2, 8.5, 0.4], [-2.75, 7.95, -4.6], 1.15, 3),
+        shot(35.6, [-2.22, 8.5, -0.2], [-2.8, 7.95, -5], 1.2, 3.03),
+        shot(36.2, [-2.75, 8.5, -0.6], [-2.85, 7.9, -5], 1.25, 3.08),
+        // the wall behind the bed cracks, the door leaves its frame, the floor tilts
+        shot(42.2, [-2.9, 8.45, -0.8], [-2.7, 7.75, -5], 1.25, 3.95),
+        // out again before the ceiling comes down, and the rest from outside
+        shot(43, [-2.76, 8.2, 0], [-2.65, 7.6, -4.6], 1.2, 4.03),
+        shot(43.8, [-2.5, 8.4, 2.8], [-2.5, 7.7, -3], 1.05, 4.12),
+        shot(46, [-0.8, 11, 12.5], [-0.6, 7, -3.5], 0.92, 4.9),
+        shot(49, [-0.2, 12.8, 16], [-0.2, 6, -4], 0.92, 6.8),
+        shot(54, [-0.2, 12.8, 16], [-0.2, 5.8, -4], 0.92, 10.4),
+      ], {
+        charges: switches(false, 2.4, 4.7), // until the first ones go off
+        smoke: switches(true, 22.8), // gone before time turns round
+      }),
+    },
+    {
+      id: 'workshop',
+      name: 'Into the workshop',
+      blurb: 'On foot through the gate, past the mosaic into the pottery, and the house falls outside its window',
+      film: film(56, [
+        // from the street through the gate, up the steps and along the front of the house
+        step(0, 6.2, 1.64, 16, -0.05, 0.12, 0.1),
+        step(4, 6.7, 1.7, 9, 0, 0.12),
+        step(6.2, 6.7, 1.7, 6, 0, 0.12),
+        step(8.6, 6.7, 3.82, 2.9, 0.05, 0.05),
+        step(9.8, 6.55, 3.82, 1.5, 0.6, -0.04),
+        step(11.5, 5.2, 3.82, 0.85, 1.4, -0.08),
+        step(16.5, -4.6, 3.82, 0.78, 1.5, -0.1),
+        // down the passage to the mosaic, a look up the steps to the patio, then round to the white door
+        step(18.7, -6.0, 3.82, -0.3, 0.1, -0.12),
+        step(21, -6.15, 3.34, -2.25, 0.05, -0.1),
+        step(23.3, -6.5, 3.34, -2.6, 1.05, 0.02),
+        step(25.8, -7.5, 3.34, -2.68, 2.85, -0.1),
+        // over the threshold, down into the kitchen: sink, kiln, sea
+        step(28, -7.72, 3.34, -1.7, 3.35, -0.25),
+        step(30.2, -8.35, 3.2, -1.38, 3.5, -0.3),
+        step(32, -9.35, 2.62, -1.1, 3.85, -0.2),
+        step(34.2, -9.35, 2.62, 0.7, 4.7, -0.12),
+        step(36.6, -9.3, 2.62, 1.2, 5.9, -0.12),
+        step(38.4, -9.4, 2.62, 1.15, 7.1, -0.05),
+        step(40.4, -9.6, 2.75, 1.6, 8.9, 0),
+        // up to the studio, and to the window
+        step(42.4, -9.6, 3.5, 2.9, 9.55, -0.1),
+        step(44.6, -9.35, 3.5, 4.1, 10.1, -0.08, 1.2),
+        step(46.4, -8.6, 3.5, 4.1, 11.15, 0.02, 1.7),
+        // in slow motion until the cloud is at the panes
+        step(48, -7.85, 3.42, 4.05, 11.3, 0.1, 2.2, 1.3),
+        step(53, -7.8, 3.42, 4.05, 11.27, 0.07, 3.25, 1.3),
+        step(56, -7.8, 3.42, 4.05, 11.25, 0.06, 6, 1.3),
+      ], { charges: switches(false) }),
     },
   ],
 }

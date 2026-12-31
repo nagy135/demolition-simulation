@@ -34,9 +34,21 @@ export const leafy = (hex: number, flags = 0) => {
   return paint(MAT.FOLIAGE, (srgb(r / 0.2) << 16) | (srgb(g / 0.335) << 8) | srgb(b / 0.077), flags)
 }
 
+const along = (a: P2, b: P2): P2 => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l] }
+/** How far the end of a strip running along d moves for each metre to its side so that it meets the strip along e. */
+const mitre = (d: P2, e: P2) => Math.max(-2.5, Math.min(2.5, (d[1] * e[0] - d[0] * e[1]) / Math.max(0.1, 1 + d[0] * e[0] + d[1] * e[1])))
+/** The span of an outline at each z, for a bed with cut corners. */
+export const across = (ps: P2[], side: -1 | 1) => (z: number) => {
+  let x = -side * Infinity
+  ps.forEach((a, i) => { const b = ps[(i + 1) % ps.length], lo = Math.min(a[1], b[1]), hi = Math.max(a[1], b[1]), q = Math.max(lo, Math.min(hi, z)); if (Math.abs(q - z) > 1e-3) return; for (const v of hi - lo < 1e-6 ? [a[0], b[0]] : [mix(a[0], b[0], (q - a[1]) / (b[1] - a[1]))]) x = side < 0 ? Math.min(x, v) : Math.max(x, v) })
+  return x
+}
+
 export class Plot {
   /** whether birds sit in the cages */
   birds = true
+  /** Light the ceiling of the workshop gives back. The page of the house shows the same colour darker by day. */
+  ceiling = 0x282726
   constructor(public g: Geo, public r: Rand, public forest: Forest, /** share of the leaves and blades that are drawn */ public fine = 1) {}
 
   /** another mesh for what follows */
@@ -111,21 +123,35 @@ export class Plot {
     })
   }
 
-  /** Coping stones along a line given at the top of the wall. */
+  /** Wall of one height along a line with corners, mitred so that no wedge stays open where two parts meet. */
+  run(ps: P2[], foot: number, y: number, t: number, p: Paint) {
+    const g = this.g, h = t / 2, n = ps.length - 1
+    const line = (s: number): P2[] => ps.map((q, i) => { const [x, z] = i ? along(ps[i - 1], q) : along(q, ps[1]), k = i && i < n ? mitre([x, z], along(q, ps[i + 1])) : 0; return [q[0] + s * (-z + x * k), q[1] + s * (x + z * k)] })
+    const near = line(h), far = line(-h)
+    for (let i = 0; i < n; i++) {
+      const [a, b, c, d] = [near[i], near[i + 1], far[i + 1], far[i]]
+      g.quad(p, a[0], foot, a[1], b[0], foot, b[1], b[0], y, b[1], a[0], y, a[1], 0.6); g.quad(p, c[0], foot, c[1], d[0], foot, d[1], d[0], y, d[1], c[0], y, c[1], 0.6)
+      g.quad(p, a[0], y, a[1], b[0], y, b[1], c[0], y, c[1], d[0], y, d[1])
+      if (!i) g.quad(p, d[0], foot, d[1], a[0], foot, a[1], a[0], y, a[1], d[0], y, d[1], 0.6)
+      if (i + 1 === n) g.quad(p, b[0], foot, b[1], c[0], foot, c[1], c[0], y, c[1], b[0], y, b[1], 0.6)
+      const [q, e] = [ps[i], ps[i + 1]], L = Math.hypot(e[0] - q[0], e[1] - q[1]); g.at(q[0], 0, q[1], Math.atan2(q[1] - e[1], e[0] - q[0]), () => g.solid(0, foot, -h, L, y, h))
+    }
+  }
+
+  /** Coping stones along a line given at the top of the wall. Where it turns or changes its slope the stones are cut to a mitre. */
   cope(pts: Vec3[], w: number, t: number, p = C.coping, len = 0.9) {
-    const g = this.g
-    for (let i = 0; i + 1 < pts.length; i++) {
-      const [ax, ay, az] = pts[i], [bx, by, bz] = pts[i + 1], L = Math.hypot(bx - ax, by - ay, bz - az), l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / len))
-      const e = l < 1e-4 ? 0 : w / 2 * 0.99
-      // the stones of two parts overlap at the corner: every other part lies a hair higher
-      g.at(ax, ay + (i % 2) * 0.0025, az, Math.atan2(-(bz - az), bx - ax), () => {
+    const g = this.g, m = pts.length - 1, flat = (i: number): P2 => along([pts[i][0], pts[i][2]], [pts[i + 1][0], pts[i + 1][2]]), rise = (i: number) => Math.atan2(pts[i + 1][1] - pts[i][1], Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][2] - pts[i][2]))
+    for (let i = 0; i < m; i++) {
+      const [ax, ay, az] = pts[i], [bx, by, bz] = pts[i + 1], L = Math.hypot(bx - ax, by - ay, bz - az), n = Math.max(1, Math.round(L / len)), d = flat(i), s = rise(i)
+      const from = i ? [mitre(d, flat(i - 1)), Math.tan((s - rise(i - 1)) / 2)] : [0, 0], to = i + 1 < m ? [mitre(d, flat(i + 1)), -Math.tan((rise(i + 1) - s) / 2)] : [0, 0]
+      g.at(ax, ay, az, Math.atan2(-(bz - az), bx - ax), () => {
         for (let k = 0; k < n; k++) {
-          const a = (L * k) / n + (k ? 0.004 : i ? 0 : -0.02), b = (L * (k + 1)) / n - (k + 1 < n ? 0.004 : i + 2 < pts.length ? -e * 0.4 : -0.02), q = this.vary(p, 0.9, 1.03), c = 0.012
-          g.quad(q, a, 0, w / 2, b, 0, w / 2, b, t - c, w / 2, a, t - c, w / 2, 0.8, 0.8, 1); g.quad(q, b, 0, -w / 2, a, 0, -w / 2, a, t - c, -w / 2, b, t - c, -w / 2, 0.8, 0.8, 1)
-          g.quad(q, a, t - c, w / 2, b, t - c, w / 2, b, t, w / 2 - c, a, t, w / 2 - c); g.quad(q, b, t - c, -w / 2, a, t - c, -w / 2, a, t, -w / 2 + c, b, t, -w / 2 + c)
-          g.quad(q, a, t, w / 2 - c, b, t, w / 2 - c, b, t, -w / 2 + c, a, t, -w / 2 + c); g.quad(q, a, 0, -w / 2, b, 0, -w / 2, b, 0, w / 2, a, 0, w / 2, 0.6, 0.6, 0.6)
-          const end = (x: number): Vec3[] => [[x, 0, w / 2], [x, 0, -w / 2], [x, t - c, -w / 2], [x, t, -w / 2 + c], [x, t, w / 2 - c], [x, t - c, w / 2]]
-          g.poly(q, end(b)); g.poly(q, end(a).reverse())
+          const first = !k, last = k + 1 === n, x0 = (L * k) / n + (k ? 0.004 : i ? 0.001 : -0.02), x1 = (L * (k + 1)) / n - (last ? (i + 1 < m ? 0.001 : -0.02) : 0.004), q = this.vary(p, 0.9, 1.03), c = 0.012, h = w / 2
+          const A = (y: number, z: number): Vec3 => [first ? x0 + z * from[0] + y * from[1] : x0, y, z], B = (y: number, z: number): Vec3 => [last ? x1 + z * to[0] + y * to[1] : x1, y, z]
+          const side = (y: number, z: number, Y: number, Z: number, u = 1, v = 1) => { const [e, f, k, l] = [A(y, z), B(y, z), B(Y, Z), A(Y, Z)]; g.quad(q, ...e, ...f, ...k, ...l, u, u, v, v) }
+          side(0, h, t - c, h, 0.8); side(t - c, h, t, h - c); side(t, h - c, t, c - h); side(t, c - h, t - c, -h); side(t - c, -h, 0, -h, 1, 0.8); side(0, -h, 0, h, 0.6, 0.6)
+          const end = (x: (y: number, z: number) => Vec3): Vec3[] => [x(0, h), x(0, -h), x(t - c, -h), x(t, c - h), x(t, h - c), x(t - c, h)]
+          g.poly(q, end(B)); g.poly(q, end(A).reverse())
         }
       }, 1, Math.asin((by - ay) / (L || 1)))
     }
@@ -246,11 +272,13 @@ export class Plot {
     for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; g.quad(edge, ...low[i], ...low[j], ...c[j], ...c[i]) }
   }
   /** Ground over a rectangle, its height and look given by functions. */
-  field(x0: number, z0: number, x1: number, z1: number, h: (x: number, z: number) => number, p: Paint | ((x: number, z: number) => Paint), cell = 0.4, tone?: (x: number, z: number) => number) {
-    const n = Math.max(1, Math.ceil((x1 - x0) / cell - 0.01)), m = Math.max(1, Math.ceil((z1 - z0) / cell - 0.01)), P: Vec3[] = [], X = (i: number) => x0 + ((x1 - x0) * i) / n, Z = (j: number) => z1 - ((z1 - z0) * j) / m
-    for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) P.push([X(i), h(X(i), Z(j)), Z(j)])
+  field(x0: number | ((z: number) => number), z0: number, x1: number | ((z: number) => number), z1: number, h: (x: number, z: number) => number, p: Paint | ((x: number, z: number) => Paint), cell = 0.4, tone?: (x: number, z: number) => number) {
+    const m = Math.max(1, Math.ceil((z1 - z0) / cell - 0.01)), P: Vec3[] = [], Z = (j: number) => z1 - ((z1 - z0) * j) / m, at = (x: number | ((z: number) => number), j: number) => (typeof x === 'number' ? x : x(Z(j)))
+    let wide = 0; for (let j = 0; j <= m; j++) wide = Math.max(wide, at(x1, j) - at(x0, j))
+    const n = Math.max(1, Math.ceil(wide / cell - 0.01)), X = (i: number, j: number) => mix(at(x0, j), at(x1, j), i / n)
+    for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) P.push([X(i, j), h(X(i, j), Z(j)), Z(j)])
     this.g.rnd = 90
-    this.g.sheet(n + 1, m + 1, P, typeof p === 'function' ? (i, j) => p(X(i + 0.5), Z(j + 0.5)) : () => p, undefined, (i, j) => (tone ? tone(X(i), Z(j)) : 1) * (1 + 0.13 * noise(X(i) / 1.7, Z(j) / 1.7, 5) + 0.08 * noise(X(i) * 1.6, Z(j) * 1.6, 6)))
+    this.g.sheet(n + 1, m + 1, P, typeof p === 'function' ? (i, j) => p(X(i + 0.5, j + 0.5), Z(j + 0.5)) : () => p, undefined, (i, j) => { const x = X(i, j); return (tone ? tone(x, Z(j)) : 1) * (1 + 0.13 * noise(x / 1.7, Z(j) / 1.7, 5) + 0.08 * noise(x * 1.6, Z(j) * 1.6, 6)) })
   }
   /** Welded mesh fence with posts from a to b. */
   fence(a: Vec3, b: Vec3, h: number, p = C.green, o: { step?: number; cell?: number; caps?: Paint[]; posts?: number; /** 1 where another fence ends with a post */ first?: number } = {}) {
@@ -274,11 +302,11 @@ export class Plot {
     g.quad(trim, x0, y0, 0.03, x0, y0, -deep, x0, y1, -deep, x0, y1, 0.03, 0.95, 0.6, 0.55, 0.9); g.quad(trim, x1, y0, -deep, x1, y0, 0.03, x1, y1, 0.03, x1, y1, -deep, 0.6, 0.95, 0.9, 0.55)
     g.quad(trim, x0, y1, -deep, x1, y1, -deep, x1, y1, 0.03, x0, y1, 0.03, 0.45, 0.45, 0.8); g.quad(o.sill ?? trim, x0, y0, 0.03, x1, y0, 0.03, x1, y0, -deep, x0, y0, -deep, 1, 1, 0.7)
     g.box(o.sill ?? C.dark, x0 - 0.02, y0, -0.05, x1 + 0.02, y0 + 0.022, 0.07, F.ALL & ~F.NZ)
-    const z = -deep + 0.045, w = (x1 - x0) / sashes
-    for (const [a, b, c, d] of [[x0, y0, x0 + f, y1], [x1 - f, y0, x1, y1], [x0 + f, y0, x1 - f, y0 + f], [x0 + f, y1 - f, x1 - f, y1]]) g.box(frame, a, b, z - 0.05, c, d, z, F.PZ | F.PX | F.NX | F.PY | F.NY, 0.85)
+    const z = -deep + 0.045, w = (x1 - x0) / sashes, faces = F.PZ | F.PX | F.NX | F.PY | F.NY | (o.dark ? F.NZ : 0) // seen from inside as well
+    for (const [a, b, c, d] of [[x0, y0, x0 + f, y1], [x1 - f, y0, x1, y1], [x0 + f, y0, x1 - f, y0 + f], [x0 + f, y1 - f, x1 - f, y1]]) g.box(frame, a, b, z - 0.05, c, d, z, faces, 0.85)
     for (let i = 0; i < sashes; i++) {
       const a = x0 + i * w + (i ? 0.012 : f), b = x0 + (i + 1) * w - (i + 1 < sashes ? 0.012 : f), s = 0.05
-      for (const [p, q, u, v] of [[a, y0 + f, a + s, y1 - f], [b - s, y0 + f, b, y1 - f], [a + s, y0 + f, b - s, y0 + f + s], [a + s, y1 - f - s, b - s, y1 - f]]) g.box(frame, p, q, z - 0.04, u, v, z + 0.014, F.PZ | F.PX | F.NX | F.PY | F.NY, 0.85)
+      for (const [p, q, u, v] of [[a, y0 + f, a + s, y1 - f], [b - s, y0 + f, b, y1 - f], [a + s, y0 + f, b - s, y0 + f + s], [a + s, y1 - f - s, b - s, y1 - f]]) g.box(frame, p, q, z - 0.04, u, v, z + 0.014, faces, 0.85)
       for (let k = 1; k <= bars; k++) { const y = mix(y0 + f, y1 - f, k / (bars + 1)); g.box(frame, a + s, y - 0.011, z - 0.03, b - s, y + 0.011, z + 0.006, F.PZ | F.PY | F.NY, 0.85) }
       this.rnd(); g.quad(C.glass, a + s, y0 + f + s, z - 0.018, b - s, y0 + f + s, z - 0.018, b - s, y1 - f - s, z - 0.018, a + s, y1 - f - s, z - 0.018)
       if (o.curtain !== false && !o.dark) { const cw = (b - a) * span(this.r, 0.18, 0.5), left = i % 2 ? b - s - cw : a + s, lace = shade(paint(MAT.FABRIC, 0xf4efe6), span(this.r, 0.8, 1)); if (this.r() < 0.75) g.quad(lace, left, y0 + f + s, z - 0.09, left + cw, y0 + f + s, z - 0.09, left + cw, y1 - f - s, z - 0.09, left, y1 - f - s, z - 0.09, 0.7) }

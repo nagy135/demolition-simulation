@@ -3,14 +3,15 @@ import * as THREE from 'three';
 import A from 'virtual:assets';
 import { MAT } from '../src/contracts';
 import { rng } from '../src/math';
-import { DEPTH_FRAGMENT, DEPTH_VERTEX, FRAGMENT, SKY_FRAGMENT, SKY_VERTEX, VERTEX } from './shaders.js';
+import { MIRRORS, PANES, SIZE, spread } from '../src/light';
+import { EVEN, FINISH, FULL_VERTEX, OCCLUDE, SHRINK, SPILL, DEPTH_FRAGMENT, DEPTH_VERTEX, FRAGMENT, SKY_FRAGMENT, SKY_VERTEX, VERTEX } from './shaders.js';
 
 const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const EXPOSURE = 2.1;
-export const LAMPS = 18;
+export const LAMPS = 28;
 
-async function layers(list, color, aniso) {
-  const n = 512, data = new Uint8Array(n * n * 4 * list.length), c = document.createElement('canvas'); c.width = c.height = n;
+async function layers(list, color, aniso, n) {
+  const data = new Uint8Array(n * n * 4 * list.length), c = document.createElement('canvas'); c.width = c.height = n;
   const g = c.getContext('2d', { willReadFrequently: true });
   const maps = await Promise.all(list.map((s) => createImageBitmap(new Blob([bytes(s)], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })));
   maps.forEach((m, i) => { g.drawImage(m, 0, 0, n, n); data.set(g.getImageData(0, 0, n, n).data, i * n * n * 4); m.close(); });
@@ -52,11 +53,22 @@ async function picture(s) {
   return t;
 }
 
+/** Light in the rooms: its colour and where it comes from, for every state one behind the other. */
+async function rooms(states) {
+  const total = SIZE[0] * SIZE[1] * SIZE[2] * 4, color = new Uint8Array(total * states.length), way = new Uint8Array(total * states.length);
+  await Promise.all(states.map(async (s, i) => {
+    const raw = await new Response(new Blob([bytes(s)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    spread(new Uint8Array(raw), color, way, total * i);
+  }));
+  const make = (d) => { const t = new THREE.Data3DTexture(d, SIZE[0], SIZE[1], SIZE[2] * states.length); Object.assign(t, { format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, needsUpdate: true }); return t; };
+  return { color: make(color), way: make(way) };
+}
+
 export class Engine {
   static async create(renderer, lite) {
     const aniso = Math.min(lite ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
-    const [colors, normals, detailDay, detailEve] = await Promise.all([layers(A.colors, true, aniso), layers(A.normals, false, aniso), picture(A.day.detail), picture(A.evening.detail)]);
-    return new Engine(renderer, lite, { colors, normals, detailDay, detailEve });
+    const [colors, normals, detailDay, detailEve] = await Promise.all([layers(A.colors, true, aniso, lite ? 512 : 1024), layers(A.normals, false, aniso, lite ? 512 : 1024), picture(A.day.detail), picture(A.evening.detail)]), bounce = await rooms([A.light.day, A.light.evening]);
+    return new Engine(renderer, lite, { colors, normals, detailDay, detailEve, bounce });
   }
   constructor(renderer, lite, maps) {
     this.renderer = renderer; this.lite = lite;
@@ -71,9 +83,9 @@ export class Engine {
       openness: u(one), opennessCut: u(one), openLo: u(v3()), openDims: u(v3(1, 1, 1)), openCell: u(1), shadowMap: u(depth), shadowMatrix: u(new THREE.Matrix4()), shadowTexel: u(0.02),
       shDay: u(A.day.sh.map((s) => v3(...s))), shEve: u(A.evening.sh.map((s) => v3(...s))), eve: u(0), turnDay: u(0), turnEve: u(-1.33), haze: u(1 / 2600), gain: u(1), exposure: u(new THREE.Vector2(EXPOSURE, EXPOSURE * 0.36)),
       eye: u(v3()), sunDir: u(v3(0, 1, 0)), sunColor: u(v3(1, 1, 1)), size: u(new THREE.Vector2(1, 1)), cut: u(0), cutX: u(1e4), grow: u(0), lamps: u(0),
-      lampAt: u(Array.from({ length: LAMPS }, () => new THREE.Vector4())), lampColor: u(Array.from({ length: LAMPS }, () => v3())), unproject: u(new THREE.Matrix4()), rows: u(A.day.rows), groundColor: u(v3(0.2, 0.185, 0.16)),
+      lampAt: u(Array.from({ length: LAMPS }, () => new THREE.Vector4())), lampColor: u(Array.from({ length: LAMPS }, () => v3())), unproject: u(new THREE.Matrix4()), rows: u(A.day.rows), bounceColor: u(maps.bounce.color), bounceWay: u(maps.bounce.way), glassMap: u(null), glassMatrix: u(new THREE.Matrix4()), glassAt: u(new THREE.Vector4()), glassTall: u(v3()), paneAt: u(PANES.map((p) => new THREE.Vector4(p.axis, p.at, p.a, p.e))), paneTall: u(PANES.map((p) => v3(p.y0, p.y1, p.floor))), paneRoom: u(PANES.map((p) => new THREE.Vector4(...p.room))), groundColor: u(v3(0.2, 0.185, 0.16)),
     };
-    const fragment = FRAGMENT(A.means), make = (defines, o = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.uniforms, vertexShader: VERTEX, fragmentShader: fragment, defines: { LAMPS, TAPS: lite ? 6 : 12, ...(lite ? { LITE: 1 } : {}), ...defines }, ...o });
+    const fragment = FRAGMENT(A.means), make = (defines, o = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.uniforms, vertexShader: VERTEX, fragmentShader: fragment, defines: { LAMPS, PANES: PANES.length, TAPS: lite ? 6 : 12, ...(lite ? { LITE: 1 } : {}), ...defines }, ...o });
     const pane = { side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
     this.materials = { earth: make({ EARTH: 1 }), solid: make({ THIN: 1 }, { side: THREE.DoubleSide }), thin: make({ THIN: 1 }, { side: THREE.DoubleSide }), pane: make({ PANE: 1, THIN: 1 }, pane), solidCut: make({ CUT: 1 }), thinCut: make({ CUT: 1, THIN: 1 }, { side: THREE.DoubleSide }), paneCut: make({ CUT: 1, PANE: 1, THIN: 1 }, pane), cap: make({ CUT: 1, CAP: 1 }, { side: THREE.BackSide }) };
     this.depthMaterial = new THREE.ShaderMaterial({ vertexShader: DEPTH_VERTEX, fragmentShader: DEPTH_FRAGMENT, uniforms: { cutX: this.uniforms.cutX }, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 });
@@ -82,7 +94,30 @@ export class Engine {
     this.sky.frustumCulled = false; this.sky.renderOrder = 5; this.scene.add(this.sky);
     this.sunCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 240);
     this.parts = []; this.cutting = false; this.shadowDirty = true;
+    this.finishing(lite);
     this.light(0, 0);
+  }
+  /** Everything is drawn into a picture first; contact shadows and glow are added on the way to the screen. */
+  finishing(lite) {
+    const near = { value: new THREE.Vector2() }, lens = { value: new THREE.Vector2() }, u = (value = null) => ({ value });
+    const target = (o = {}) => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
+    const plain = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
+    const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+    const t = (this.targets = { picture: target({ depthBuffer: true, depthTexture: depth, samples: 4 }), far: target({ ...plain, type: THREE.FloatType, format: THREE.RedFormat }), rough: target({ ...plain, format: THREE.RedFormat }), ao: target({ ...plain, format: THREE.RedFormat }), even: target({ ...plain, format: THREE.RedFormat }), a: target(), b: target(), c: target(), d: target() });
+    const pass = (fragmentShader, uniforms, defines = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FULL_VERTEX, fragmentShader, defines, uniforms: { near, lens, ...uniforms }, depthTest: false, depthWrite: false });
+    const strength = u(1); this.lens = { near, lens, strength };
+    this.passes = [
+      [t.far, pass(SHRINK, { depth: u(depth) })], [t.rough, pass(OCCLUDE, { src: u(t.far.texture) }, lite ? { SLICES: 2, STEPS: 4 } : { SLICES: 3, STEPS: 6 })], [t.even, pass(EVEN, { src: u(t.far.texture), ao: u(t.rough.texture), stride: u(1) })], [t.ao, pass(EVEN, { src: u(t.far.texture), ao: u(t.even.texture), stride: u(2) })],
+      [t.a, pass(SPILL, { src: u(t.picture.texture), first: u(1) })], [t.b, pass(SPILL, { src: u(t.a.texture), first: u(0) })], [t.c, pass(SPILL, { src: u(t.b.texture), first: u(0) })], [t.d, pass(SPILL, { src: u(t.c.texture), first: u(0) })],
+      [null, pass(FINISH, { picture: u(t.picture.texture), depth: u(depth), src: u(t.far.texture), ao: u(t.ao.texture), spillA: u(t.b.texture), spillB: u(t.d.texture), strength })],
+    ];
+    const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    this.sheet = new THREE.Mesh(tri); this.sheet.frustumCulled = false; this.stage = new THREE.Scene(); this.stage.add(this.sheet); this.flat = new THREE.Camera();
+  }
+  resize(w, h) {
+    const t = this.targets; if (t.picture.width === w && t.picture.height === h) return;
+    t.picture.setSize(w, h); const half = [Math.ceil(w / 2), Math.ceil(h / 2)]; for (const k of ['far', 'rough', 'even', 'ao']) t[k].setSize(...half);
+    ['a', 'b', 'c', 'd'].forEach((k, i) => t[k].setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))));
   }
   /** Splits a mesh into what is closed, leaves seen from both sides, and glass. */
   add(m, name, around = false, parent = null) {
@@ -150,10 +185,41 @@ export class Engine {
     const o = this.open; if (!o) return 1; const i = [0, 1, 2].map((k) => Math.floor((p.getComponent(k) - o.lo[k]) / o.cell)); if (i.some((v, k) => v < 0 || v >= o.n[k])) return 1;
     const w = o.whole[((i[2] * o.n[1] + i[1]) * o.n[0] + i[0]) * 4 + 3] / 255, t = Math.min(1, Math.max(0, (w - 0.12) / 0.3)); return 3 + (1 - 3) * t * t * (3 - 2 * t);
   }
+  /** What the nearest looking glass in view shows: the same scene from the place of the mirrored eye. */
+  reflect(camera) {
+    const u = this.uniforms, e = camera.position, R = this.renderer; u.glassAt.value.w = 0; u.glassMap.value = null;
+    if (this.lite || this.cutting) return;
+    const seen = (this.seen ??= { frustum: new THREE.Frustum(), m: new THREE.Matrix4(), box: new THREE.Box3(), eye: new THREE.PerspectiveCamera(), to: new THREE.Vector3(), plane: new THREE.Plane(), clip: new THREE.Vector4(), q: new THREE.Vector4() });
+    seen.frustum.setFromProjectionMatrix(seen.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let best = null, near = 7;
+    for (const g of MIRRORS) {
+      if ((e.x - g.at) * g.side < 0.02 || e.x < g.from[0] || e.z < g.from[1] || e.x > g.from[2] || e.z > g.from[3] || e.y < g.y0 - 1.6 || e.y > g.y1 + 1.2) continue;
+      seen.box.min.set(g.at - 0.01, g.y0, g.a); seen.box.max.set(g.at + 0.01, g.y1, g.e); const d = seen.box.distanceToPoint(e);
+      if (d < near && seen.frustum.intersectsBox(seen.box)) { near = d; best = g; }
+    }
+    if (!best) return;
+    const c = seen.eye, w = Math.max(2, Math.round(u.size.value.x * 0.8)), h = Math.max(2, Math.round(u.size.value.y * 0.8));
+    const t = (this.glass ??= new THREE.WebGLRenderTarget(w, h, { depthBuffer: true, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: 4 })); if (t.width !== w || t.height !== h) t.setSize(w, h);
+    camera.getWorldDirection(seen.to); seen.to.x *= -1; c.position.set(2 * best.at - e.x, e.y, e.z); c.up.set(0, 1, 0).applyQuaternion(camera.quaternion); c.up.x *= -1; c.lookAt(seen.to.add(c.position)); c.updateMatrixWorld(); c.projectionMatrix.copy(camera.projectionMatrix); c.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+    u.glassMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+    const unproject = seen.m.multiplyMatrices(c.matrixWorld, c.projectionMatrixInverse), keep = u.unproject.value.clone(), size = u.size.value.clone();
+    // nothing between the mirrored eye and the glass may be drawn: the near plane is laid into it (Lengyel)
+    seen.plane.setComponents(best.side, 0, 0, -best.side * (best.at + best.side * 0.002)).applyMatrix4(c.matrixWorldInverse); const P = c.projectionMatrix.elements, { clip, q } = seen; clip.set(...seen.plane.normal, seen.plane.constant);
+    q.set((Math.sign(clip.x) + P[8]) / P[0], (Math.sign(clip.y) + P[9]) / P[5], -1, (1 + P[10]) / P[14]); clip.multiplyScalar(2 / clip.dot(q)); P[2] = clip.x; P[6] = clip.y; P[10] = clip.z + 1; P[14] = clip.w;
+    u.unproject.value.copy(unproject); u.size.value.set(w, h); u.eye.value.copy(c.position);
+    R.setRenderTarget(t); R.render(this.scene, c); R.setRenderTarget(null);
+    u.unproject.value.copy(keep); u.size.value.copy(size); u.eye.value.copy(e);
+    u.glassMap.value = t.texture; u.glassAt.value.set(best.at, best.a - 0.01, best.e + 0.01, 1); u.glassTall.value.set(best.y0 - 0.02, best.y1 + 0.02, 0);
+  }
   render(camera) {
     if (this.shadowDirty) this.shadows();
     const u = this.uniforms, R = this.renderer; camera.updateMatrixWorld(); u.eye.value.copy(camera.position); u.unproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); R.getDrawingBufferSize(u.size.value);
     const want = this.cutting ? 1 : this.shutter(camera.position), g = u.gain; g.value += (want - g.value) * (this.still ? 1 : 0.12);
-    R.render(this.scene, camera); return Math.abs(want - g.value) > 0.01;
+    const { x, y } = u.size.value, { near, lens, strength } = this.lens, tan = Math.tan((camera.fov * Math.PI) / 360); this.resize(x, y);
+    near.value.set(camera.near, camera.far); lens.value.set(tan * camera.aspect, tan); strength.value = this.cutting ? 0.6 : 0.85;
+    this.reflect(camera);
+    R.setRenderTarget(this.targets.picture); R.render(this.scene, camera);
+    for (const [to, material] of this.passes) { this.sheet.material = material; R.setRenderTarget(to); R.render(this.stage, this.flat); }
+    return Math.abs(want - g.value) > 0.01;
   }
 }

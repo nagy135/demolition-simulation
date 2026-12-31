@@ -152,6 +152,20 @@ export class MeshWriter {
       }
   }
 
+  /** Attach a detail mesh in world coordinates to a moving piece, preserving packed normals, UVs and shading. */
+  attach(m: { u: Uint32Array; idx: Uint32Array; nv: number; ni: number }, body: number, com: Vec3) {
+    this.grow(m.nv, m.ni)
+    this.u.set(m.u.subarray(0, m.nv * 8), this.vertexCount * 8)
+    for (let i = this.vertexCount * 8; i < (this.vertexCount + m.nv) * 8; i += 8) {
+      this.f[i] -= com[0]
+      this.f[i + 1] -= com[1]
+      this.f[i + 2] -= com[2]
+      this.u[i + 3] = body
+    }
+    for (let i = 0; i < m.ni; i++) this.idx[this.indexCount++] = this.vertexCount + m.idx[i]
+    this.vertexCount += m.nv
+  }
+
   finish(): MeshData {
     return { vertices: this.buf.slice(0, this.vertexCount * VERTEX_STRIDE), indices: this.idx.slice(0, this.indexCount) }
   }

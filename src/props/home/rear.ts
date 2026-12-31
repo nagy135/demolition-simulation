@@ -1,9 +1,9 @@
 import type { Vec3 } from '../../contracts'
 import { F, MAT, noise, paint, shade } from '../geo'
 import { leaf } from '../nature'
-import { C, leafy, mix, smooth, type P2, type Plot } from './kit'
+import { C, across, leafy, mix, smooth, type P2, type Plot } from './kit'
 import { handrail } from './front'
-import { BED, COURT, DAISY, GARAGE, GARAGE_STEPS, LANDING, LAWN, NICHE, OLD, PATIO, PLOT, TERRACE as T, old, slope, veg } from './plan'
+import { BED, COURT, DAISY, GARAGE, GARAGE_STEPS, HALL, LANDING, LAWN, NICHE, OLD, PATIO, PLOT, TERRACE as T, WORKSHOP, old, slope, veg } from './plan'
 
 // Left of the house and behind it: old steps along the boundary, the vegetable bed below the lawn, the court with its
 // planter, rock gardens on both sides of it.
@@ -14,26 +14,38 @@ const WING = -0.055, REAR = -9.005
 /** The low wall between lawn and vegetable bed. */
 const LOW = -11.68, CAP = LAWN + 0.36
 
-/** Flower of broken tiles: rays of colour turning round a red blossom. */
+/** Flower of broken tiles: bands of colour sweep up from a red blossom and bend to the right, agates beside them. */
 function whirl(p: Plot, w: number, h: number) {
-  const cx = w * 0.45, cy = h * 0.37, sage = 0x8c9c7c, blue = 0x8494a0, sand = 0xd0a880, white = 0xf0ece0, gold = 0xd8ac58, amber = 0xd08848, olive = 0x747c5c, rust = 0xa8603c, tan = 0xc8987c
-  const rays = [[sage, sage, white, blue, sage], [sand, sand, gold, sand, sand], [sage, olive, white, gold, white], [olive, blue, olive, blue, sand], [amber, amber, amber, amber, blue], [tan, tan, sand, sand, sand]]
-  p.mosaic(0, 0, w, h, 0.052, (u, v) => {
-    const x = u - cx, y = v - cy, d = Math.hypot(x, y), a = Math.atan2(y, x)
-    for (const [i, [q, t]] of [[0.14, 0.93], [0.09, 0.8], [0.06, 0.66], [0.05, 0.5]].entries()) if (Math.hypot(u - w * (q + 0.14 - i * 0.03), v - h * t) < 0.05) return 0x2c2c30
-    const petal = 0.2 + 0.1 * Math.cos(a * 6 + 0.5)
-    if (d < 0.05) return 0xd8b468
-    if (d < petal * 1.05) return 0xa82c34
-    if (Math.hypot(u - w * 0.62, v - h * 0.5) < 0.06) return 0x6c6c70
-    if (v > cy - 0.05 || x > 0.35) { // rays bend to the right as they leave the blossom
-      const e = a + 0.55 * d - 0.15
-      if (y < 0.12 && x > 0.16) return y > -0.12 * x - 0.02 ? white : Math.sin(x * 26) > 0.2 && y > -0.3 * x - 0.06 ? 0x202020 : y > -0.42 * x - 0.02 ? olive : rust
-      if (e > 2.35) return p.r() < 0.5 ? 0xe4c090 : 0xdcb888
-      const k = Math.max(0, Math.min(5, Math.floor((2.35 - e) / 0.36))), m = Math.min(4, Math.floor(d / 0.27))
-      return rays[k][m]
-    }
-    return x < -0.24 ? 0xb8683c : Math.abs(x + 0.22 - 0.15 * y) < 0.09 ? sage : x < 0.02 ? tan : y > -0.35 * x - 0.22 ? olive : rust
+  const cx = w * 0.47, cy = h * 0.32, sage = 0x84a078, blue = 0x8494a0, sand = 0xe0b888, white = 0xf0ece4, gold = 0xd8ac50, amber = 0xe08c40, olive = 0x747c50, rust = 0xa05c3c, tan = 0xd4a080, cream = 0xf0e0a8
+  // from the outside in: where each band ends, and its colours from the blossom outwards
+  const bands: [number, [number, number][]][] = [
+    [113, [[0.86, sage], [1.03, white], [1.22, blue], [1.46, white], [9, sage]]],
+    [87, [[0.74, tan], [0.9, 0xe8d090], [0.98, tan], [1.2, gold], [9, tan]]],
+    [71, [[0.6, olive], [0.74, blue], [0.92, olive], [9, blue]]],
+    [38, [[0.98, amber], [9, tan]]],
+    [18, [[9, sand]]],
+  ]
+  const agates = [[0.27, 0.925, 0.05], [0.19, 0.845, 0.055], [0.145, 0.75, 0.05], [0.13, 0.65, 0.05]]
+  p.mosaic(0, 0, w, h, 0.043, (u, v) => {
+    const x = u - cx, y = v - cy, d = Math.hypot(x, y), a = Math.atan2(y, x) * 57.3
+    if (d < 0.055) return 0xe0c468
+    if (d < 0.13 + 0.18 * ((1 + Math.cos(((a - 90) * 6) / 57.3)) / 2) ** 0.7) return 0xb02838
+    { const q = Math.hypot(x - 0.16, y - 0.3); if (q < 0.05) return 0x6c6460; if (q < 0.13 || (d < 0.3 && a > 45 && a < 78)) return cream }
+    // a white ribbon to the right, crossed by black lozenges
+    const top = -0.25 + 0.44 * x, low = -0.36 + 0.27 * x
+    if (x > 0.08 && y < top && y > low) return white
+    if (x > 0.02 && y <= low) return y > low - 0.13 - 0.05 * x ? (x > 0.55 ? olive : sage) : rust
+    if (y > top && a > -20 && a < 160) { const e = a + 21.6 * d * d; if (e < 138.5) for (const [end, parts] of bands) if (e > end) return parts.find(q => d < q[0])![1] }
+    // below the blossom: a stalk, pale tiles with one white lozenge, orange in the corner
+    const stalk = -0.17 + 0.32 * Math.min(0, y + 0.12) - 0.1 * Math.min(0, y + 0.12) ** 2
+    if (y < 0 && x > stalk) return x < stalk + 0.12 ? sage : Math.abs(x + 0.16) + Math.abs(y + 0.36) < 0.085 ? white : p.r() < 0.5 ? tan : 0xb88868
+    if (y < 0.02 - 0.25 * (x + 0.5) ** 2) return p.r() < 0.6 ? amber : 0xd07c38
+    return p.r() < 0.5 ? 0xe4c090 : 0xdcb480
   }, paint(MAT.CONCRETE, 0xf0dcb8))
+  // polished slices of agate, and lozenges in two staggered rows across the ribbon
+  const g = p.g, oval = (x: number, y: number, r: number, z: number, hex: number) => { p.rnd(); g.poly(paint(MAT.METAL, hex), Array.from({ length: 18 }, (_, i): Vec3 => { const a = (i / 18) * 6.2832; return [x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * (1 + 0.07 * Math.sin(a * 3 + x * 40)), z] })) }
+  for (const [i, [q, t, r]] of [...agates, [(cx + 0.16) / w, (cy + 0.31) / h, 0.05]].entries()) { const x = w * q, y = h * t; oval(x, y, r, 0.011, i === 4 ? 0x5c5450 : 0x1c1a1c); oval(x, y, r * 0.66, 0.0125, [0x34302c, 0x4c4844, 0x9c6848, 0x54585c, 0x9c948c][i]); oval(x + 0.004, y - 0.004, r * 0.34, 0.014, [0x5c5850, 0x807870, 0xd8c8a8, 0xb8c0c4, 0xc8c0b4][i]) }
+  for (let i = 0; i < 7; i++) { const x = cx + 0.4 + i * 0.03 + (i % 2) * 0.075, y = cy - 0.02 - i * 0.078, a = 0.044, b = 0.058; p.rnd(); g.poly(paint(MAT.METAL, 0x18181a), [[x, y - b, 0.0105], [x + a, y - 0.012, 0.0105], [x, y + b, 0.0105], [x - a, y + 0.012, 0.0105]]) }
 }
 
 /** Daisy of white ceramic on a green stem, in the plane z = 0. */
@@ -44,21 +56,26 @@ function daisy(p: Plot, x: number, y0: number, y1: number, s: number, lean = 0, 
   if (s) g.tube(paint(MAT.PLASTER, 0xe0b050), [x, y1, 0.02], [x, y1, 0.052], s * 0.24, s * 0.16, 10)
 }
 
-/** Passage between garage and house: roofed, three tiled steps down to a door, the mosaic at its end. */
+/** Passage between garage and house: roofed, three tiled steps down to a hall, the mosaic at its end. */
 export function passage(p: Plot) {
-  const g = p.g, x0 = GARAGE.x1, x1 = -5.305, S = -1.45, E = GARAGE.z0, cotto = paint(MAT.PAVING, 0xb87458), umber = paint(MAT.PLASTER, 0x6c3c2c)
+  const g = p.g, x0 = GARAGE.x1, x1 = -5.305, S = -1.45, E = GARAGE.z0, cotto = paint(MAT.PAVING, 0x94705c), umber = paint(MAT.PLASTER, 0x5c3a30)
   p.slabs(x0, S, x1, 0.005, T, 0.44, 0.48); g.solid(-7.1, 0, S, x1, T, 0.005)
   const h = (T - NICHE) / 3
   for (let i = 0; i < 3; i++) { const y = T - (i + 1) * h, z = S - i * 0.3
     for (let k = 0; k < 6; k++) { const a = x0 + ((x1 - x0) * k) / 6, b = x0 + ((x1 - x0) * (k + 1)) / 6; if (i < 2) g.box(p.vary(cotto, 0.75, 1), a + 0.003, y - 0.05, z - 0.3, b - 0.003, y, z, F.PY); g.quad(p.vary(umber, 0.8, 1.1), b - 0.003, y, z - 0.002, a + 0.003, y, z - 0.002, a + 0.003, y + h - 0.002, z - 0.002, b - 0.003, y + h - 0.002, z - 0.002, 0.6) }
-    g.solid(x0, 0, z - 0.3, x1, y, z); for (const [a, b] of [[x0, x0 + 0.012], [x1 - 0.012, x1]]) g.box(umber, a, y, z - 0.32, b, y + 0.1, z - 0.02) }
-  p.slabs(x0, E, x1, S - 0.6, NICHE, 0.29, 0.29, cotto, { vary: 0.2 }); g.solid(x0, 0, E, x1, NICHE, S - 0.6)
+    g.solid(x0, 0, z - 0.3, x1, y, z); g.box(umber, x1 - 0.012, y, z - 0.32, x1, y + 0.1, z - 0.02)
+    g.quad(C.oldConcrete, x0, NICHE, z - 0.3, x0, NICHE, z, x0, y, z, x0, y, z - 0.3) } // seen once the wall beside it is gone
+  g.quad(C.oldConcrete, x0, NICHE, S, x0, NICHE, S + 0.06, x0, T, S + 0.06, x0, T, S)
+  p.slabs(HALL.left, E, x1, S - 0.6, NICHE, 0.32, 0.32, cotto, { vary: 0.2, joint: paint(MAT.CONCRETE, 0xb09c88) }); g.solid(HALL.left, 0, E, x1, NICHE, S - 0.6)
+  g.box(cotto, HALL.left, NICHE - 0.06, E - 0.06, GARAGE_STEPS.x1, NICHE, E, F.PY)
+  for (const [a, b, c, d] of [[HALL.left, E, HALL.left + 0.012, S - 0.6], [HALL.left, S - 0.612, WORKSHOP.door.x0, S - 0.6], [x1 - 0.012, -2.16, x1, S - 0.6]]) g.box(umber, a, NICHE, b, c, NICHE + 0.09, d)
   g.box(C.dark, -6.75, NICHE, -2.62, -6.1, NICHE + 0.004, -2.5, F.PY); for (let i = 0; i < 20; i++) g.box(C.steel, -6.74 + i * 0.032, NICHE + 0.004, -2.615, -6.725 + i * 0.032, NICHE + 0.008, -2.505, F.PY)
   // wall at the end: tiles, a wooden ledge, frosted glass up to the roof
   const roof = (x: number) => 3.66 + ((x + 10.32) * 0.84) / 3.27, top = NICHE + 2.18
   g.box(C.clay, x0, 1.4, E - 0.18, x1, top, E - 0.007, F.PZ | F.NZ | F.PY, 0.8); g.solid(x0, 0, E - 0.18, x1, top, E)
   g.at(x0, NICHE, E - 0.007, 0, () => whirl(p, x1 - x0, 2.16)); g.box(C.darkWood, x0, top, E - 0.2, x1, top + 0.035, E + 0.05)
-  { const pane = paint(MAT.METAL, 0x5c6c7c); g.quad(pane, x0 + 0.12, top + 0.06, E - 0.07, x1 - 0.06, top + 0.06, E - 0.07, x1 - 0.06, roof(x1) - 0.05, E - 0.07, x0 + 0.12, roof(x0 + 0.12) - 0.05, E - 0.07); g.quad(pane, x1 - 0.06, top + 0.06, E - 0.08, x0 + 0.12, top + 0.06, E - 0.08, x0 + 0.12, roof(x0 + 0.12) - 0.05, E - 0.08, x1 - 0.06, roof(x1) - 0.05, E - 0.08) }
+  { const bright = paint(MAT.PLASTER, 0xc4ccd0), dim = paint(MAT.PLASTER, 0x4c4a4c), a = x0 + 0.12, b = x1 - 0.06, y0 = top + 0.06, ya = y0 + 0.12, yb = y0 + 0.5
+    for (const [z, s] of [[E - 0.07, 1], [E - 0.08, -1]]) { const q = (c: typeof bright, u: Vec3[]) => g.poly(c, s > 0 ? u : [...u].reverse()); q(dim, [[a, y0, z], [b, y0, z], [b, yb, z], [a, ya, z]]); q(bright, [[a, ya, z], [b, yb, z], [b, roof(b) - 0.05, z], [a, roof(a) - 0.05, z]]) } }
   g.box(C.clay, x0, top, E - 0.16, x0 + 0.1, roof(x0) , E - 0.02, F.SIDES)
   // door in the wall of the house, handrail
   { const door = paint(MAT.PLASTER, 0xf0ede4), fr = paint(MAT.METAL, 0x3c2e2a), z0 = -3.1, z1 = -2.22, y = NICHE; g.box(door, x1 - 0.012, y + 0.05, z0, x1, y + 2, z1, F.NX); for (const [a, b, c, d] of [[z0 - 0.06, z0, y, y + 2.06], [z1, z1 + 0.06, y, y + 2.06], [z0, z1, y + 2, y + 2.06], [z0, z1, y, y + 0.05]]) g.box(fr, x1 - 0.03, c, a, x1, d, b); g.box(fr, x1 - 0.03, y + 0.92, z1 - 0.12, x1 - 0.012, y + 1.14, z1 - 0.07) }
@@ -67,25 +84,22 @@ export function passage(p: Plot) {
 
 export function left(p: Plot) {
   const g = p.g, r = p.r, y = PATIO, E = GARAGE.z0, X = -5.305
-  const cotto = paint(MAT.PAVING, 0x986258), umber = paint(MAT.PLASTER, 0x5c3a30), grey = paint(MAT.RENDER, 0xe6e4e0)
-  // ---- tiled patio, steps from it down to the door at the back of the garage
+  const cotto = paint(MAT.PAVING, 0x9c7460), umber = paint(MAT.PLASTER, 0x5c3a30), grey = paint(MAT.RENDER, 0xe6e4e0)
+  // ---- tiled patio, steps from it down to the hall
   const { x0: s0, x1: s1, top: zt, foot: zb, low, n } = GARAGE_STEPS, h = (y - low) / n, run = (zb - zt) / (n - 1)
   p.slabs(-8.5, DAISY, -6.4, zt, y, 0.42, 0.42, cotto, { vary: 0.14, joint: paint(MAT.CONCRETE, 0xd8d0c4) }); g.solid(-8.55, 0, DAISY, X, y, zt)
-  p.slabs(s0, zb, s1, E, low, 0.36, 0.375, cotto, { vary: 0.14 }); g.solid(s0, 0, zb, s1, low, E)
-  g.box(C.dark, s1 - 0.28, low, zb + 0.18, s1 - 0.13, low + 0.004, zb + 0.33, F.PY)
-  for (let i = 0; i < 6; i++) g.box(C.steel, s1 - 0.27 + i * 0.024, low + 0.004, zb + 0.19, s1 - 0.262 + i * 0.024, low + 0.008, zb + 0.32, F.PY)
   for (let i = 0; i < n; i++) {
     const Y = y - i * h, z = zt + i * run
     if (i) {
-      g.box(p.vary(cotto, 0.7, 0.92), s0, Y - 0.05, z - run, s1, Y, z + 0.01, F.PY | F.PZ)
+      for (let k = 0; k < 3; k++) { const a = s0 + ((s1 - s0) * k) / 3, b = s0 + ((s1 - s0) * (k + 1)) / 3; g.box(p.vary(cotto, 0.78, 1.02), a + 0.002, Y - 0.05, z - run, b - 0.002, Y, z + 0.012, F.PY | F.PZ | F.NY) }
       g.solid(s0, 0, z - run, s1, Y, z)
     }
     g.quad(p.vary(umber, 0.85, 1.1), s0, Y - h, z, s1, Y - h, z, s1, Y, z, s0, Y, z, 0.6)
     for (const [a, b] of [[s0, s0 + 0.014], [s1 - 0.014, s1]]) g.box(umber, a, Y - h, z, b, Y - h + 0.1, z + run)
   }
-  g.box(C.clay, s0 - 0.2, low, zt, s0, y, -4.6, F.PX | F.PY)
+  g.box(C.clay, s0 - 0.2, low - 0.1, zt, s0, y, -4.6, F.PX | F.PY)
   // parapet between the steps and the wood store
-  p.wall([s1 + 0.11, E], [s1 + 0.11, -5.95], 1.5, y + 0.22, y + 0.22, 0.22, C.clay); p.cope([[s1 + 0.11, y + 0.22, E], [s1 + 0.11, y + 0.22, -6.05]], 0.34, 0.08, C.oldConcrete, 0.4)
+  p.wall([s1 + 0.11, E], [s1 + 0.11, -5.95], 1.5, y + 0.22, y + 0.22, 0.22, C.clay); p.cope([[s1 + 0.11, y + 0.22, E - 0.03], [s1 + 0.11, y + 0.22, -6.05]], 0.34, 0.08, C.oldConcrete, 0.4)
   p.wall([s0 - 0.1, E], [s0 - 0.1, -4.6], 1.5, y + 0.35, y + 0.35, 0.2, C.clay); p.cope([[s0 - 0.1, y + 0.35, E], [s0 - 0.1, y + 0.35, -4.64]], 0.32, 0.07, C.oldConcrete, 0.5)
   // ---- wood store: a lean-to with shingles against the wall of the house
   const a0 = -7.06, z0 = -5.95, z1 = E - 0.2, hi = 4.46, lo = 4.0, up = (x: number) => lo + ((hi - lo) * (x - a0)) / (X - a0)
@@ -179,7 +193,8 @@ export function back(p: Plot) {
   g.box(C.brick, -8.62, 5.6, LOW - 0.1, step, CAP, LOW + 0.04, F.NZ | F.PY | F.NX, 0.8); g.box(C.brick, step, 5.9, LOW - 0.1, WING, CAP - 0.2, LOW + 0.04, F.NZ | F.PY, 0.8)
   g.solid(-8.62, 0, LOW - 0.1, step, CAP, LOW + 0.08); g.solid(step, 0, LOW - 0.1, WING, CAP - 0.2, LOW + 0.08)
   g.at(0, 0, LOW + 0.04, 0, () => { p.boards(C.varnish, -8.2, step, foot, CAP - 0.03, 0, 0.098, 0.024, 0.004, 0.84, 1.1); p.boards(C.varnish, step, WING, foot, CAP - 0.23, 0, 0.098, 0.024, 0.004, 0.84, 1.1) })
-  p.cope([[-8.2, CAP, LOW - 0.02], [step + 0.03, CAP, LOW - 0.02]], 0.3, 0.07, C.coping, 0.95); p.cope([[step + 0.03, CAP - 0.2, LOW - 0.02], [WING, CAP - 0.2, LOW - 0.02]], 0.3, 0.07, C.coping, 0.95)
+  g.box(C.brick, WING - 0.13, 5.9, LOW - 0.1, WING, CAP - 0.2, -11.3, F.PX | F.NX | F.PY, 0.8); g.solid(WING - 0.13, 0, LOW - 0.1, WING, CAP - 0.2, -11.3) // turns to the corner of the house
+  p.cope([[-8.2, CAP, LOW - 0.02], [step + 0.03, CAP, LOW - 0.02]], 0.3, 0.07, C.coping, 0.95); p.cope([[step + 0.03, CAP - 0.2, LOW - 0.02], [WING - 0.09, CAP - 0.2, LOW - 0.02], [WING - 0.09, CAP - 0.2, -11.32]], 0.3, 0.07, C.coping, 0.95)
   // pier at the corner, wall running back from it, screen of slats on both
   p.block(C.brick, -8.72, 5, LOW - 0.26, -8.2, CAP + 0.12, LOW + 0.2, F.ALL, 0.7); g.box(C.coping, -8.78, CAP + 0.12, LOW - 0.32, -8.14, CAP + 0.2, LOW + 0.26)
   g.box(C.brick, -8.66, LAWN - 1, -13.62, -8.42, CAP - 0.02, LOW - 0.26, F.ALL, 0.8); g.solid(-8.66, 0, -13.62, -8.42, CAP, LOW); p.cope([[-8.54, CAP - 0.02, LOW - 0.3], [-8.54, CAP - 0.02, -13.68]], 0.34, 0.07, C.coping, 0.7)
@@ -211,6 +226,27 @@ function totem(p: Plot, x: number, z: number, y: number) {
   g.solid(x - 0.13, y, z - 0.13, x + 0.13, q, z + 0.13)
 }
 
+/** Big-bellied jar beside the back door: red shards round the foot and the neck, a white belly, yellow shoulders with flowers. */
+function amphora(p: Plot, x: number, y: number, z: number) {
+  const g = p.g, r = p.r, clay = (c: number) => paint(MAT.PLASTER, c), form: P2[] = [[0, 0.118], [0.03, 0.134], [0.14, 0.184], [0.28, 0.232], [0.4, 0.248], [0.5, 0.224], [0.57, 0.165], [0.61, 0.124], [0.69, 0.116], [0.722, 0.142], [0.745, 0.172], [0.762, 0.174]]
+  const R = (h: number) => { let i = 0; while (i + 2 < form.length && form[i + 1][0] < h) i++; const [a, b, c, d] = [form[Math.max(0, i - 1)], form[i], form[i + 1], form[Math.min(form.length - 1, i + 2)]], w = c[0] - b[0], t = Math.max(0, Math.min(1, (h - b[0]) / w)), m = ((c[1] - a[1]) / (c[0] - a[0])) * w, n = ((d[1] - b[1]) / (d[0] - b[0] || 1)) * w; return (2 * t ** 3 - 3 * t * t + 1) * b[1] + (t ** 3 - 2 * t * t + t) * m + (3 * t * t - 2 * t ** 3) * c[1] + (t ** 3 - t * t) * n }
+  const shell = (c: number, a: number, b: number) => { const n = Math.max(2, Math.ceil((b - a) / 0.018)); g.lathe(clay(c), x, z, Array.from({ length: n + 1 }, (_, i): [number, number] => { const h = mix(a, b, i / n); return [R(h), y + h] }), 40) }
+  shell(0xf0d8a4, 0, 0.2); shell(0xf4f1e8, 0.2, 0.375); shell(0xecc04c, 0.375, 0.6); shell(0xf0d8b0, 0.6, 0.7); shell(0xf2ebdc, 0.7, 0.762)
+  g.lathe(clay(0xd8d2c0), x, z, [[0.174, y + 0.762], [0.166, y + 0.768], [0.15, y + 0.75], [0.105, y + 0.7], [0.1, y + 0.6], [0, y + 0.6]], 40)
+  /** a flat piece lying on the jar; outline in metres along and up */
+  const piece = (c: number, a: number, h: number, ps: P2[], lift = 0.0025) => g.poly(p.vary(clay(c), 0.86, 1.1), ps.map(([u, v]): Vec3 => { const t = a - u / R(h), q = R(h + v) + lift; return [x + Math.cos(t) * q, y + h + v, z + Math.sin(t) * q] }))
+  const shards = (from: number, to: number, size: number, cs: number[], share: (h: number) => number) => {
+    for (let h = from, row = 0; h < to; h += size * 0.92, row++) { const n = Math.round((6.2832 * R(h)) / size); for (let i = 0; i < n; i++) { if (r() > share(h)) continue; const turn = r() * 6.28, m = 4 + Math.floor(r() * 2); piece(p.pick(cs), ((i + (row % 2) / 2 + p.span(-0.12, 0.12)) / n) * 6.2832, h, Array.from({ length: m }, (_, k): P2 => { const e = turn + (k / m) * 6.2832, l = size * p.span(0.47, 0.6); return [Math.cos(e) * l, Math.sin(e) * l * 0.9] })) } }
+  }
+  shards(0.014, 0.215, 0.026, [0xc4522c, 0xb84428, 0xd0683c, 0xa84c34], h => 1.12 - 3.4 * h); shards(0.618, 0.7, 0.021, [0xb83c24, 0xc44c2c, 0xa83820], () => 1)
+  shards(0.372, 0.4, 0.024, [0xf4f1e8, 0xecc04c], () => 0.75)
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * 6.2832 + 0.2, h = i % 2 ? 0.445 : 0.5, red = i % 3 !== 1, c = red ? 0xc8502c : 0xf6efcf
+    for (let k = 0; k < 6; k++) { const e = (k / 6) * 6.2832 + i, q = (d: number, w: number): P2 => [Math.cos(e) * d - Math.sin(e) * w, Math.sin(e) * d + Math.cos(e) * w], b = red ? 0.0065 : 0.011; piece(c, a, h, [q(0.008, 0), q(0.022, -b), q(0.036, 0), q(0.022, b)], 0.003) }
+    piece(red ? 0xf0d060 : 0xe8a038, a, h, Array.from({ length: 6 }, (_, k): P2 => [Math.cos(k * 1.0472) * 0.007, Math.sin(k * 1.0472) * 0.007]), 0.0038)
+  }
+}
+
 export function court(p: Plot) {
   const g = p.g, r = p.r, agg = paint(MAT.PEBBLE, 0xc4bca8), x0 = -1.0, x1 = 6.25, S0 = -12.36, S1 = -13.36
   g.solid(-1.1, 0, -13.4, 6.45, COURT, -11.31)
@@ -221,10 +257,9 @@ export function court(p: Plot) {
   for (const [a, b] of [[x0, 2.6], [4.9, x1]]) p.flight({ x0: a, x1: b, z0: S0, z1: S1 - 0.06, y0: COURT, y1: LAWN, n: 4, riser: C.pinkRiser, tile: 1.4, skirt: 0, landing: true, foot: COURT - 0.3 })
   g.box(C.pebble, x0, LAWN - 0.05, -13.76, 2.6, LAWN + 0.004, -13.42, F.PY | F.PZ); g.box(C.pebble, 4.9, LAWN - 0.05, -13.76, x1, LAWN + 0.004, -13.42, F.PY | F.PZ)
   const ring: P2[] = [[2.6, -14.0], [2.6, -12.62], [3.05, -12.2], [4.45, -12.2], [4.9, -12.62], [4.9, -14.0]], y = LAWN + 0.05
-  p.mass(ring, COURT - 0.1, y - 0.12, agg, C.bed); g.solid(2.6, 0, -13.9, 4.9, y, -12.2)
-  for (let i = 0; i + 1 < ring.length; i++) { const [a, b] = [ring[i], ring[i + 1]]; p.wall(a, b, y - 0.3, y - 0.01, y - 0.01, 0.2, agg) }
-  p.cope(ring.map((q): Vec3 => [mix(q[0], 3.75, 0.03), y - 0.01, mix(q[1], -13, 0.03)]), 0.3, 0.07, C.copingDark, 1.2)
-  p.field(2.75, -14.0, 4.75, -12.45, (x, z) => y - 0.08 + 0.1 * smooth(-12.4, -13.4, z) + 0.03 * noise(x * 3, z * 3, 2), C.bed, 0.25)
+  p.mass(ring, COURT - 0.1, y - 0.14, agg, C.bed); p.run(ring, COURT - 0.1, y - 0.01, 0.2, agg); g.solid(2.6, 0, -13.9, 4.9, y, -12.2)
+  p.cope(ring.map((q): Vec3 => [q[0], y - 0.01, q[1]]), 0.28, 0.07, C.copingDark, 1.2)
+  p.field(across(ring, -1), -14.0, across(ring, 1), -12.2, (x, z) => y - 0.08 + 0.1 * smooth(-12.4, -13.4, z) + 0.03 * noise(x * 3, z * 3, 2), C.bed, 0.25)
   totem(p, 3.55, -12.72, y - 0.05)
   p.rocks(17, () => { const a = r() * 6.28, q = p.span(0.25, 0.6); return [3.6 + Math.cos(a) * q * 1.2, y - 0.07, -12.8 + Math.sin(a) * q * 0.7] }, 0.07, 0.16, [C.whiteRock, C.whiteRock, C.rock]); p.rocks(5, () => [p.span(3.3, 4.6), y - 0.03, p.span(-13.8, -13.3)], 0.14, 0.22, [paint(MAT.CONCRETE, 0x8c949c)])
   p.bush(3.05, y + 0.06, -12.95, 0.32, 0.13, 0.3, { n: 700, size: 0.055, colours: [0x8ca8b0, 0x7c98a4, 0xa0b8bc], core: 0x4c5c5c }); p.bush(4.35, y + 0.03, -12.7, 0.25, 0.08, 0.2, { n: 300, size: 0.04, colours: [0x7c9c54, 0x8cac60] }); p.bush(3.15, y + 0.06, -12.5, 0.18, 0.12, 0.12, { n: 200, size: 0.05, colours: [0xb89c70, 0xa08c60] })
@@ -232,8 +267,12 @@ export function court(p: Plot) {
   // walls of washed gravel at both sides, dark copings
   p.wall([-1.1, -11.79], [-1.1, -13.78], COURT - 0.2, LAWN + 0.2, LAWN + 0.2, 0.2, agg); p.cope([[-1.12, LAWN + 0.2, -11.79], [-1.12, LAWN + 0.2, -13.86]], 0.32, 0.07, C.copingDark, 0.98)
   p.wall([6.36, -11.86], [6.36, -13.78], LANDING, LAWN + 0.2, LAWN + 0.2, 0.2, agg); p.cope([[6.38, LAWN + 0.2, -11.84], [6.38, LAWN + 0.2, -13.86]], 0.34, 0.07, C.copingDark, 0.98)
-  // amphora beside the door
-  { const x = 0.24, z = -11.62, b = COURT, k = paint(MAT.PLASTER, 0xf0e8d8); g.lathe(k, x, z, [[0.1, b], [0.13, b + 0.02], [0.19, b + 0.24], [0.205, b + 0.36], [0.17, b + 0.5], [0.09, b + 0.6], [0.085, b + 0.66], [0.13, b + 0.71], [0.135, b + 0.73], [0.1, b + 0.73], [0.07, b + 0.66]], 22); for (const [h, q, c, n] of [[0.33, 0.206, 0xd8a050, 22], [0.52, 0.16, 0xc06848, 16], [0.56, 0.127, 0xd8a050, 14], [0.12, 0.158, 0xb8c0c4, 18], [0.63, 0.088, 0xc06848, 10]] as [number, number, number, number][]) for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832; g.tube(p.vary(paint(MAT.PLASTER, c), 0.85, 1.1), [x + Math.cos(a) * (q - 0.01), b + h, z + Math.sin(a) * (q - 0.01)], [x + Math.cos(a) * (q + 0.005), b + h, z + Math.sin(a) * (q + 0.005)], 0.022, 0.02, 6) } g.solid(x - 0.2, b, z - 0.2, x + 0.2, b + 0.7, z + 0.2) }
+  amphora(p, 1.5, COURT, -11.62); g.solid(1.25, COURT, -11.87, 1.75, COURT + 0.76, -11.4)
+  { // lamp above the back door: half a drum of upright ribs, open below
+    const x = 2.55, y = COURT + 2.86, z = -11.3, brown = paint(MAT.METAL, 0x5c3a2c); g.box(paint(MAT.METAL, 0x3c2820), x - 0.1, y + 0.02, z - 0.03, x + 0.1, y + 0.5, z)
+    for (let i = 0; i < 13; i++) { const a = (i / 12) * Math.PI, c = Math.cos(a) * 0.17, s = Math.sin(a) * 0.15; g.tube(brown, [x + c, y, z - 0.02 - s], [x + c, y + 0.52, z - 0.02 - s], 0.024, 0.024, 10) }
+    g.tube(paint(MAT.GLOW, 0xffd9a0), [x, y + 0.12, z - 0.08], [x, y + 0.2, z - 0.08], 0.035, 0.035, 12)
+  }
   p.litter(70, () => [p.span(x0, x1), COURT, r() < 0.6 ? p.span(-12.3, -12.05) : p.span(-12.3, -11.4)], 0.05)
 }
 
