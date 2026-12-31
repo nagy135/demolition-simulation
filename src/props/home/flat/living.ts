@@ -30,6 +30,7 @@ import {
   wenge,
   wood,
 } from './kit'
+import { FRONT } from './pantry'
 import { pillow, recliner } from './soft'
 
 // Pleated curtains, radiator and potted plants under the mullioned windows.
@@ -134,29 +135,73 @@ export function bedroom(f: Flat) {
   })
   f.block(-4.94, -3.67, -4.44, -3.2)
   f.block(-4.94, -1, -4.44, -0.35)
-  // Two runs of cream wardrobes framed in dark wood
-  for (const [x, z, yaw, n] of [
-    [-2.87, -3.36, 0, 4],
-    [-1.53, -3.346, -half, 1],
-  ]) {
-    const w = 0.468
-    f.item(x, yaw ? z : z - 0.56, yaw ? x + 0.54 : x + n * w, yaw ? z + n * w : z, 2.698, g =>
-      g.at(x, 0, z, yaw, () => {
-        g.box(wenge, 0, 0, -0.55, n * w, 2.698, 0)
-        for (let i = 0; i < n; i++) {
-          const a = w * i
-          for (const [l, h] of [
-            [0.102, 0.639],
-            [0.661, 2.065],
-            [2.088, 2.616],
-          ])
-            g.box(chalk, a + 0.013, l, 0, a + w - 0.012, h, 0.016, F.ALL, 0.91)
-          const u = a + (i % 2 ? 0.041 : w - 0.041)
-          g.box(steel, u - 0.012, 0.956, 0.014, u + 0.012, 1.122, 0.046)
-        }
-      })
-    )
+  // Cream wardrobe framed in dark wood: a short run beside the door, then across the corner to the chest of drawers
+  const TALL = 2.698,
+    LEFT = -2.2,
+    BEND = -1.74,
+    SIDE = -1.4,
+    DEEP = -3.38,
+    NEAR = -2.87
+  const doors = (g: Geo, x: number, z: number, X: number, Z: number, n: number) => {
+    const long = Math.hypot(X - x, Z - z),
+      w = long / n
+    g.at(x, 0, z, Math.atan2(z - Z, X - x), () => {
+      g.box(wenge, 0, 0, -0.03, long, TALL - 0.07, 0)
+      for (let i = 0; i < n; i++) {
+        const a = w * i
+        for (let k = 0; k < 4; k++) g.box(chalk, a + 0.013, 0.102 + k * 0.632, 0, a + w - 0.012, 0.712 + k * 0.632, 0.016, F.ALL, 0.91)
+        const u = n > 1 && i % 2 ? a + 0.03 : a + w - 0.03
+        g.box(steel, u - 0.012, 1.285, 0.014, u + 0.012, 1.45, 0.046)
+      }
+    })
   }
+  f.item(LEFT, -3.93, -0.99, DEEP, TALL, g => {
+    g.box(wenge, LEFT, 0, -3.93, BEND, TALL - 0.07, DEEP - 0.005)
+    doors(g, LEFT, DEEP, BEND, DEEP, 1)
+    doors(g, BEND, DEEP, SIDE, NEAR, 2)
+    // the board on top follows the fronts and carries small lamps
+    const y = TALL - 0.07,
+      edge: [number, number][] = [
+        [BEND + 0.03, DEEP + 0.05],
+        [SIDE - 0.05, NEAR],
+        [-0.99, NEAR],
+        [-0.99, -3.93],
+        [LEFT, -3.93],
+        [LEFT, DEEP + 0.05],
+      ]
+    g.poly(wenge, edge.map(([x, z]): Vec3 => [x, TALL, z]))
+    g.poly(wenge, edge.map(([x, z]): Vec3 => [x, y, z]).reverse())
+    edge.forEach(([x, z], i) => {
+      const [X, Z] = edge[(i + 1) % edge.length]
+      g.poly(wenge, [
+        [x, y, z],
+        [X, y, Z],
+        [X, TALL, Z],
+        [x, TALL, z],
+      ])
+    })
+  })
+  f.item(SIDE, DEEP, -0.99, NEAR, TALL - 0.08, g => g.box(wenge, SIDE, 0, DEEP, -0.99, TALL - 0.08, NEAR))
+  f.block(BEND + 0.1, DEEP, SIDE, -3.13)
+  // yellow flowers in a meadow, between the door and the wardrobe
+  f.trim(-2.58, 1.8, -3.93, g => {
+    const [x0, y0, x1, y1] = [-2.82, 1.62, -2.36, 1.98],
+      r = rng(61)
+    g.box(plain(0xb9c9b0), x0, y0, -3.94, x1, y1, -3.915)
+    for (let i = 0; i < 9; i++) g.box(plain([0xc9d6cf, 0xbfd2cb, 0xc6cf9f, 0xd2cf86, 0xb4bd78, 0x97a45f, 0x7e8f4d, 0x66793f, 0x53663a][i]), x0, y1 - (i + 1) * 0.04, -3.916, x1, y1 - i * 0.04, -3.9146, F.PZ)
+    for (let i = 0; i < 70; i++) {
+      const x = x0 + 0.015 + r() * 0.43,
+        h = 0.06 + r() * 0.2,
+        d = (r() - 0.5) * 0.05
+      g.tube(plain([0x4f6434, 0x6d7f3f, 0x889a55][i % 3]), [x, y0 + 0.004, -3.9135], [Math.max(x0 + 0.005, Math.min(x1 - 0.005, x + d)), y0 + h, -3.9135], 0.0016, 0.0008, 4)
+    }
+    for (let i = 0; i < 34; i++) {
+      const x = x0 + 0.03 + r() * 0.4,
+        y = y0 + 0.07 + r() * 0.24,
+        s = 0.007 + r() * 0.012
+      g.tube(plain(i % 7 ? [0xf0c62a, 0xe9b51e, 0xf6dc62][i % 3] : 0x7fb0b4), [x, y, -3.9145], [x, y, -3.912], s, s * 0.6, 8)
+    }
+  })
   f.item(-1.388, -2.846, -0.994, -1.954, 1.04, g => {
     // five white drawers in a dark frame, a shallow one behind glass on top
     g.at(-1.391, 0, -2.4, -half, () => {
@@ -377,19 +422,20 @@ const taupe = plain(0x66564b)
 // The end of the wall between lounge and kitchen: split stone on three sides, with painted bands between oak ledges that
 // run round its corner. Towards the dining table two of them narrow to a single ledge above a radiator.
 function pier(f: Flat) {
-  const end = 1.42,
+  const end = 1.2,
     side = -0.5,
     front = -3.6,
-    back = -4.36
+    back = -4.36,
+    RETURN = FRONT - 0.035
   const ring = (g: Geo, p: Paint, low: number, high: number, reach = side, e = 0) => {
     g.box(p, 0.2, low, -3.93, end + e, high, front + e)
-    g.box(p, 1.17, low, -4.07, end + e, high, -3.93)
+    g.box(p, 0.95, low, -4.07, end + e, high, -3.93)
     g.box(p, reach, low, back - e, end + e, high, -4.07)
   }
   f.trim(0.7, 1.4, -4, g => {
-    stone(g, 0.245, -3.9, 0, 0.986, 2.45)
-    stone(g, 1.205, -3.9, half, 0.2, 2.45)
-    stone(g, 1.231, -4.1, Math.PI, 1.731, 2.45)
+    stone(g, 0.245, -3.9, 0, 0.766, 2.45)
+    stone(g, 0.985, -3.9, half, 0.2, 2.45)
+    stone(g, 1.011, -4.1, Math.PI, 1.511, 2.45)
   })
   // base, two bands, soffit: underside, top, how far they reach along the dining side
   for (const [low, high, reach] of [
@@ -425,10 +471,10 @@ function pier(f: Flat) {
       [2.205, 0.044],
     ])
       for (let i = 0; i < 14; i++) {
-        const p = (k: number): Vec3 => [1.29 + r * 0.72 * Math.cos((k * Math.PI) / 7), y + r * Math.sin((k * Math.PI) / 7), -3.7]
+        const p = (k: number): Vec3 => [1.08 + r * 0.72 * Math.cos((k * Math.PI) / 7), y + r * Math.sin((k * Math.PI) / 7), -3.7]
         g.tube(wood(0xe0bf92), p(i), p(i + 1), 0.016, 0.016, 8)
       }
-    g.tube(chalk, [0.98, 2.33, -3.88], [0.98, 2.33, -3.845], 0.052, 0.048, 20)
+    g.tube(chalk, [0.92, 2.33, -3.88], [0.92, 2.33, -3.845], 0.052, 0.048, 20)
   })
   f.trim(0.7, 1.3, -3.7, g => {
     for (let i = 0; i < 5; i++)
@@ -451,9 +497,9 @@ function pier(f: Flat) {
         ],
         16
       )
-    g.tube(enamel(0x2a93b8), [1.03, 1.298, -3.71], [1.03, 1.322, -3.71], 0.062, 0.062, 24)
-    g.tube(enamel(0x45abc9), [1.03, 1.322, -3.71], [1.03, 1.334, -3.71], 0.064, 0.06, 24)
-    g.at(1.2, 1.298, -3.74, 0.3, () => g.box(black, -0.035, 0, -0.008, 0.035, 0.125, 0.008), 1, 0, -0.25)
+    g.tube(enamel(0x2a93b8), [0.97, 1.298, -3.71], [0.97, 1.322, -3.71], 0.062, 0.062, 24)
+    g.tube(enamel(0x45abc9), [0.97, 1.322, -3.71], [0.97, 1.334, -3.71], 0.064, 0.06, 24)
+    g.at(1.11, 1.298, -3.74, 0.3, () => g.box(black, -0.035, 0, -0.008, 0.035, 0.125, 0.008), 1, 0, -0.25)
   })
   f.trim(0.7, 0.6, -3.7, g => {
     for (let i = 0; i < 4; i++)
@@ -552,12 +598,12 @@ function pier(f: Flat) {
     }
     g.at(0, 0.17, 0, 0, () => radiator(g, 0.2, -4.14, Math.PI, 1.22))
   })
-  // plastered return beside the tall cupboards
+  // plastered return at the end of the tall cupboards, as deep as they are
   f.trim(-0.72, 1.4, -4.3, g => {
-    g.box(paint(MAT.WALL, 0xfcf9f2), -0.94, 0, -4.665, side, HEIGHT, -4.06)
-    g.box(wenge, -0.94, 0, -4.679, side + 0.014, 0.07, -4.06)
+    g.box(paint(MAT.WALL, 0xfcf9f2), -0.94, 0, RETURN, side, HEIGHT, -4.06)
+    g.box(wenge, -0.94, 0, RETURN - 0.014, side + 0.014, 0.07, -4.06)
   })
-  f.block(-0.95, -4.68, side, -4.06)
+  f.block(-0.95, RETURN - 0.015, side, -4.06)
   f.block(side, back - 0.02, end + 0.02, front + 0.02)
   // logs in a printed basket
   f.trim(0.573, 0.2, -3.32, g => {
@@ -623,18 +669,19 @@ function hearth(f: Flat) {
   })
   pier(f)
   f.trim(-0.72, 1.236, -2.522, g => {
-    g.box(black, -0.713, 0.779, -3.129, -0.626, 1.514, -1.922)
-    g.box(enamel(0x0b0c0e), -0.63, 0.797, -3.112, -0.6235, 1.493, -1.941, F.PX)
-    g.box(oak, -0.7, 0.083, -3.122, -0.313, 0.126, -1.946)
-    g.box(oak, -0.7, 0.531, -3.122, -0.313, 0.58, -1.946)
-    for (const z of [-3.124, -1.982]) g.box(oak, -0.7, 0.101, z, -0.318, 0.54, z + 0.04)
+    // white wall shows between all this and the fireplace
+    g.box(black, -0.713, 0.82, -2.985, -0.626, 1.43, -1.955)
+    g.box(enamel(0x0b0c0e), -0.63, 0.836, -2.97, -0.6235, 1.414, -1.97, F.PX)
+    g.box(oak, -0.7, 0.083, -2.84, -0.313, 0.126, -1.955)
+    g.box(oak, -0.7, 0.531, -2.84, -0.313, 0.58, -1.955)
+    for (const z of [-2.842, -1.991]) g.box(oak, -0.7, 0.101, z, -0.318, 0.54, z + 0.04)
     for (const y of [0.13, 0.258]) {
-      g.box(black, -0.661, y, -2.811, -0.327, y + 0.117, -2.296)
-      g.tube(steel, [-0.339, y + 0.057, -2.744], [-0.317, y + 0.057, -2.744], 0.033)
-      g.box(glow, -0.329, y + 0.049, -2.505, -0.323, y + 0.062, -2.412)
+      g.box(black, -0.661, y, -2.72, -0.327, y + 0.117, -2.205)
+      g.tube(steel, [-0.339, y + 0.057, -2.653], [-0.317, y + 0.057, -2.653], 0.033)
+      g.box(glow, -0.329, y + 0.049, -2.414, -0.323, y + 0.062, -2.321)
     }
   })
-  f.block(-0.72, -3.13, -0.313, -1.946)
+  f.block(-0.72, -2.845, -0.313, -1.95)
 }
 
 export function lounge(f: Flat) {
@@ -738,7 +785,7 @@ export function lounge(f: Flat) {
     'cloth'
   )
   f.trim(3.86, 1, -3.936, g => {
-    stone(g, 3.124, -3.886, 0, 1.815, 2.775)
+    stone(g, 2.3, -3.886, 0, 2.639, 2.775)
     g.box(walnut, 3.243, 0.032, -3.866, 4.731, 0.582, -3.49)
     g.box(black, 3.669, 0.585, -3.814, 4.719, 0.679, -3.47)
     for (let i = 0; i < 34; i++) {
@@ -749,10 +796,10 @@ export function lounge(f: Flat) {
     g.box(wenge, 4, 0.712, -3.773, 4.439, 1.004, -3.733)
     g.box(chalk, 4.028, 0.741, -3.732, 4.415, 0.978, -3.716)
     plant(g, 3.459, 0.582, -3.68, 1.612, true)
-    sideTable(g, 2.77, -3.83)
+    sideTable(g, 2.95, -3.68)
   })
   f.block(3.2, -3.942, 4.82, -3.46)
-  f.block(2.57, -4.03, 2.97, -3.63)
+  f.block(2.75, -3.94, 3.15, -3.48)
   f.trim(4.9, 1.4, -3.13, g => {
     g.tube(steel, [4.692, 0.016, -3.211], [4.692, 1.627, -3.211], 0.014)
     g.tube(steel, [4.692, 1.627, -3.211], [4.48, 1.756, -3.211], 0.013)

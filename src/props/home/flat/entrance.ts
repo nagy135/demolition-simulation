@@ -79,9 +79,9 @@ export function entrance(f: Flat) {
     g.box(ivory, 2.69, 1.39, -4.79, 2.79, 1.56, -4.57)
     g.box(black, 2.68, 1.46, -4.765, 2.69, 1.54, -4.595)
     ball(g, steel, 2.69, 0.93, -5.21, 0.021)
-    stone(g, 2.84, -4.49, -half, 0.56, 2.78)
-    stone(g, 3.23, -4.49, Math.PI, 0.39, 2.78)
-    stone(g, 2.84, -3.93, 0, 0.39, 2.78)
+    // it reaches past the dog's bed into the room
+    stone(g, 2.3, -4.49, -half, 0.604, 2.78)
+    stone(g, 3.23, -4.49, Math.PI, 0.93, 2.78)
     g.soft(silk(0x282731), 2.27, 0, -5.14, 2.83, 0.14, -4.57, 0.064)
     g.soft(silk(0xa58b77), 2.31, 0.12, -5.1, 2.79, 0.154, -4.61, 0.032)
     for (const a of [-5.14, -4.66]) g.soft(silk(0x776659), 2.28, 0.08, a, 2.83, 0.24, a + 0.09, 0.035)

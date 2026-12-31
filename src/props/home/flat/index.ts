@@ -17,8 +17,8 @@ export const niche = { x: -0.95, high: 2.44 }
 const door = (a: number, b: number): Rect => [a, 0, b, 2.14]
 const walls: Wall[] = [
   ['x', -4, -4.95, -0.96, [door(-3.92, -3)], mint, sand],
-  ['x', -4, -0.72, 4.95, [[1.17, 0, 2.99, 2.54]]],
-  ['z', -3.1, -8.65, -4.06, [door(-5.65, -4.74)], sand, white],
+  ['x', -4, -0.72, 4.95, [[0.95, 0, 2.3, 2.54]]],
+  ['z', -3.1, -8.65, -4.06, [door(-6.2, -5.29), [-4.69, 0, -4.09, 2.5]], sand, white], // the second opening is the recess for the washing machine
   ['x', -7.55, niche.x - 0.06, 1.96, [], sage],
   ['x', -7.55, -1.62, niche.x - 0.06, [], sage, white, niche.high],
   ['z', -1.56, -8.65, -7.61, [], white, white, niche.high],
@@ -70,7 +70,7 @@ function partitions(f: Flat) {
   for (const [x, z, yaw] of [
     [-2.835, -3.93, 0],
     [-0.61, -4.665, Math.PI],
-    [-3.035, -5.911, half],
+    [-3.035, -6.461, half],
     [2.922, -6.384, -half],
     [-0.71, -2.031, half],
   ]) {
@@ -86,7 +86,7 @@ function partitions(f: Flat) {
   f.block(-0.96, -0.96, -0.72, -0.35)
   for (const [x, z, yaw, w] of [
     [-3.46, -4, 0, 0.92],
-    [-3.1, -5.195, half, 0.91],
+    [-3.1, -5.745, half, 0.91],
     [-0.84, -1.435, half, 0.95],
     [2.99, -5.845, half, 0.91],
     [2.43, -8.95, 0, 0.94],

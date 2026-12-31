@@ -8,14 +8,17 @@ const WIDE = { fridge: 0.665, ovens: 1.27, end: 2.012 },
   SHELF = 1.425,
   LID = 1.905,
   TOP = 2.55,
-  BACK = -0.55
+  BACK = -0.5
+
+/** Where its fronts stand. The washing machine of the bathroom has its place behind it. */
+export const FRONT = -5.18
 
 export function pantry(f: Flat, cream: Paint) {
   const bark = paint(MAT.GRAIN_Y, 0x5c5350),
     pull = metal(0xa9a49e),
     lip = plain(0x857a74)
-  f.item(-2.98, -4.64, -0.9, -4.08, TOP, g =>
-    g.at(-0.945, 0, -4.63, Math.PI, () => {
+  f.item(-2.98, FRONT - 0.01, -0.9, FRONT - BACK, TOP, g =>
+    g.at(-0.945, 0, FRONT, Math.PI, () => {
       const { fridge, ovens, end } = WIDE
       const front = (p: Paint, a: number, y: number, b: number, t: number) => g.box(p, a + 0.002, y + 0.002, -0.02, b - 0.002, t - 0.002, 0, F.ALL, 0.94)
       // carcass, open where the recess is
@@ -54,7 +57,9 @@ export function pantry(f: Flat, cream: Paint) {
       recess(g)
       // post at the open end, strip of plaster at the other
       g.box(bark, -0.045, 0, BACK, 0, HEIGHT, 0.14)
-      g.box(chalk, end, 0, BACK, end + 0.085, TOP, -0.004)
+      g.box(chalk, end, 0, BACK, end + 0.085, HEIGHT, -0.004)
+      // plastered wall above
+      g.box(chalk, 0, TOP, -0.08, end, HEIGHT, -0.03)
     })
   )
 }

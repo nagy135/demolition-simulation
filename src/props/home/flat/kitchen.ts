@@ -8,6 +8,7 @@ import {
   bottle,
   chalk,
   cherry,
+  digits,
   drawers,
   enamel,
   glass,
@@ -37,13 +38,13 @@ import { pantry } from './pantry'
 export function kitchen(f: Flat) {
   const top = wood(0x48322b),
     cream = enamel(0xfffce9)
-  f.item(-3.02, -8.6, -2.46, -5.78, 0.9, g => {
-    for (let i = 0; i < 3; i++) drawers(g, -2.46, -6.165 - i * 0.766, half, 0.765, 0.86, i === 1 ? 3 : 1, cream)
-    g.box(top, -3.035, 0.856, -8.62, -2.429, 0.906, -5.76)
-    g.box(black, -2.97, 0.905, -7.39, -2.48, 0.921, -6.39)
+  f.item(-3.02, -8.6, -2.46, -6.33, 0.9, g => {
+    for (let i = 0; i < 3; i++) drawers(g, -2.46, -6.622 - i * 0.583, half, 0.582, 0.86, i === 1 ? 3 : 1, cream)
+    g.box(top, -3.035, 0.856, -8.62, -2.429, 0.906, -6.31)
+    g.box(black, -2.97, 0.905, -7.6, -2.48, 0.921, -6.81)
     for (const [x, z, r, h] of [
-      [-2.74, -6.64, 0.148, 0.17],
-      [-2.72, -7.15, 0.16, 0.069],
+      [-2.74, -7, 0.148, 0.17],
+      [-2.72, -7.4, 0.16, 0.069],
     ]) {
       g.lathe(
         h > 0.1 ? black : steel,
@@ -89,28 +90,28 @@ export function kitchen(f: Flat) {
         )
     }
     bottle(g, -2.78, 0.91, -7.76, 0xd4b898, 1.12)
-    g.box(enamel(0xe6e2d8), -3.04, 0.91, -8.64, -3.023, 1.61, -5.76)
-    for (let i = 0; i < 4; i++) {
-      const z = -6.31 - i * 0.556
+    g.box(enamel(0xe6e2d8), -3.04, 0.91, -8.64, -3.023, 1.61, -6.31)
+    for (let i = 0; i < 3; i++) {
+      const z = -6.867 - i * 0.557
       for (let j = 0; j < 2; j++) {
-        const y = j ? 2.035 : i === 1 || i === 2 ? 1.794 : 1.58
-        g.box(cream, -3.025, y, z, -2.675, j ? 2.557 : 2.028, z + 0.549, F.ALL, 0.78)
+        const y = j ? 2.035 : i === 1 ? 1.794 : 1.58
+        g.box(cream, -3.025, y, z, -2.675, j ? 2.557 : 2.028, z + 0.55, F.ALL, 0.78)
       }
     }
-    g.box(black, -3.02, 1.74, -7.44, -2.58, 1.8, -6.41)
-    g.box(glow, -2.72, 1.734, -7.32, -2.66, 1.74, -6.53)
+    g.box(black, -3.02, 1.74, -7.42, -2.58, 1.8, -6.87)
+    g.box(glow, -2.72, 1.734, -7.35, -2.66, 1.74, -6.94)
   })
   sinkRun(f, top, cream)
   pantry(f, cream)
-  f.trim(-3.02, 2.4, -5.19, g => {
-    g.tube(wenge, [-3.04, 2.405, -5.19], [-2.97, 2.405, -5.19], 0.21, 0.21, 28)
-    g.tube(ivory, [-2.97, 2.405, -5.19], [-2.96, 2.405, -5.19], 0.2, 0.2, 28)
-    for (let i = 0; i < 12; i++) ball(g, i % 2 ? honey : black, -2.956, 2.405 + 0.177 * Math.cos(i * 0.524), -5.19 + 0.177 * Math.sin(i * 0.524), 0.011)
+  f.trim(-3.02, 2.4, -5.74, g => {
+    g.tube(wenge, [-3.04, 2.405, -5.74], [-2.97, 2.405, -5.74], 0.21, 0.21, 28)
+    g.tube(ivory, [-2.97, 2.405, -5.74], [-2.96, 2.405, -5.74], 0.2, 0.2, 28)
+    for (let i = 0; i < 12; i++) ball(g, i % 2 ? honey : black, -2.956, 2.405 + 0.177 * Math.cos(i * 0.524), -5.74 + 0.177 * Math.sin(i * 0.524), 0.011)
     for (const [z, y] of [
-      [-5.27, 2.547],
-      [-5.125, 2.497],
+      [-5.82, 2.547],
+      [-5.675, 2.497],
     ])
-      g.tube(black, [-2.95, 2.405, -5.19], [-2.95, y, z], 0.006)
+      g.tube(black, [-2.95, 2.405, -5.74], [-2.95, y, z], 0.006)
   })
   dining(f)
 }
@@ -727,7 +728,7 @@ export function bathroom(f: Flat) {
       g.rnd = 128
     }
     tiled(-4.942, -4.922, -8.63, -4.065)
-    tiled(-3.184, -3.16, -8.625, -5.727)
+    tiled(-3.184, -3.16, -8.625, -6.28)
     g.box(sand, -4.93, 0, -8.64, -3.17, 0.87, -8.44)
     g.box(ivory, -4.93, 0.865, -8.65, -3.17, 0.91, -8.33)
     plant(g, -3.89, 0.91, -8.51, 0.83)
@@ -927,8 +928,8 @@ export function bathroom(f: Flat) {
   })
   shower(f)
   // flat glass scale on the floor by the wall
-  f.item(-3.56, -6.17, -3.24, -5.85, 0.03, g =>
-    g.at(-3.4, 0, -6.01, -half + 0.06, () => {
+  f.item(-3.56, -6.52, -3.24, -6.2, 0.03, g =>
+    g.at(-3.4, 0, -6.36, -half + 0.06, () => {
       for (const x of [-0.115, 0.115]) for (const z of [-0.115, 0.115]) g.tube(black, [x, 0, z], [x, 0.012, z], 0.016, 0.016, 14)
       g.soft(enamel(0x9aa2a5), -0.142, 0.01, -0.142, 0.142, 0.021, 0.142, 0.004)
       g.soft(enamel(0xf4f6f6), -0.15, 0.02, -0.15, 0.15, 0.028, 0.15, 0.003)
@@ -938,6 +939,7 @@ export function bathroom(f: Flat) {
     })
   )
   washing(f)
+  laundry(f)
 }
 
 /** A tiled niche behind a pier: raised tray, white cloth on a rail, no glass. The bedroom door stands open against the pier. */
@@ -1017,6 +1019,61 @@ function shower(f: Flat) {
     }
   })
   f.trim(-3.92, 1, -4.1, g => g.at(-3.905, 0, -4.075, half, () => leaf(g, cherry, 0.85, 2.06)))
+}
+
+/** Beside the kitchen door: a tall looking glass, the basket, and the washing machine with the dryer on top of it, let into the wall. */
+function laundry(f: Flat) {
+  const white = enamel(0xf6f6f4),
+    [z0, z1] = [-4.69, -4.09],
+    back = -2.48
+  f.trim(-3.1, 1.2, -4.95, g => {
+    // lining of the recess, a shelf above the machines
+    g.box(chalk, -3.1, 0, z0, back, 2.5, z0 + 0.008)
+    g.box(chalk, back, 0, z0, back + 0.01, 2.5, -4.06)
+    g.box(chalk, -3.1, 2.49, z0, back, 2.5, -4.06)
+    g.box(ivory, -3.08, 1.93, z0 + 0.008, back, 1.955, -4.062)
+    g.soft(silk(0x1f1f24), -3, 1.955, -4.5, -2.72, 2.09, -4.24, 0.055)
+    for (let i = 0; i < 3; i++) bottle(g, -2.98, 1.955, -4.17 + i * 0.001 - (i ? 0.42 + i * 0.03 : 0), [0x4c7fb0, 0xf0f0ee, 0x7b5aa0][i], 0.8)
+    // the glass reaches almost to the floor; its upper part is frosted
+    g.box(steel, -3.172, 0.06, -5.225, -3.16, 2.42, -4.715)
+    g.box(metal(0xf2f6f6), -3.1745, 0.068, -5.217, -3.171, 1.86, -4.723)
+    g.box(black, -3.176, 1.86, -5.225, -3.16, 1.885, -4.715)
+    g.box(enamel(0xe4ebe8), -3.1745, 1.885, -5.217, -3.171, 2.412, -4.723)
+  })
+  const machine = (g: Geo, y: number, dryer: boolean) => {
+    const w = 0.285,
+      cy = y + 0.4,
+      rim = dryer ? enamel(0xdfe1e2) : enamel(0x26272b)
+    g.box(shade(white, 0.93), -w, y + 0.012, -0.56, w, y + 0.838, -0.02)
+    g.soft(white, -w, y + 0.075, -0.05, w, y + 0.715, 0, 0.008)
+    g.soft(white, -w, y + 0.718, -0.05, w, y + 0.84, 0.004, 0.008)
+    g.box(shade(white, 0.86), -w + 0.004, y + 0.012, -0.05, w - 0.004, y + 0.072, -0.012)
+    // porthole: rim, dark glass, the grip at its side
+    g.tube(rim, [0, cy, -0.002], [0, cy, 0.024], 0.205, 0.192, 48)
+    g.tube(shade(rim, 0.8), [0, cy, 0.024], [0, cy, 0.032], 0.178, 0.16, 48)
+    g.tube(enamel(dryer ? 0x6d7478 : 0x14161a), [0, cy, 0.03], [0, cy, 0.046], 0.146, 0.1, 48)
+    g.soft(shade(rim, 1.12), 0.158, cy - 0.05, 0.02, 0.186, cy + 0.05, 0.036, 0.006)
+    // programme dial, display, buttons, and the drawer for the powder or the water
+    g.tube(steel, [dryer ? 0.02 : -0.02, y + 0.78, 0.003], [dryer ? 0.02 : -0.02, y + 0.78, 0.026], 0.03, 0.027, 32)
+    g.box(black, 0.075, y + 0.752, 0.004, 0.205, y + 0.806, 0.0055)
+    digits(g, paint(MAT.GLOW, 0xbfe4ff), 0.105, y + 0.769, 0.006, 0.02, dryer ? '0:45' : '1:20')
+    for (let i = 0; i < 4; i++) g.tube(shade(white, 0.8), [0.085 + i * 0.034, y + 0.738, 0.003], [0.085 + i * 0.034, y + 0.738, 0.007], 0.006, 0.006, 12)
+    g.soft(shade(white, 0.97), -w + 0.014, y + 0.735, 0, -0.085, y + 0.825, 0.009, 0.004)
+    g.box(shade(white, 0.7), -w + 0.03, y + 0.745, 0.009, -0.1, y + 0.751, 0.0095)
+  }
+  for (const dryer of [false, true]) {
+    const y = dryer ? 0.862 : 0
+    f.item(-3.13, -4.675, -2.55, -4.1, y + 0.84, g => g.at(-3.135, 0, -4.3875, -half, () => machine(g, y, dryer)), y)
+  }
+  // woven basket with a lid
+  f.item(-3.47, -5.27, -3.19, -4.93, 0.58, g => {
+    const weave = plain(0xe3e0d6)
+    g.soft(weave, -3.465, 0.004, -5.265, -3.195, 0.545, -4.935, 0.03)
+    for (let i = 0; i < 22; i++) for (const [a, b] of [[-3.468, -3.462], [-3.198, -3.192]]) g.box(shade(weave, i % 2 ? 0.86 : 0.94), a, 0.035 + i * 0.0225, -5.238, b, 0.049 + i * 0.0225, -4.962)
+    for (let i = 0; i < 22; i++) for (const [a, b] of [[-5.268, -5.262], [-4.938, -4.932]]) g.box(shade(weave, i % 2 ? 0.86 : 0.94), -3.438, 0.035 + i * 0.0225, a, -3.222, 0.049 + i * 0.0225, b)
+    g.soft(plain(0xeae7de), -3.473, 0.54, -5.273, -3.187, 0.582, -4.927, 0.014)
+    g.box(shade(weave, 0.55), -3.4745, 0.5, -5.15, -3.466, 0.522, -5.05)
+  })
 }
 
 /** The long wall from the shower to the basin: ladder radiator with a shirt over it, dressing gown, glass shelves, brushes, hair dryer. */
