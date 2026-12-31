@@ -34,6 +34,19 @@ export const SPEEDS = [-2, 4] as const
 export const blank = (length = 10): Film => ({ length, points: [], line: [{ at: 0, speed: 1 }, { at: length, speed: 1 }], smoke: [{ at: 0, on: true }], charges: [{ at: 0, on: false }] })
 
 export const isOn = (list: Switch[], at: number) => list.findLast(s => s.at <= at + 1e-6)?.on ?? list[0].on
+
+/** seconds the smoke takes to clear, and to billow back */
+export const CLEARS = 1.2
+export const BILLOWS = 0.8
+/** How much of the smoke there is, 0 .. 1, after so many more seconds of being switched on or off. */
+export const drift = (share: number, on: boolean, seconds: number) => clamp(share + (on ? seconds / BILLOWS : -seconds / CLEARS), 0, 1)
+/** The same at a second of the film. A switch is where it begins to change. */
+export const shareAt = (list: Switch[], at: number) =>
+  list.reduce((x, s, i) => (s.at > at ? x : drift(x, s.on, Math.min(at, list[i + 1]?.at ?? at) - s.at)), +list[0].on)
+/** Every second at which the smoke begins or ends to change, and how much of it there is. */
+export const shares = (list: Switch[], length: number): [at: number, share: number][] =>
+  [0, length, ...list.slice(1).flatMap(s => [s.at, s.at + (s.on ? BILLOWS * (1 - shareAt(list, s.at)) : CLEARS * shareAt(list, s.at))])]
+    .filter(at => at <= length).sort((a, b) => a - b).map(at => [at, shareAt(list, at)])
 /** The same switches with one more: it holds until the next one that changes something. Those less than `gap` away give way to it. */
 export const turned = (list: Switch[], at: number, on: boolean, gap: number): Switch[] =>
   [...(at < gap ? [{ at: 0, on }] : [list[0], { at, on }]), ...list.slice(1).filter(s => Math.abs(s.at - at) >= gap)]

@@ -80,7 +80,7 @@ export class DustRecorder {
     this.last = count - 1
     this.starts = own(buffer(device, 'dust starts', (maxKeys + 1) * 8)) // first word and number of bricks of every moment
     this.counter = own(buffer(device, 'dust counter', 16))
-    this.moment = own(buffer(device, 'dust moment', 32, GPUBufferUsage.UNIFORM))
+    this.moment = own(buffer(device, 'dust moment', 48, GPUBufferUsage.UNIFORM))
     this.uniforms = own(buffer(device, 'dust view', 48, GPUBufferUsage.UNIFORM))
     this.slotU = [0, 1, 2].map(i => own(buffer(device, `dust slot ${i}`, 32, GPUBufferUsage.UNIFORM)))
     // where each brick of the two unpacked moments is, 0 = nowhere, and how fast it moves
@@ -283,7 +283,7 @@ fn place(w: vec3u, li: u32) -> Place {
       'lin: sampler': lin, 'wrap: sampler': wrap,
       [`O: texture_storage_3d<${f1}, write>`]: mip(0),
     }, cells(2) + /* wgsl */ `
-struct R { ago: vec2f, part: vec2f, h: f32, time: f32, rough: f32 } // seconds until the two moments come, and their shares
+struct R { ago: vec2f, part: vec2f, h: f32, time: f32, rough: f32, share: f32, wind: vec3f } // seconds until the two moments come, and their shares
 /// Billows, about -1 .. 1, finer than what the simulation carries. q in metres.
 fn billows(q: vec3f) -> f32 {
   let a = textureSampleLevel(N, wrap, q / 41., 0.).x;
@@ -291,6 +291,21 @@ fn billows(q: vec3f) -> f32 {
   let c = textureSampleLevel(N, wrap, q.yzx / 9.2 + .71, 0.).z;
   let d = textureSampleLevel(N, wrap, q / 5.3 + .13, 0.).x;
   return 1.1 - 3.2 * (.46 * abs(a) + .32 * abs(b) + .22 * abs(c) + .12 * abs(d));
+}
+/// What a breeze has left of the dust while it is switched on or off: thin dust goes first and the side the wind comes
+/// from, holes open in between, and the thickest is the last to go. All in cells, so that it suits clouds of any size.
+fn left(p: vec3f, thick: f32) -> f32 {
+  let gone = 1. - r.share;
+  let way = normalize(r.wind.xy);
+  let q = p - vec3f(way.x, -.3, way.y) * gone * 30.; // the holes drift along
+  let n = textureSampleLevel(N, wrap, q / 830., 0.).y * .55 + textureSampleLevel(N, wrap, q.zxy / 390. + .37, 0.).z * .3 + textureSampleLevel(N, wrap, q.yzx / 170. + .71, 0.).x * .15;
+  let core = saturate(1. + .15 * log(thick + 1e-6));
+  let lee = saturate(.5 + .5 * (dot(p.xz, r.wind.xy) * r.h + r.wind.z));
+  let hold = .3 * core + .4 * saturate(.5 + 1.6 * n) + .3 * lee;
+  // From -.35 to 1, slowest in the middle, where most of the dust is.
+  let t = 2. * gone - 1.;
+  let k = smoothstep(0., .35, hold - (.325 + .3 * t + .375 * t * t * t * t * t));
+  return k * k * exp(-2.5 * gone);
 }
 @compute @workgroup_size(64) fn main(@builtin(workgroup_id) w: vec3u, @builtin(local_invocation_index) li: u32) {
   let g = place(w, li);
@@ -312,6 +327,7 @@ fn billows(q: vec3f) -> f32 {
     let n = mix(billows(q - way * (f.x - .5) + 7.3 * floor(turn)), billows(q - way * (f.y - .5) + 7.3 * floor(turn + .5) + 3.1), abs(2. * f.x - 1.));
     x *= mix(1., exp(3.2 * n - .8) * mix(.25, 1., saturate(.6 + 1.1 * n + .45 * log(x * 3. + 1e-4))), r.rough);
   }
+  if (r.share < 1. && x > 0.) { x *= left(p, x * r.h); }
   textureStore(O, g.cell, vec4f(1. - exp(-x * r.h / ${THICK}), 0, 0, 0));
 }`)
     this.k.mip1 = new Kernel(device, 'dust mip', { ...SHOWN, 'A: texture_3d<f32>': mip(0), 'lin: sampler': lin, [`O: texture_storage_3d<${f1}, write>`]: mip(1) }, at + /* wgsl */ `
@@ -396,6 +412,13 @@ fn depth(p0: vec3f, dir: vec3f, start: f32, first: f32, grow: f32, steps: i32) -
 }`)
   }
 
+  /** where the wind blows, along x and z, and what the way along it starts with: -1 .. 1 is across the cloud */
+  private get breeze(): Vec3 {
+    const { min, cell, cells, wind = [1, 0, 0] } = this.sim.domain, reach = 0.4 * cell * Math.min(cells[0], cells[2])
+    const [x, , z] = norm([wind[0], 0, wind[2]])
+    return [x / reach, z / reach, (min[0] * x + min[2] * z) / reach]
+  }
+
   private put(enc: GPUCommandEncoder, dst: GPUBuffer, data: ArrayBuffer) {
     const b = this.device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.COPY_SRC, mappedAtCreation: true })
     new Uint8Array(b.getMappedRange()).set(new Uint8Array(data))
@@ -449,11 +472,12 @@ fn depth(p0: vec3f, dir: vec3f, start: f32, first: f32, grow: f32, steps: i32) -
     }))
   }
 
-  seek(enc: GPUCommandEncoder, frame: number, sunDir: Vec3): void {
+  /** `share`: how much of the cloud is there while it is being switched on or off, 0 .. 1 */
+  seek(enc: GPUCommandEncoder, frame: number, sunDir: Vec3, share = 1): void {
     const kept = this.frames
     if (!kept.length) return
     const at = Math.min(Math.max(frame, 0), kept[kept.length - 1])
-    const id = [at, kept.length, ...sunDir].join()
+    const id = [at, kept.length, share, ...sunDir].join()
     if (id === this.shown) return
     this.shown = id
     let a = Math.min(Math.floor(at), kept.length - 1)
@@ -464,7 +488,7 @@ fn depth(p0: vec3f, dir: vec3f, start: f32, first: f32, grow: f32, steps: i32) -
     const B = this.bricks, nb = B[0] * B[1] * B[2], d = this.sim.domain, sun = norm(sunDir)
     const ago = want.map(k => (kept[k] - at) / FPS), span = Math.max(kept[b] - kept[a], 1)
     const part = a === b ? [1, 0] : ago.map(x => 1 - (Math.abs(x) * FPS) / span)
-    this.put(enc, this.moment, new Float32Array([...ago, ...part, d.cell / 2, at / FPS, d.rough ?? 0, 0]).buffer)
+    this.put(enc, this.moment, new Float32Array([...ago, ...part, d.cell / 2, at / FPS, d.rough ?? 0, share, ...this.breeze, 0]).buffer)
     this.put(enc, this.uniforms, new Float32Array([...d.min, d.cell, ...this.sim.cells, THICK / (d.cell / 2), ...sun, at / FPS]).buffer)
     const fresh = want.map((k, slot) => this.decoded[slot] !== k)
     want.forEach((k, slot) => {

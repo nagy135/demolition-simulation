@@ -1,6 +1,6 @@
 import './film.css'
 import type { PlayerState, SoundTrack } from '../contracts'
-import { blank, Flow, isOn, setSpeed, SPEEDS, turned, type Anchor, type Film, type Point, type Shown, type Switch } from '../film/flow'
+import { blank, Flow, isOn, setSpeed, shares, SPEEDS, turned, type Anchor, type Film, type Point, type Shown, type Switch } from '../film/flow'
 import type { Template } from '../film/templates'
 import { clamp } from '../math'
 import { el, icon, label, Menu, seismogram } from './ui'
@@ -72,6 +72,8 @@ export class FilmBar {
   private lane = el('div', 'lane', { role: 'slider', tabindex: '0', 'aria-label': 'Second of the film', 'aria-valuemin': '0' })
   private curve = el('div', 'curve', { role: 'group', 'aria-label': 'Speed of the simulation' })
   private shown = { smoke: this.strip(0), charges: this.strip(1) }
+  /** the smoke there is: it comes and goes on a slope */
+  private fill = el('div', 'fill')
   private ghost = el('div', 'ghost')
   private lanes = el('div', 'lanes')
   /** what happens in the simulation, stretched where it runs slowly */
@@ -130,6 +132,7 @@ export class FilmBar {
     this.curve.append(this.ghost)
     this.lane.append(this.trace)
     const both = SHOWN.map(([what]) => this.shown[what])
+    this.shown.smoke.lane.append(this.fill)
     this.lanes.append(this.lane, this.curve, el('div', 'both', {}, ...both.map(s => s.lane)), this.head)
     const less = this.make('icon', 'One second shorter', () => this.setLength(Math.ceil(this.film.length) - 1)), more = this.make('icon', 'One second longer', () => this.setLength(Math.floor(this.film.length) + 1))
     less.append('−')
@@ -303,7 +306,8 @@ export class FilmBar {
     })
     for (const [what, name] of SHOWN) {
       const list = film[what], part = (at: number) => `${(at / length) * 100}%`
-      this.shown[what].lane.style.backgroundImage = `linear-gradient(90deg, ${list.map((s, i) => `${s.on ? 'var(--dim)' : 'transparent'} ${part(s.at)} ${part(list[i + 1]?.at ?? length)}`).join()})`
+      if (what === 'smoke') this.fill.style.clipPath = `polygon(0 100%, ${shares(list, length).map(([at, x]) => `${part(at)} ${(1 - x) * 100}%`).join()}, 100% 100%)`
+      else this.shown[what].lane.style.backgroundImage = `linear-gradient(90deg, ${list.map((s, i) => `${s.on ? 'var(--dim)' : 'transparent'} ${part(s.at)} ${part(list[i + 1]?.at ?? length)}`).join()})`
       this.shown[what].button.disabled = writing
       for (const s of list.slice(1)) {
         const b = this.marks.get(s)

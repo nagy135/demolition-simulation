@@ -267,6 +267,12 @@
   border-radius: 2px;
   cursor: pointer;
 }
+.ui .film .fill {
+  position: absolute;
+  inset: 0;
+  background: var(--dim);
+  pointer-events: none;
+}
 .ui .film .shown:hover {
   box-shadow: 0 0 0 1px var(--dim);
 }

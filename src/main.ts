@@ -1,5 +1,5 @@
 import type { Camera, PlayerState, Vec3 } from './contracts'
-import { blank, isOn, type Film } from './film/flow'
+import { blank, drift, isOn, shareAt, type Film } from './film/flow'
 import { along, flight } from './film/path'
 import { frame, record } from './film/record'
 import { TEMPLATES } from './film/templates'
@@ -43,6 +43,8 @@ function asFilmed(at = bar.at) {
   state.dust = isOn(bar.film.smoke, at)
   state.charges = isOn(bar.film.charges, at)
 }
+/** How much of the smoke is there, 0 .. 1. It goes after `state.dust`, but takes its time. */
+let smoke = 1
 let filming: AbortController | null = null // a film is being written
 let written: { name: string; file: Blob } | null = null
 const bar = new FilmBar({
@@ -68,7 +70,7 @@ const bar = new FilmBar({
   },
   preview(on) {
     if (!on) { look(); return }
-    if (bar.parked || bar.at >= bar.film.length - 0.01) bar.at = 0
+    if (bar.parked || bar.at >= bar.film.length - 0.01) { bar.at = 0; smoke = shareAt(bar.film.smoke, 0) }
     look()
     led!.playing = true
     bar.setFlying(true)
@@ -129,7 +131,7 @@ const debug = {
   get device() { return device },
   get sharp() { return sharp },
   get renderer() { return renderer },
-  draw(t: number) { live = false; state.playing = false; state.time = t; picture(); return device.queue.onSubmittedWorkDone() },
+  draw(t: number, share = +state.dust) { live = false; state.playing = false; state.time = t; smoke = share; picture(); return device.queue.onSubmittedWorkDone() },
 }
 
 const actions = {
@@ -258,7 +260,7 @@ async function shootFilm() {
   try {
     const file = await record({
       canvas, ...frame(canvas.clientWidth, canvas.clientHeight), seconds: length, camera, time: at => flow.time(at), speed: at => (flow.stuck(at) ? 0 : flow.speed(at)), track: state.sound ? s.track : undefined, stop: mine.signal,
-      draw(at) { bar.at = at; state.time = flow.time(at); asFilmed(at); picture(camera(at), 2); return device.queue.onSubmittedWorkDone() },
+      draw(at) { bar.at = at; state.time = flow.time(at); asFilmed(at); smoke = shareAt(bar.film.smoke, at); picture(camera(at), 2); return device.queue.onSubmittedWorkDone() },
       progress: x => bar.setRecording(x),
     })
     const how = scene.patterns?.find(p => p.id === pattern)?.name
@@ -343,6 +345,7 @@ function tick(now: number) {
     }
   }
   if (bar.on) asFilmed()
+  smoke = drift(smoke, state.dust, dt)
   const { eye, target, fov } = currentCamera()
   if (led) sound.update(state.time, led.playing && !!s, bar.flow.stuck(bar.at) ? 0 : bar.flow.speed(bar.at), eye, sub(target, eye))
   else sound.update(state.time, state.playing && !live && !!s, state.speed, eye, sub(target, eye))
@@ -351,7 +354,7 @@ function tick(now: number) {
   // while the rest is still being computed every second picture will do
   if (s.done < s.frames && !debug.hold && now - drawn < 30) return
   // the same picture twice would only cost power, but one that stands still gets all the pixels there are
-  const sight = [state.time, state.dust, state.charges, doors(), s.done === 1, fov, ...eye, ...target].join()
+  const sight = [state.time, smoke, state.charges, doors(), s.done === 1, fov, ...eye, ...target].join()
   if (sight !== seen) { seen = sight; since = now }
   still = now - since > 250
   const ratio = Math.min(2, devicePixelRatio) * (still ? 1 : sharp)
@@ -396,10 +399,10 @@ function picture(camera = currentCamera(), rays = still ? 2 : sharp) {
   const q = s.shake(state.time, eye)
   s.openDoors(renderer, doors())
   const far = Math.hypot(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2])
-  s.seek(enc, state.time, renderer.sunDir)
+  s.seek(enc, state.time, renderer.sunDir, smoke)
   s.dust.painter.look.rays = LOOK.rays * rays // a picture with fewer pixels needs fewer rays, too
   renderer.draw(enc, context.getCurrentTexture().createView(), canvas.width, canvas.height, {
-    camera: { eye, target: target.map((x, i) => x + q[i] * far) as Vec3, fov }, poses: s.poses, rest: s.rest, time: state.time, dust: state.dust ? s.dust : undefined, chips: s.chips, flashes: s.flashes(state.time), fallout: scene.fallout, charges: state.charges ? s.charges : undefined,
+    camera: { eye, target: target.map((x, i) => x + q[i] * far) as Vec3, fov }, poses: s.poses, rest: s.rest, time: state.time, dust: smoke > 0 ? s.dust : undefined, chips: s.chips, flashes: s.flashes(state.time), fallout: scene.fallout, charges: state.charges ? s.charges : undefined,
   })
   device.queue.submit([enc.finish()])
   underway++

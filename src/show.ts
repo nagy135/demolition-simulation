@@ -141,12 +141,12 @@ export class Show {
   }
   get loudest() { return { ...this.raw, crack: Math.max(...this.ears.track.crack), glass: Math.max(...this.ears.track.glass), broken: this.ears.broken } }
 
-  /** Brings back a moment. */
-  seek(enc: GPUCommandEncoder, time: number, sunDir: Vec3) {
+  /** Brings back a moment, with this share of its smoke. */
+  seek(enc: GPUCommandEncoder, time: number, sunDir: Vec3, smoke = 1) {
     const frame = Math.min(time * FPS, this.done - 1)
     this.tape.seek(enc, frame)
     this.chips.seek(enc, Math.min(time, (this.done - 1) / FPS))
-    this.recorder.seek(enc, frame, sunDir)
+    if (smoke > 0) this.recorder.seek(enc, frame, sunDir, smoke)
   }
   get poses() { return this.tape.poses }
   get dust(): { view: DustView; painter: DustVolumePainter } { return { view: this.recorder.view, painter: this.painter } }

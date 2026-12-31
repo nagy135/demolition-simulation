@@ -61,7 +61,7 @@ export const TEMPLATES: Record<string, Template[]> = {
       ], {
         charges: switches(false, 2.4, 4.3), // until the first ones go off
         // gone before time turns round: the house rises and falls again in clear air
-        smoke: switches(true, 28.2),
+        smoke: switches(true, 27.8),
       }),
     },
     {
@@ -102,7 +102,7 @@ export const TEMPLATES: Record<string, Template[]> = {
         shot(54, [-0.2, 12.8, 16], [-0.2, 5.8, -4], 0.92, 10.4),
       ], {
         charges: switches(false, 2.4, 4.7), // until the first ones go off
-        smoke: switches(true, 22.8), // gone before time turns round
+        smoke: switches(true, 22), // gone before time turns round
       }),
     },
     {
