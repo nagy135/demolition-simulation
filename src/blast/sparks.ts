@@ -3,8 +3,11 @@ import { buffer, shader } from '../gpu'
 import type { CameraMatrices } from '../math'
 import { VIEW } from '../dust/recorder'
 
+/** glowing splinters per charge */
+const EACH = 6
+
 const code = VIEW + /* wgsl */ `
-struct U { viewProj: mat4x4f, eye: vec3f, time: f32, size: vec2f, tan: f32, each: f32, veil: vec4f }
+struct U { viewProj: mat4x4f, eye: vec3f, time: f32, size: vec2f, tan: f32, veil: f32 }
 struct Charge { pos: vec3f, time: f32, out: vec3f, power: f32 }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> charges: array<Charge>;
@@ -12,6 +15,7 @@ struct Charge { pos: vec3f, time: f32, out: vec3f, power: f32 }
 @group(0) @binding(3) var D: texture_3d<f32>;
 @group(0) @binding(4) var<uniform> v: View;
 @group(0) @binding(5) var lin: sampler;
+const EACH = ${EACH}u;
 const DRAG = 2.6;
 const OPEN = 1. / 90.; // seconds that the shutter of the camera is open
 fn hash(a: u32) -> u32 { var x = a * 0x9e3779b1u; x = (x ^ (x >> 15u)) * 0x85ebca77u; x = (x ^ (x >> 13u)) * 0xc2b2ae3du; return x ^ (x >> 16u); }
@@ -20,7 +24,7 @@ fn fly(p: vec3f, w: vec3f, t: f32) -> vec3f { let e = vec3f(0, -9.81 / DRAG, 0);
 struct V { @builtin(position) clip: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) color: vec3f, @location(2) w: f32 }
 @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) k: u32) -> V {
   let none = V(vec4f(0, 0, -1, 1), vec2f(0), vec3f(0), 1.);
-  let n = u32(u.each); let c = charges[k / n]; let s = k * 9u + 3u;
+  let c = charges[k / EACH]; let s = k * 9u + 3u;
   let age = u.time - c.time; let life = .12 + .75 * pow(rand(s), 2.2);
   if (age <= 0. || age >= life) { return none; }
   // a cone around the hole, or all around where nothing is said about it
@@ -37,7 +41,7 @@ struct V { @builtin(position) clip: vec4f, @location(0) at: vec2f, @location(1) 
     let p = mix(a, u.eye, (f32(j) + .5) / 14. * min(1., 9. / l)); let uvw = (p - v.min) / size;
     if (all(uvw > vec3f(0)) && all(uvw < vec3f(1))) { thick += textureSampleLevel(D, lin, uvw, 1.).x; }
   }
-  let clear = exp(-thick * u.veil.x * v.scale * min(l, 9.) / 14.);
+  let clear = exp(-thick * u.veil * v.scale * min(l, 9.) / 14.);
   if (clear < .01) { return none; }
   let pa = ca.xy / ca.w * u.size * .5; let pb = cb.xy / cb.w * u.size * .5;
   let long = length(pa - pb); let along = select(vec2f(1, 0), (pa - pb) / long, long > .01); let across = vec2f(-along.y, along.x);
@@ -62,14 +66,14 @@ export class Sparks {
   private u: GPUBuffer
   private lin: GPUSampler
 
-  constructor(private device: GPUDevice, private blasts: Blast[], private each: number) {
+  constructor(private device: GPUDevice, private blasts: Blast[]) {
     const module = shader(device, 'sparks', code)
     this.pipeline = device.createRenderPipeline({
       label: 'sparks', layout: 'auto', vertex: { module },
       fragment: { module, targets: [{ format: 'rgba16float', blend: { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }] },
     })
     this.charges = buffer(device, 'sparks', new Float32Array(blasts.flatMap(b => [...b.pos, b.time, ...(b.out ?? [0, 0, 0]), Math.cbrt(b.charge / 0.55)])))
-    this.u = buffer(device, 'sparks frame', 112, GPUBufferUsage.UNIFORM)
+    this.u = buffer(device, 'sparks frame', 96, GPUBufferUsage.UNIFORM)
     this.lin = device.createSampler({ magFilter: 'linear', minFilter: 'linear' })
   }
 
@@ -79,13 +83,13 @@ export class Sparks {
     let to = this.blasts.findIndex(b => b.time >= time)
     if (to < 0) to = this.blasts.length
     if (from < 0 || to <= from) return
-    this.device.queue.writeBuffer(this.u, 0, new Float32Array([...t.matrices.viewProj, ...t.eye, time, t.width, t.height, Math.tan(t.fov / 2), this.each, smoke ? 1 : 0, 0, 0, 0]))
+    this.device.queue.writeBuffer(this.u, 0, new Float32Array([...t.matrices.viewProj, ...t.eye, time, t.width, t.height, Math.tan(t.fov / 2), smoke ? 1 : 0]))
     const pass = enc.beginRenderPass({ label: 'sparks', colorAttachments: [{ view: t.color, loadOp: 'load', storeOp: 'store' }] })
     pass.setPipeline(this.pipeline)
     pass.setBindGroup(0, this.device.createBindGroup({ layout: this.pipeline.getBindGroupLayout(0), entries: [
       { buffer: this.u }, { buffer: this.charges }, t.depth, dust.density, { buffer: dust.uniforms }, this.lin,
     ].map((resource, binding) => ({ binding, resource })) }))
-    pass.draw(6, (to - from) * this.each, 0, from * this.each)
+    pass.draw(6, (to - from) * EACH, 0, from * EACH)
     pass.end()
   }
 

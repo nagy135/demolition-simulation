@@ -1,8 +1,8 @@
 import type { Order } from './build.worker'
-import { FPS, type Charges, type DrawFrame, type DustView, type Flash, type SoundTrack, type Vec3 } from './contracts'
+import { FPS, type Charges, type DrawFrame, type DustView, type SoundTrack, type Vec3 } from './contracts'
+import { Fires } from './blast/fire'
 import { Gas } from './blast/gas'
 import { Sparks } from './blast/sparks'
-import { Fires, STYLES, type Style } from './blast/style'
 import { DustVolumePainter } from './dust/painter'
 import { DustRecorder } from './dust/recorder'
 import { DustSim } from './dust/sim'
@@ -42,8 +42,8 @@ export class Show {
   private recorder: DustRecorder
   private painter: DustVolumePainter
   private gas?: Gas
-  private fires!: Fires
-  private streaks?: Sparks
+  private fires: Fires
+  private sparks?: Sparks
   private raw: { peak: number }
   private tonnes: number
   /** kilojoules lost in a frame at the height of the fall, going by weight and height */
@@ -61,7 +61,7 @@ export class Show {
   /** the last surroundings: they stay the same whatever happens to the building */
   private static around?: { id: string; place: Place }
 
-  static async load(device: GPUDevice, renderer: Renderer, scene: Demolition, pattern: string | undefined, style: Style, stop: AbortSignal, say: (s: string) => void): Promise<Show | null> {
+  static async load(device: GPUDevice, renderer: Renderer, scene: Demolition, pattern: string | undefined, stop: AbortSignal, say: (s: string) => void): Promise<Show | null> {
     say('Putting up the building')
     const known = Show.around?.id === scene.id ? Show.around.place : undefined
     const [model, place] = await Promise.all([
@@ -79,14 +79,14 @@ export class Show {
     }
     renderer.setBounds([0, top / 2, 0], Math.hypot(side, top / 2) * 1.15)
     renderer.setMeshes([place.mesh, built.mesh])
-    const show = new Show(device, scene, model, place, style)
+    const show = new Show(device, scene, model, place)
     say(`Weighing ${built.bondCount.toLocaleString('en')} joints`)
     await show.solver.settle()
     if (stop.aborted) { show.destroy(); return null }
     return show
   }
 
-  private constructor(private device: GPUDevice, readonly scene: Demolition, model: Model, place: Place, style: Style) {
+  private constructor(private device: GPUDevice, readonly scene: Demolition, model: Model, place: Place) {
     model.blasts.sort((a, b) => a.time - b.time)
     this.doors = place.doors
     this.frames = Math.round(scene.seconds * FPS)
@@ -97,15 +97,16 @@ export class Show {
     this.chips = new Splinters(device, this.solver, this.tape.poses, 170000)
     this.ears = new Ears(device, built, this.frames, model.blasts)
     this.sim = new DustSim(device, scene.dust, this.solver, {}, place.colliders)
-    if (style.gas && model.blasts.length) {
+    if (model.blasts.length) {
       this.gas = new Gas(device, built, model.blasts, scene.dust, this.solver, this.sim.divergence)
       this.sim.push = this.gas.push
+      this.sparks = new Sparks(device, model.blasts)
     }
     this.recorder = new DustRecorder(device, this.sim, this.frames)
     this.painter = new DustVolumePainter(device, this.recorder.view, scene.dust)
     this.track = { ...silence(this.frames, model.blasts), center: this.ears.track.center, hits: this.ears.track.hits, heavy: 32 }
     this.charges = loaded(device, built, model.blasts)
-    this.style = style
+    this.fires = new Fires(model.blasts)
     this.raw = { peak: 1 }
     const mass = built.mass.map((m, i) => (built.from[i] ? 0 : m))
     this.tonnes = mass.reduce((a, b) => a + b, 0) / 1000
@@ -165,31 +166,10 @@ export class Show {
   get poses() { return this.tape.poses }
   get dust(): { view: DustView; painter: DustVolumePainter } { return { view: this.recorder.view, painter: this.painter } }
 
-  /** Another look for the charges. One that treats the air differently needs a new recording instead. */
-  set style(style: Style) {
-    this.fires = new Fires(this.track.blasts, style)
-    this.streaks?.destroy()
-    this.streaks = style.sparks && this.track.blasts.length ? new Sparks(this.device, this.track.blasts, style.sparks) : undefined
-  }
-  get style() { return this.fires.style }
   /** what the renderer draws of the charges at a moment */
-  bangs(time: number, eye: Vec3, smoke: boolean): Pick<DrawFrame, 'flashes' | 'flashReach' | 'fires' | 'sparks'> {
-    const { fires, streaks } = this, { reach, light } = fires.style
-    if (!light) return { flashes: this.flashes(time) }
-    return {
-      flashes: fires.flashes(time, eye).sort((a, b) => b.strength - a.strength).slice(0, 24), flashReach: reach, fires: fires.at(time),
-      sparks: streaks && { draw: (enc, t) => streaks.draw(enc, t, time, this.recorder.view, smoke) },
-    }
-  }
-
-  private flashes(time: number): Flash[] {
-    const out: Flash[] = []
-    for (const b of this.track.blasts) {
-      const t = time - b.time
-      if (b.open) { if (t >= 0 && t < 0.14) out.push({ pos: b.pos, strength: 0.3 * (this.scene.dust.flash ?? 1) * Math.exp(-t / 0.028) * b.charge }) }
-      else if (t >= 0 && t < 0.09) out.push({ pos: b.pos, strength: 0.14 * (this.scene.dust.flash ?? 1) * Math.exp(-t / 0.018) * Math.min(1.5, b.charge) }) // drilled into the concrete, little of it gets out
-    }
-    return out.sort((a, b) => b.strength - a.strength).slice(0, 16)
+  bangs(time: number, eye: Vec3, smoke: boolean): Pick<DrawFrame, 'flashes' | 'fires' | 'sparks'> {
+    const { fires, sparks } = this
+    return { flashes: fires.flashes(time, eye), fires: fires.at(time), sparks: sparks && { draw: (enc, t) => sparks.draw(enc, t, time, this.recorder.view, smoke) } }
   }
 
   /** How far the ground moves the camera at a moment: the shaking of the heap, a little later further away. */
@@ -213,7 +193,7 @@ export class Show {
     this.gone = true
     this.charges?.buffer.destroy()
     this.gas?.destroy()
-    this.streaks?.destroy()
+    this.sparks?.destroy()
     for (const x of [this.solver, this.tape, this.chips, this.sim, this.recorder, this.painter, this.rest]) x.destroy()
   }
 }

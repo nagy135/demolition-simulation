@@ -1071,7 +1071,7 @@ export const hillsideScene: Demolition = {
     Workshop: { eye: [-7.72, 3.4, -1.75], target: [-8.75, 2.3, 2.6], fov: 1.2 },
   },
   film: [[0, 'Street'], [1.3, 'Living room'], [1.98, 'Gate'], [4.4, 'Street'], [7, 'Above'], [10.4, 'Yard'], [12.8, 'Garden'], [14.8, 'Street']],
-  dust: { min: [-30, -0.3, -30], cells: [224, 88, 184], cell: 0.27, wind: [0.6, 0, -1.8], albedo: [0.66, 0.6, 0.545], rooms: POTTERY, rough: 1, gloom: 0.7, flash: 0.4, tuning: { swirl: 0.34, stir: 0.4, warmth: 2.4, emitDrag: 4, crowd: 0.7, fallout: 0.05, clumps: 1.5 } },
+  dust: { min: [-30, -0.3, -30], cells: [224, 88, 184], cell: 0.27, wind: [0.6, 0, -1.8], albedo: [0.66, 0.6, 0.545], rooms: POTTERY, rough: 1, gloom: 0.7, tuning: { swirl: 0.34, stir: 0.4, warmth: 2.4, emitDrag: 4, crowd: 0.7, fallout: 0.05, clumps: 1.5 } },
   fallout: { from: [-4, -3], to: [4, -3], start: 2.6, lasts: 9, reach: 15, strength: 0.75 },
   place: { kind: 'hillside', clear: { x: 9, z: 12 } },
   earth,

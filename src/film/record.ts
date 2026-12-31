@@ -20,8 +20,6 @@ export interface Shoot {
   speed(at: number): number
   /** what there is to hear, if anything */
   track?: SoundTrack
-  /** see Sound.bass */
-  bass: number
   camera(at: number): { eye: Vec3; target: Vec3 }
   /** puts a second of the film on the canvas; resolves when the next one may follow */
   draw(at: number): Promise<unknown>
@@ -87,13 +85,12 @@ const take = (chunk: EncodedVideoChunk | EncodedAudioChunk, scale: number): Samp
 }
 
 /** The same sounds as in the player, but worked out in one go instead of played. None if the browser has no encoder. */
-async function listen({ track, bass, seconds, time, speed, camera, stop }: Shoot): Promise<Omit<Track, 'seconds'> | undefined> {
+async function listen({ track, seconds, time, speed, camera, stop }: Shoot): Promise<Omit<Track, 'seconds'> | undefined> {
   const setting: AudioEncoderConfig = { codec: 'mp4a.40.2', sampleRate: HZ, numberOfChannels: 2, bitrate: 192000 }
   if (!('AudioEncoder' in window) || !(await AudioEncoder.isConfigSupported(setting)).supported) return
   const length = Math.ceil(seconds * HZ), ctx = new OfflineAudioContext(2, length, HZ)
   const sound = new Sound(ctx)
   await sound.loaded
-  sound.bass = bass
   sound.setTrack(track!)
   const look = (n: number) => {
     if (n * STEP >= length) return

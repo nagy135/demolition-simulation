@@ -3,7 +3,7 @@ import { FPS, type Blast, type DustDomain, type DustInputs, type Vec3 } from '..
 import { Kernel } from '../dust/kernel'
 import { buffer } from '../gpu'
 import { add, clamp, cross, mad, mul, norm, rng } from '../math'
-import { vigour } from './style'
+import { vigour } from './fire'
 
 const JETS = 2048 // emitters per frame
 const WELLS = 256 // charges whose gas still expands

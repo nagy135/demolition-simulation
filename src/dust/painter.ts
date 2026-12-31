@@ -1,6 +1,6 @@
 import type { DustDomain, DustPainter, DustTarget, DustView } from '../contracts'
 import { buffer, shader } from '../gpu'
-import { FIRES, FIRE_SIZE, flame } from '../blast/style'
+import { FIRES, FIRE_SIZE, flame } from '../blast/fire'
 import { NEAR, norm, sub } from '../math'
 import { Kernel, volume } from './kernel'
 import { VIEW, type DustVolume } from './recorder'
@@ -31,7 +31,6 @@ struct P {
   sky: vec3f, gloom: f32,
   ground: vec3f, fires: f32,
   albedo: vec3f, relief: f32,
-  flashColor: vec3f, pad2: f32,
   rooms: array<vec4f, ${ROOMS * 2}>,
   flash: array<vec4f, ${FLASHES}>,
   fire: array<vec4f, ${FIRES * FIRE_SIZE / 4}>,
@@ -54,7 +53,7 @@ export class DustVolumePainter implements DustPainter {
   constructor(private device: GPUDevice, view: DustView, private domain: DustDomain, look: Partial<DustLook> = {}) {
     this.look = { ...LOOK, ...look }
     this.view = view as DustVolume
-    this.u = buffer(device, 'dust painter', 64 * 2 + 16 * 9 + 32 * ROOMS + 16 * FLASHES + 4 * FIRES * FIRE_SIZE, GPUBufferUsage.UNIFORM)
+    this.u = buffer(device, 'dust painter', 64 * 2 + 16 * 8 + 32 * ROOMS + 16 * FLASHES + 4 * FIRES * FIRE_SIZE, GPUBufferUsage.UNIFORM)
     this.lit = volume(device, 'dust lit', this.view.lightSize, 'rgba16float')
     this.lin = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' })
     this.wrap = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' })
@@ -136,7 +135,6 @@ fn dust(at: vec2f, depth: f32) -> vec4f { // its light, and what gets through fr
       ...t.skyColor, this.domain.gloom ?? 0,
       ...t.groundColor, (t.fires?.length ?? 0) / FIRE_SIZE,
       ...a, look.relief,
-      ...(t.fires ? [100, 38, 9] : [260, 161.2, 78]), 0,
       ...rooms.flatMap(r => [...r.min, r.rise, ...r.max, 0]),
       ...flashes.flatMap(f => [...f.pos, f.strength]),
     ], 32)
@@ -188,7 +186,7 @@ fn dust(at: vec2f, depth: f32) -> vec4f { // its light, and what gets through fr
     let r = length(d);
     if (r > 60.) { continue; }
     let through = exp(-.35 * textureSampleLevel(D, lin, uvw + .5 * d / (v.dims * v.cell), 2.).x * v.scale * r);
-    c += u.flashColor * u.flash[i].w * through / (r * r + 2.) * smoothstep(60., 30., r);
+    c += vec3f(100, 38, 9) * u.flash[i].w * through / (r * r + 2.) * smoothstep(60., 30., r);
   }
   textureStore(O, g, vec4f(c, lit));
 }`)

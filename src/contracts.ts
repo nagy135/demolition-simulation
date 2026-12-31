@@ -138,8 +138,6 @@ export interface DustDomain {
   gloom?: number
   /** what this cloud does differently from the others, see TUNING */
   tuning?: Record<string, number>
-  /** how bright charges light it, 1 = as usual */
-  flash?: number
 }
 
 /** What the dust makes available for drawing one moment. density: extinction per metre. light: r = sun transmittance,
@@ -227,7 +225,7 @@ export interface DustTarget {
    *  (matrix * world).z at uv = xy * (0.5, -0.5) + 0.5. */
   shadow: { map: GPUTextureView; matrix: import('./math').Mat4 }
   flashes: Flash[]
-  /** burning gas, see src/blast/style.ts */
+  /** burning gas, see src/blast/fire.ts */
   fires?: Float32Array<ArrayBuffer>
 }
 
@@ -243,8 +241,6 @@ export interface DrawFrame {
   dust?: { view: DustView; painter: DustPainter }
   chips?: Chips
   flashes: Flash[]
-  /** metres after which little is left of their light */
-  flashReach?: number
   fires?: Float32Array<ArrayBuffer>
   sparks?: { draw(enc: GPUCommandEncoder, t: { color: GPUTextureView; depth: GPUTextureView; width: number; height: number; matrices: import('./math').CameraMatrices; eye: Vec3; fov: number }): void }
   fallout?: Fallout
@@ -302,8 +298,6 @@ export interface PlayerActions {
   scene(id: string): void
   /** another way to place the charges */
   pattern(id: string): void
-  /** another look for the charges */
-  blasts(id: string): void
   seek(time: number): void
   play(on: boolean): void
   speed(x: number): void
