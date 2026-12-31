@@ -7,6 +7,7 @@ import { openGPU } from './gpu'
 import { Renderer } from './render/renderer'
 import { SCENES } from './scenes'
 import { LOOK } from './dust/painter'
+import { GATE } from './props/home/front'
 import { indoors } from './props/home/plan'
 import { sub } from './math'
 import type { Demolition } from './scenes/scene'
@@ -90,9 +91,10 @@ const walk = walker(canvas, () => {
   }
 }, on => ui.setWalking(on))
 const currentCamera = () => led?.camera ?? (walk.active ? walk.camera : orbit.camera)
-/** The doors stand open for a visitor on foot, for a film that leads inside, and for whoever looks at the workshop from within. */
+/** The doors stand open for a visitor on foot, for a film that leads inside or through the gate, and for whoever looks at the workshop from within. */
 const inside = ({ eye }: Camera) => scene.id === 'hillside' && indoors(...eye)
-const doors = () => walk.active || (filming || led?.camera ? bar.film.points.some(p => inside(p.camera)) : inside(currentCamera()))
+const atGate = ({ eye: [x, y, z] }: Camera) => scene.id === 'hillside' && x > GATE.in0 && x < GATE.in1 && z > GATE.z0 && z < GATE.z1 && y < 2.4
+const doors = () => walk.active || (filming || led?.camera ? bar.film.points.some(p => inside(p.camera) || atGate(p.camera)) : inside(currentCamera()))
 /** Ends the flight where it is; the hand goes on from there. */
 function land() {
   if (!led) return

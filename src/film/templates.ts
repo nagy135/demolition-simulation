@@ -70,6 +70,77 @@ export const TEMPLATES: Record<string, Template[]> = {
       }),
     },
     {
+      id: 'tour',
+      pattern: 'rooms',
+      name: 'Round and through the house',
+      blurb: 'Up the steps, over the garden and through the rooms before it goes off, then in once more while room after room blows up',
+      film: film(95, [
+        // time all but stands still: from the street through the gate and up the steps
+        gaze(0, [10.5, 3.2, 23.5], [1.4, 5.1, 2.2], 0.9, 0.1),
+        gaze(3.4, [7.1, 1.9, 13], [4.6, 5, 0], 1.05),
+        step(5.4, 6.75, 1.72, 7.6, 0.05, 0.1),
+        step(6.2, 6.75, 1.8, 5.9, 0, 0.12),
+        step(7.6, 6.75, 3.82, 2.8, 0, 0.06),
+        step(8.8, 7, 3.86, -0.2, 0.05, 0.06),
+        // along the side of the house to the entrance door
+        step(10.4, 7.25, 5.42, -3.6, 0.65, -0.06),
+        step(12.4, 7.2, 5.42, -5.2, 1.15, -0.08),
+        // up the second flight, over the planter and out onto the lawn
+        step(14.2, 7.7, 5.5, -7, 0.15, 0.06),
+        step(16, 7.95, 7.6, -10, 0.25, 0),
+        step(17.4, 7, 8.7, -11.4, 0.5, -0.04),
+        step(19, 5.9, 9, -13, 0.4, -0.02),
+        // up over the garden and once round: the steps, the aviary, the cedar, and then the house
+        step(21.4, 5.2, 10.6, -16.2, 0.15, 0),
+        step(24.4, 4.8, 12.8, -19, 0.75, -0.12),
+        step(27.2, 4.2, 13.7, -20.3, 1.75, -0.16),
+        gaze(29.8, [3.8, 13.8, -20.6], [0.8, 8, -8], 1),
+        gaze(31.4, [3.4, 13.2, -20], [1.3, 7.9, -8], 0.98),
+        // in at the back door, through the hall and the living room, and straight out of its window
+        gaze(34.2, [2.45, 9.2, -15], [2.4, 8.3, -9], 1.1),
+        step(35.8, 2.4, 8.45, -11.4, Math.PI, -0.05),
+        step(37.6, 2.3, 8.42, -8.2, Math.PI, -0.06),
+        step(39.4, 1.8, 8.42, -4.4, Math.PI, -0.06),
+        step(41.2, 2.05, 8.42, -1.9, Math.PI, -0.05),
+        step(42.2, 2.16, 8.42, 0, Math.PI, -0.04, 1),
+        // outside it turns round to the house, where the charges show
+        step(43.4, 2, 8.8, 4.4, 3.75, -0.04),
+        step(44.9, 1, 9.8, 11, 5, -0.1, undefined, 1.05),
+        gaze(46.8, [-0.4, 11, 17.8], [0, 6.2, -2], 0.86, 1.25),
+        // now it goes off, in real time and in its smoke
+        gaze(48.6, [-0.4, 11.1, 19], [0, 6.2, -2], 0.82, 1.6),
+        gaze(56, [-0.8, 12, 21.5], [0, 5.4, -3], 0.8, 8.6),
+        // the smoke goes, time runs back and the house gets up again
+        gaze(57.4, [-0.9, 12, 21.5], [-0.2, 5.6, -3], 0.8, 9),
+        gaze(61.6, [-2, 9, 10], [-2.4, 7.6, -3], 0.95, 1.62),
+        // in at the other window while it goes off below: bedroom and bathroom
+        step(63.4, -2.16, 8.44, 1.4, 0, -0.04, 1.68, 1.1),
+        step(64.4, -2.16, 8.43, -0.2, 0.05, -0.05, 1.71),
+        step(66.2, -2.35, 8.42, -2.4, 0.5, -0.08, 1.8),
+        step(67.7, -3.45, 8.42, -3.8, 0.2, -0.1, 1.88),
+        step(69.6, -3.72, 8.4, -5.3, 0.05, -0.16, 1.98),
+        step(71.4, -3.72, 8.38, -5.75, -0.35, -0.14, 2.08),
+        // through the other door into the kitchen, where the cupboards come off the wall
+        step(72.8, -2.9, 8.35, -5.76, -0.75, -0.12, 2.2),
+        step(74.8, -2, 8.27, -5.7, -0.6, -0.14, 2.36),
+        step(76.6, -0.9, 8.12, -5.6, -1.3, -0.1, 2.5),
+        // past the dining table into the living room, and out as its front goes
+        step(78.2, 0.7, 7.95, -5.3, -1.95, -0.08, 2.63),
+        step(79.8, 1.62, 7.8, -4.3, -2.8, -0.06, 2.76),
+        step(81.4, 2, 7.75, -2.4, -3.12, 0, 2.87),
+        step(82.7, 2.16, 7.85, -0.2, -3.14, 0, 2.96),
+        step(83.9, 1.9, 8.4, 4.4, -3.75, -0.04, 3.02),
+        // round once more: the rest comes down in clear air
+        step(85.4, 1, 9.6, 10.6, -5, -0.12, 3.1, 1.05),
+        gaze(87.2, [0, 10.6, 16.5], [0, 6.2, -2], 0.9, 3.3),
+        gaze(89.4, [-0.3, 11.1, 18], [0, 5.8, -2], 0.86, 4.4),
+        gaze(95, [-0.8, 11.8, 20], [0, 5, -3], 0.84, 9.8),
+      ], {
+        charges: switches(false, 45, 51.4), // until the first ones go off
+        smoke: switches(true, 56.2), // gone before time turns round
+      }),
+    },
+    {
       id: 'split',
       pattern: 'split',
       name: 'Through the split',
