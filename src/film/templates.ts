@@ -1,4 +1,5 @@
 import type { Camera, Vec3 } from '../contracts'
+import { mad, norm, sub } from '../math'
 import { blank, type Film, type Point, type Switch } from './flow'
 
 /** A film that is ready to be recorded, or to be changed first. */
@@ -22,6 +23,9 @@ const still = ({ eye, target, fov }: Camera, ...times: [at: number, time: number
 const step = (at: number, x: number, y: number, z: number, yaw: number, pitch: number, time?: number, fov = 1.2): Point =>
   // what it turns about is close to the eye, so that a turn doesn't swing it into a wall
   shot(at, [x, y, z], [x - 0.2 * Math.cos(pitch) * Math.sin(yaw), y + 0.2 * Math.sin(pitch), z - 0.2 * Math.cos(pitch) * Math.cos(yaw)], fov, time)
+/** From one place towards another, also turning about the eye: for films that go in and out of the rooms. */
+const gaze = (at: number, eye: Vec3, target: Vec3, fov: number, time?: number): Point =>
+  shot(at, eye, mad(eye, norm(sub(target, eye)), 0.2), fov, time)
 /** On or off at first, then the other way round at each of these seconds. */
 const switches = (on: boolean, ...at: number[]): Switch[] => [0, ...at].map((s, i) => ({ at: s, on: i % 2 ? !on : on }))
 /** The points give the speed, so that the line has nothing to add. */
@@ -29,7 +33,8 @@ const film = (length: number, points: Point[], shown: Partial<Pick<Film, 'smoke'
 
 /** By scene. The first charges of the house go off at 1.7 s, and at 9 s it lies there. In between every pattern has moments of
  *  its own. Straight down: the upper floor goes from 2.8 s on. Split in half: the cut runs from the ridge to the cellar until
- *  1.95 s, the outer sides go from 2.2 to 2.8 s, then the rooms tear apart until 4.2 s while the halves lean outwards. */
+ *  1.95 s, the outer sides go from 2.2 to 2.8 s, then the rooms tear apart until 4.2 s while the halves lean outwards.
+ *  Tip forward: the upper front bursts from 2.3 s on, and from 3 to 3.5 s the rooms behind it lie open. */
 export const TEMPLATES: Record<string, Template[]> = {
   hillside: [
     {
@@ -103,6 +108,50 @@ export const TEMPLATES: Record<string, Template[]> = {
       ], {
         charges: switches(false, 2.4, 4.7), // until the first ones go off
         smoke: switches(true, 22.8), // gone before time turns round
+      }),
+    },
+    {
+      id: 'rooms',
+      pattern: 'tip',
+      name: 'Rooms laid open',
+      blurb: 'The fall in its smoke from afar, then back in time into the rooms while they break, and out to see them from the front',
+      film: film(66, [
+        // far off in front, above the street: the charges show, then all of it in real time and in its smoke
+        gaze(0, [6, 13.5, 27], [0.4, 6.2, -2], 0.72, 0.2),
+        gaze(3.4, [3.4, 12.4, 23.5], [0, 6.2, -2], 0.72, 1.6),
+        gaze(10, [-1.6, 12, 21.5], [-0.2, 5.8, -3], 0.74, 8.2),
+        // the smoke goes and time runs back: the house gets up again while the camera comes closer
+        gaze(11.6, [-2.4, 11.6, 20], [-0.4, 6, -3], 0.76, 8.7),
+        gaze(15.4, [-2.5, 7.9, 9], [-2.3, 6.8, -3], 0.92, 3.4),
+        // in where the bedroom has no wall yet: it closes behind, and the wardrobe stands up
+        gaze(17.2, [-2.6, 7.6, 2.4], [-2.6, 7.1, -3.4], 1.1, 3.05),
+        gaze(18.6, [-2.8, 7.85, -0.7], [-2.6, 7.45, -4.4], 1.25, 2.92),
+        gaze(22, [-2.9, 8.5, -0.95], [-2, 7.9, -4.4], 1.25, 1.75),
+        // through the door and past the tree into the living room
+        step(23.8, -2.4, 8.46, -1.3, -1.45, -0.08, 1.45),
+        step(25.2, -0.84, 8.42, -1.45, -1.55, -0.08),
+        step(26.6, 0.7, 8.42, -2.2, -1.75, -0.08),
+        step(28.2, 1.7, 8.42, -3.4, -2.6, -0.12),
+        step(29.6, 1.9, 8.42, -3.75, -3.35, -0.12, 1.69, 1.25),
+        // there it breaks all around, in slow motion: first the wall to the bedroom, then the front
+        step(32.6, 1.9, 8.42, -3.75, -3.5, -0.12, 2.22, 1.25),
+        step(36.6, 1.95, 8.42, -3.65, -3.2, -0.12, 2.65, 1.25),
+        step(39.4, 2.1, 8.1, -3.2, -3.15, -0.12, 2.95, 1.25),
+        // out where the window was, and round
+        step(41.4, 2.4, 7.3, -0.6, -3.2, -0.1, 3.03),
+        step(42.6, 2.7, 7.35, 2.2, -3.7, -0.12, 3.08, 1.15),
+        step(44, 3.6, 7.5, 5.4, -4.9, -0.14, 3.14, 1.05),
+        // time all but stands still: the rooms side by side, like a doll's house
+        gaze(45.6, [4, 7.1, 6.4], [0.9, 6, -3], 1, 3.2),
+        gaze(48, [2.6, 6.9, 4.2], [1.5, 5.9, -3], 1, 3.26),
+        gaze(52, [-1.8, 6.9, 4.4], [-2, 5.9, -3], 1, 3.34),
+        gaze(55, [0.6, 7.8, 9], [-0.2, 6, -3], 0.92, 3.45),
+        // far off once more, and the rest comes down in clear air
+        gaze(58.6, [2.6, 11.4, 21.5], [0, 6, -3], 0.74, 4.3),
+        gaze(66, [-1.5, 12, 23], [-0.2, 5.6, -3], 0.74, 11.5),
+      ], {
+        charges: switches(false, 1.4, 4), // until the first ones go off
+        smoke: switches(true, 11), // gone before time turns round
       }),
     },
     {
