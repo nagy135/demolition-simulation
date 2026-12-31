@@ -107,7 +107,7 @@ export function floor(x: number, z: number, from = 0) {
   return null
 }
 
-const keys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
+const keys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']
 
 type Start = [x: number, z: number, yaw: number, pitch: number, height?: number]
 export const street: Start = [6.16, 15.9, -0.065, 0.2]
@@ -128,7 +128,7 @@ export function walker(canvas: HTMLCanvasElement, start: () => Start, onToggle: 
   surface.id = 'foot'
   surface.innerHTML = `
   <div id="stick" aria-hidden="true"><i></i></div>
-  <div id="guide"><span>WASD to walk · Drag to look · Esc to exit</span><span class="touch">Move with the stick · Drag to look</span></div>`
+  <div id="guide"><span>WASD to walk · Shift to sprint · Drag to look · Esc to exit</span><span class="touch">Move with the stick · Drag to look</span></div>`
   canvas.after(surface)
   const stick = surface.querySelector<HTMLElement>('#stick')!
   const knob = stick.querySelector('i')!
@@ -236,9 +236,12 @@ export function walker(canvas: HTMLCanvasElement, start: () => Start, onToggle: 
       const r = across + pressed('KeyD') - pressed('KeyA')
       if (!turn && !f && !r) return
       yaw += turn * dt * 1.8
-      const distance = 1.85 * dt / Math.max(1, Math.hypot(f, r))
-      const dx = (r * Math.cos(yaw) - f * Math.sin(yaw)) * distance
-      const dz = (-r * Math.sin(yaw) - f * Math.cos(yaw)) * distance
+      const sprint = pressed('ShiftLeft') || pressed('ShiftRight') ? 2.3 : 1
+      const distance = 1.85 * sprint * dt / Math.max(1, Math.hypot(f, r))
+      // At a run a slow frame covers more than one stair: go there in short strides.
+      const strides = Math.max(1, Math.ceil(distance / 0.07))
+      const dx = (r * Math.cos(yaw) - f * Math.sin(yaw)) * distance / strides
+      const dz = (-r * Math.sin(yaw) - f * Math.cos(yaw)) * distance / strides
       // Slide along walls, without stepping across a drop between adjacent paths.
       const step = (a: number, b: number) => {
         const y = floor(a, b, ground)
@@ -248,10 +251,12 @@ export function walker(canvas: HTMLCanvasElement, start: () => Start, onToggle: 
         ground = y
         return true
       }
-      step(x + dx, z)
-      if (!step(x, z + dz) && x > 6.8 && z < -0.2 && z > -10.6) {
-        // The side stair walls run askew. Slide along them even with only W or S held.
-        step(x - SKEW * dz, z + dz)
+      for (let i = 0; i < strides; i++) {
+        step(x + dx, z)
+        if (!step(x, z + dz) && x > 6.8 && z < -0.2 && z > -10.6) {
+          // The side stair walls run askew. Slide along them even with only W or S held.
+          step(x - SKEW * dz, z + dz)
+        }
       }
       place()
     },

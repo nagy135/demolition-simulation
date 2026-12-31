@@ -19,7 +19,7 @@ This installs what is needed and opens the page. It needs [Node.js](https://node
 | Drag the timeline, ← → | scrub, single frames |
 | 1 – 9, N, P | scenes |
 | Camera buttons | named places to watch from; *Film* cuts between them until you take over |
-| Walk (Orange House) | use the joystick and drag to look, or use WASD and the arrow keys. Esc or Exit walk returns to the previous camera |
+| Walk (Orange House) | use the joystick and drag to look, or use WASD and the arrow keys, with Shift to sprint. Esc or Exit walk returns to the previous camera |
 | Patterns (Orange House) | another way to place and time the charges; the camera or the walk goes on where it is. Links keep the choice, e.g. `#hillside/split` |
 | Charges, C | show where the charges sit until they go off, through the walls. Once all have gone off it returns to the start and pauses |
 | Smoke, D | toggle the smoke: a breeze clears it, and it billows back |
@@ -67,7 +67,7 @@ The Orange House also has a page of its own, without the explosives: walk around
 
 Choose **Walk** beside the evening button to start at eye level. From Overview, walk straight through the open gate and follow the steps up the right side of the house. You can also choose a view like Garden or Landing before starting to walk.
 
-Use **WASD** to move and drag to look around, or use **↑ ↓** to walk and **← →** to turn. On a touchscreen, move with the stick and drag with another finger to look around. **Esc** or **Exit walk** returns to the previous view. For a shortcut to the back patio, take the passage beside the garage and go up the open steps on the left of the mosaic. The white door opposite leads into the pottery workshop; **Workshop** among the views starts in there. Choose **Back door** then **Walk** to enter from the garden. Go past the stairs and the glass blocks to reach the dining table. The kitchen leads through the bathroom into the bedroom, which opens back into the living room. **First floor** starts you beside the fireplace. Up the stairs are a guest room, a bedroom, the kitchen with the desk, the craft room and a store; **Second floor** starts you at the top of the stairs. Use Cutaway to see the other floors.
+Use **WASD** to move, hold **Shift** to sprint and drag to look around, or use **↑ ↓** to walk and **← →** to turn. On a touchscreen, move with the stick and drag with another finger to look around. **Esc** or **Exit walk** returns to the previous view. For a shortcut to the back patio, take the passage beside the garage and go up the open steps on the left of the mosaic. The white door opposite leads into the pottery workshop; **Workshop** among the views starts in there. Choose **Back door** then **Walk** to enter from the garden. Go past the stairs and the glass blocks to reach the dining table. The kitchen leads through the bathroom into the bedroom, which opens back into the living room. **First floor** starts you beside the fireplace. Up the stairs are a guest room, a bedroom, the kitchen with the desk, the craft room and a store; **Second floor** starts you at the top of the stairs. Use Cutaway to see the other floors.
 
 Both pages use `src/ui/walk.ts` and `src/ui/walk.css` for walking. The standalone page lives in `house/` and draws the same model as the demolition scene (`src/props/home`, `src/props/hillside.ts`, `src/scenes/hillside.ts`) with [three.js](https://threejs.org), so a change to the house shows up in both. The pictures in `house/textures` and `house/sky` are smaller copies of those in `public`.
 
