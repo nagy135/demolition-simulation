@@ -6,7 +6,11 @@ import { suburb as makeSuburb } from './suburb'
 
 /** Solid box, half sizes, turned about y (positive yaw turns +x towards -z): debris bounces off these. */
 export interface Collider { c: Vec3; h: Vec3; yaw: number }
-export interface Place { mesh: MeshData; colliders: Collider[] }
+export interface Place {
+  mesh: MeshData
+  colliders: Collider[]
+  doors?: { offset: number; closed: ArrayBuffer; open: ArrayBuffer }
+}
 export interface PlaceOptions { clear: { x: number; z: number }; seed?: number }
 
 /** Town centre for the hotel. The open square lies at +z. */

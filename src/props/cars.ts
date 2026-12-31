@@ -20,7 +20,7 @@ export const CAR_COLOURS = [0xe9e9e6, 0xdcdddc, 0x1c1d20, 0x26282c, 0x8d9296, 0x
 
 interface Shape { L: number; W: number; s: [x: number, top: number, belt: number, roofHalf: number, what?: string][]; wheels: [number, number]; r: number; clear: number }
 // stations from the nose (x = 0) backwards; `what` names the strip that follows: w windscreen, g side glass, p pillar, r rear window, b body
-const SHAPES: Record<string, Shape> = {
+export const SHAPES: Record<string, Shape> = {
   hatch: { L: 4.18, W: 1.78, r: 0.315, clear: 0.2, wheels: [0.82, 3.4], s: [
     [0, 0.6, 0.56, 0.45], [0.07, 0.7, 0.66, 0.55], [0.3, 0.79, 0.74, 0.62], [0.95, 0.91, 0.86, 0.68, 'w'], [1.7, 1.37, 0.89, 0.56, 'g'], [2.25, 1.46, 0.91, 0.58, 'p'], [2.35, 1.465, 0.915, 0.58, 'g'],
     [3.1, 1.445, 0.95, 0.56, 'p'], [3.22, 1.435, 0.955, 0.56, 'G'], [3.5, 1.4, 0.97, 0.54, 'r'], [4.0, 1.0, 0.95, 0.56], [4.12, 0.88, 0.84, 0.6], [4.18, 0.7, 0.66, 0.55]] },
@@ -45,7 +45,7 @@ export function glazed(g: Geo, ps: Vec3[]) {
   g.poly(GLASS, ps.map((p): Vec3 => [p[0] + n[0] * 0.007, p[1] + n[1] * 0.007, p[2] + n[2] * 0.007]))
 }
 
-function wheel(g: Geo, x: number, y: number, z: number, side: number, r: number, w: number, fine: boolean, kind = 0) {
+export function wheel(g: Geo, x: number, y: number, z: number, side: number, r: number, w: number, fine: boolean, kind = 0) {
   const n = fine ? 16 : 9
   const a: Vec3 = [x, y, z], b: Vec3 = [x, y, z - side * w]
   const rim = r * 0.66, out = z + side * 0.006
@@ -78,7 +78,7 @@ function block(g: Geo, r: Rand, c: Shape, colour: number) {
 }
 
 /** Nose towards +x, standing on y = 0, centred. */
-export function car(g: Geo, r: Rand, kind: string, colour: number, detail: number) {
+export function car(g: Geo, r: Rand, kind: string, colour: number, detail: number, wheels = true) {
   if (detail > 2) return block(g, r, SHAPES[kind], colour)
   const fine = detail === 0, plain = detail > 1
   const c = SHAPES[kind], half = c.W / 2, body = paint(MAT.METAL, colour), under = paint(MAT.RUBBER, 0xc0c0c0), glass = detail ? PANE : GLASS
@@ -148,7 +148,7 @@ export function car(g: Geo, r: Rand, kind: string, colour: number, detail: numbe
     for (const x of tall ? [x1 - 1.5] : [x1 - 1.55, x1 - 2.45]) for (const z of [-0.38, 0.38]) g.box(seat, x, 0.6, z - 0.25, x + 0.16, cow[2] + 0.34, z + 0.25, F.NOBOTTOM, 0.4)
     if (tall) g.box(under, x1 - 1.75, 0.5, -half + 0.1, x1 - 1.7, 1.85, half - 0.1, F.ALL, 0.4)
   }
-  for (const w of c.wheels) for (const s of [1, -1]) wheel(g, c.L / 2 - w, c.r, s * (half - 0.03), s, c.r, 0.21, fine, g.rnd)
+  if (wheels) for (const w of c.wheels) for (const s of [1, -1]) wheel(g, c.L / 2 - w, c.r, s * (half - 0.03), s, c.r, 0.21, fine, g.rnd)
   const front = c.L / 2, back = -front, hy = at(0.1).belt - 0.05, ty = at(c.L - 0.12).belt - 0.05
   // lamps, grille, plates
   for (const s of [1, -1]) {

@@ -168,8 +168,8 @@ export function side(p: Plot) {
   g.solid(6.15, LANDING, -10.4, 7.5, LANDING + 1.2, -10.33)
 
   // ---- pier with the sun, ball and pot on it, red slabs behind
-  g.box(C.oldConcrete, X, LANDING - 0.5, -13.3, 6.2, COURT - 0.02, -10.2, F.PZ | F.PX, 0.8); g.solid(X, 0, -13.3, 6.25, COURT, -10.2)
-  p.slabs(X, -11.36, 6.2, -10.42, COURT, 0.45, 0.47, C.redPaver)
+  g.box(C.oldConcrete, X, LANDING - 0.5, -13.3, 6.19, COURT - 0.02, -10.212, F.PZ | F.PX, 0.8); g.solid(X, 0, -13.3, 6.25, COURT, -10.2)
+  p.slabs(X, -11.31, 6.2, -10.42, COURT, 0.45, 0.47, C.redPaver)
   const orange = paint(MAT.RENDER, 0xe69350)
   g.box(orange, X, ENTRY + 2, -10.42, 6.15, COURT + 0.98, -10.2, F.ALL, 0.9); g.solid(X, 0, -10.42, 6.15, COURT + 1.05, -10.2)
   g.at(6.15, COURT, -10.42, Math.PI, () => sunFace(p, 0.845, 0.97))

@@ -3,7 +3,7 @@ import { rng } from '../math'
 import { balcony, house, row, style, type Style } from './buildings'
 import { car } from './cars'
 import { parkedCar } from './city'
-import { F, FLAG, Geo, MAT, fbm, noise, paint, pick, shade, span, type Collider, type Paint, type Rand } from './geo'
+import { F, FLAG, Geo, MAT, fbm, noise, paint, pick, shade, span, type Paint, type Rand } from './geo'
 import { ASPHALT, KERB, SOIL, countryside, patch, relief, streetDetail } from './ground'
 import { PLOT, ground, land, plot } from './home'
 import { smooth } from './home/kit'
@@ -50,6 +50,27 @@ function meshGate(g: Geo, L: number, h: number, panels: number) {
   g.solid(0, 0, -0.04, L, h, 0.04)
 }
 
+/** The ground around the cellar, which shows as soon as the walls in front of it are gone. */
+function pit(g: Geo) {
+  const e = 0.004, X = 5.3 + e, B = -9 - e, step = 0.1
+  const earth = paint(MAT.DIRT, 0xb09c84)
+  g.rnd = 90
+  /** along a side with the pit on the left: from, to, and the way out */
+  const side = (x0: number, z0: number, x1: number, z1: number, ox: number, oz: number) => {
+    const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / step), at = (i: number): [number, number] => [x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n]
+    const high = (i: number) => { const [x, z] = at(i + 0.5); return Math.min(...[0.03, 0.15, 0.3].map(d => ground(x + ox * d, z + oz * d))) - 0.03 }
+    for (let i = 0; i < n; ) {
+      const h = high(i), a = at(i)
+      let k = i + 1
+      while (k < n && Math.abs(high(k) - h) < 0.01) k++
+      const b = at(k)
+      g.quad(earth, a[0], 0, a[1], b[0], 0, b[1], b[0], h, b[1], a[0], h, a[1], 0.5, 0.5, 0.9, 0.9)
+      i = k
+    }
+  }
+  side(-X, B, X, B, 0, -1); side(X, B, X, e, 1, 0); side(X, e, -X, e, 0, 1); side(-X, e, -X, B, -1, 0)
+}
+
 /** The neighbours' share of the yard, behind its own gate. */
 function drive(g: Geo, r: Rand) {
   patch(g, shade(SOIL, 0.6), -24.6, 2, 26.2, 18.3, -0.03, 4) // shows in the seams
@@ -75,8 +96,8 @@ function street(g: Geo, r: Rand, E: number) {
     const T = (a: number, b: number, c: number, d: number) => g.quad(tar, a, 0.0055, d, c, 0.0055, d, c, 0.0055, b, a, 0.0055, b)
     T(x - 0.05, z0 + z - 0.05, x + l + 0.05, z0 + z); T(x - 0.05, z0 + z + w, x + l + 0.05, z0 + z + w + 0.05); T(x - 0.05, z0 + z, x, z0 + z + w); T(x + l, z0 + z, x + l + 0.05, z0 + z + w)
   }
-  g.at(-near, 0, m, 0, () => streetDetail(g, r, 2 * near, W, 0, { centre: false }))
-  manhole(g, 2.2, 14.6, 0.004); drain(g, -6.5, z0 + 0.25)
+  g.at(-near, 0.004, m, 0, () => streetDetail(g, r, 2 * near, W, 0, { centre: false }))
+  manhole(g, 2.2, 14.6, 0.012); drain(g, -6.5, z0 + 0.25)
   // kerbs: a low one at the plots, broken stones along the old pavement on the other side
   for (const s of [-1, 1]) for (let x = -E; x < E; x += Math.abs(x) < near ? 1 : 12) {
     const L = Math.abs(x) < near ? 1 : 12, gap = Math.abs(x) < near && s > 0 && r() < 0.12
@@ -86,8 +107,8 @@ function street(g: Geo, r: Rand, E: number) {
     g.box(c, x + 0.012, -0.02, z + j, x + L - (r() < 0.2 && L < 2 ? 0.12 : 0.012), y, z + 0.14 + j, F.NOBOTTOM, 0.7)
   }
   for (const s of [-1, 1]) patch(g, shade(BLOCKS, 0.9), s < 0 ? -E : 14.7, 9.38, s < 0 ? -10.4 : E, z0 - 0.14, 0.01, 4, 5, 0.12)
-  patch(g, shade(BLOCKS, 0.86), -10.4, 8.0, -7, z0 - 0.14, 0.012, 0.8, 5, 0.12)
-  patch(g, STONES, 7.4, 9.4, 14.7, z0 - 0.05, 0.003, 0.8, 5, 0.2)
+  patch(g, shade(BLOCKS, 0.86), -10.4, 8.0, -7, z0 - 0.14, 0.001, 0.8, 5, 0.12)
+  patch(g, STONES, 7.4, 9.4, 14.7, z0 - 0.05, 0, 0.8, 5, 0.2)
   patch(g, shade(old, 0.96, 0.95, 0.96), -near, z1 + 0.16, near, 18.25, 0.02, 0.8, 8, 0.12)
   for (const s of [-1, 1]) patch(g, old, s < 0 ? -E : near, z1 + 0.16, s < 0 ? -near : E, 18.25, 0.02, 5, 8, 0.12)
   for (let i = 0; i < 420; i++) tuft(g, r, span(r, -30, 30), pick(r, [z1 + 0.05, z1 + 0.17, 18.2, z0 - 0.17]) + span(r, -0.03, 0.03), span(r, 0.03, 0.12), 0, pick(r, [0xe8e8b0, 0xd0d8a0, 0xf0d8a8]), 5)
@@ -224,12 +245,13 @@ function hill(g: Geo, r: Rand, E: number, forest: Forest) {
   }
 }
 
-export function hillside(opts: { clear: { x: number; z: number }; seed?: number }): { mesh: ReturnType<Geo['finish']>; colliders: Collider[] } {
+export function hillside(opts: { clear: { x: number; z: number }; seed?: number }) {
   const seed = opts.seed ?? 29, g = new Geo(1 << 21), forest = new Forest(rng(seed + 1))
-  plot(g, forest, seed + 2)
+  const doors = plot(g, forest, seed + 2)
+  pit(g)
   around(g, forest, seed)
   // only what the rubble can reach has to be solid
-  return { mesh: g.finish(), colliders: g.colliders.filter(c => Math.abs(c.c[0]) - c.h[0] < 34 && Math.abs(c.c[2]) - c.h[2] < 30) }
+  return { mesh: g.finish(), doors, colliders: g.colliders.filter(c => Math.abs(c.c[0]) - c.h[0] < 34 && Math.abs(c.c[2]) - c.h[2] < 30) }
 }
 
 /** Street, neighbours, hill and meadows around the plot. */

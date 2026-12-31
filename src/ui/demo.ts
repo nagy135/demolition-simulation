@@ -61,7 +61,7 @@ const canvas = document.querySelector<HTMLCanvasElement>('#view')!
 const orbit = new Orbit(canvas)
 const sound = new Sound()
 sound.enabled = false
-const state: PlayerState = { duration: DURATION, ready: 0, time: 0, playing: true, speed: 1, sound: false, dust: true }
+const state: PlayerState = { duration: DURATION, ready: 0, time: 0, playing: true, speed: 1, sound: false, dust: true, charges: false }
 let prepare = 1.5
 let track: SoundTrack
 const log: string[] = []
@@ -75,6 +75,9 @@ const actions = {
     sound.setTrack(track)
     Object.assign(state, { ready: 0, time: 0, playing: true })
     prepare = 1.5
+  },
+  pattern(id: string) {
+    log.push(`pattern ${id}`)
   },
   seek(t: number) {
     log.push(`seek ${t.toFixed(3)}`)
@@ -91,6 +94,10 @@ const actions = {
   view(name: string) {
     log.push(`view ${name}`)
     orbit.set(views[name], 1.4)
+  },
+  charges(on: boolean) {
+    log.push(`charges ${on}`)
+    state.charges = on
   },
   dust(on: boolean) {
     log.push(`dust ${on}`)

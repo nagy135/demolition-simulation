@@ -1,33 +1,103 @@
-import type { PlayerState, Vec3 } from './contracts'
+import type { Camera, PlayerState, Vec3 } from './contracts'
+import { blank, type Film } from './film/flow'
+import { along, flight } from './film/path'
+import { frame, record } from './film/record'
+import { TEMPLATES } from './film/templates'
 import { openGPU } from './gpu'
 import { Renderer } from './render/renderer'
 import { SCENES } from './scenes'
 import { LOOK } from './dust/painter'
+import { sub } from './math'
 import type { Demolition } from './scenes/scene'
 import { Show } from './show'
+import { FilmBar, GAP } from './ui/film'
 import { Orbit } from './ui/orbit'
 import { Sound } from './ui/sound'
 import { UI } from './ui/ui'
+import { garden, street, walker } from './ui/walk'
+import './ui/walk.css'
 
 const canvas = document.createElement('canvas')
 canvas.id = 'view'
 document.body.prepend(canvas)
 const orbit = new Orbit(canvas)
 const sound = new Sound()
-const state: PlayerState = { duration: 1, ready: 0, time: 0, playing: true, speed: 1, sound: sound.enabled, dust: true }
+const state: PlayerState = { duration: 1, ready: 0, time: 0, playing: true, speed: 1, sound: sound.enabled, dust: true, charges: false }
 
 let device: GPUDevice
 let renderer: Renderer
 let scene: Demolition
+let pattern: string | undefined
 let show: Show | null = null
 let stop = new AbortController()
 let busy = false // a frame is being simulated
 let live = true // following the simulation as it goes
 const FILM = 'Film'
 let film = 0 // since when the camera has been led from shot to shot, 0: by hand
+/** What is shown is the recorder's film at its head: the moment, and the camera if there are points to lead it. */
+let led: { since: number; camera?: Camera; playing: boolean } | null = null
+let filming: AbortController | null = null // a film is being written
+let written: { name: string; file: Blob } | null = null
+const bar = new FilmBar({
+  open(on) { film = 0; if (!on) land() },
+  add,
+  update(p) {
+    p.camera = snapshot()
+    if (moved()) bar.setMoment(p, state.time)
+    bar.touch()
+    look()
+  },
+  look,
+  changed: keep,
+  preview(on) {
+    if (!on) { look(); return }
+    if (bar.parked || bar.at >= bar.film.length - 0.01) bar.at = 0
+    look()
+    led!.playing = true
+    bar.setFlying(true)
+  },
+  record: () => void shootFilm(),
+  cancel: () => filming?.abort(),
+  save,
+})
+const walk = walker(canvas, () => ui.currentView === 'Garden' ? garden : street, on => {
+  ui.setWalking(on)
+  show?.openDoors(renderer, on)
+})
+const currentCamera = () => led?.camera ?? (walk.active ? walk.camera : orbit.camera)
+/** Ends the flight where it is; the hand goes on from there. */
+function land() {
+  if (!led) return
+  if (led.camera && !walk.active && orbit.touched < led.since) orbit.set(led.camera, 0, true)
+  led = null
+  bar.setFlying(false)
+}
+/** Shows the film at its head. Any hand on the camera or on the simulation's own timeline leaves it again. */
+function look() {
+  film = 0
+  live = false
+  state.playing = false
+  led = { since: performance.now(), playing: false }
+  bar.setFlying(false)
+  follow()
+  if (led.camera) ui.markView(null)
+}
+function follow() {
+  if (!led) return
+  state.time = Math.min(bar.flow.time(bar.at), state.ready)
+  const { points } = bar.film
+  if (!points.length) return
+  led.camera = along(points, bar.at, scene.earth)
+  if (!walk.active) orbit.set(led.camera, 0, true)
+}
+/** whether another moment of the simulation has been picked than the film has at its head */
+const moved = () => Math.abs(state.time - Math.min(bar.flow.time(bar.at), state.ready)) > 0.02
+window.addEventListener('resize', walk.resize)
+
 /** for tests and films */
 const debug = {
   hold: false, state, orbit, sound, scenes: SCENES,
+  get camera() { return currentCamera() },
   get show() { return show },
   get actions() { return actions },
   get device() { return device },
@@ -38,45 +108,150 @@ const debug = {
 
 const actions = {
   scene(id: string) { if (id !== scene?.id) void open(id) },
-  seek(t: number) { live = false; state.time = t },
-  play(on: boolean) { live = false; state.playing = on },
+  pattern(id: string) { if (id !== pattern) void open(scene.id, id) },
+  seek(t: number) { land(); live = false; state.time = t },
+  play(on: boolean) { land(); live = false; state.playing = on },
   speed(x: number) { state.speed = x },
   view(name: string) {
+    land()
+    walk.leave()
     film = name === FILM ? performance.now() : 0
     if (!film) orbit.set(scene.views[name], 1.6)
   },
   dust(on: boolean) { state.dust = on },
+  charges(on: boolean) {
+    state.charges = on
+    // once they have all gone off there is nothing left to show: back to the building as it stood
+    if (on && show?.charges && show.track.blasts.every(b => b.time <= state.time)) { actions.play(false); actions.seek(0) }
+  },
   sound(on: boolean) { state.sound = sound.enabled = on },
 }
-const ui = new UI(document.body, SCENES.map(({ id, name, blurb }) => ({ id, name, blurb, preview: `${import.meta.env.BASE_URL}previews/${id}.jpg` })), [], actions)
+const ui = new UI(document.body, SCENES.map(({ id, name, blurb }) => ({ id, name, blurb, preview: `${import.meta.env.BASE_URL}previews/${id}.jpg` })), [], actions, walk.button, bar)
 
-async function open(id: string) {
+/** `#hillside/tip`: the scene, and which of its patterns unless it is the first. */
+const address = () => location.hash.slice(1).split('/') as [string, string?]
+
+async function open(id: string, how?: string) {
+  const same = scene?.id === id // only the charges change: the visitor stays where they are
+  land()
+  filming?.abort()
+  written = null
+  bar.say('')
+  if (!same) walk.leave()
   stop.abort()
   stop = new AbortController()
   const mine = stop
   scene = SCENES.find(s => s.id === id) ?? SCENES[0]
-  history.replaceState(null, '', '#' + scene.id)
+  pattern = (scene.patterns?.find(p => p.id === how) ?? scene.patterns?.[0])?.id
+  history.replaceState(null, '', '#' + scene.id + (pattern && pattern !== scene.patterns![0].id ? '/' + pattern : ''))
+  walk.button.hidden = scene.id !== 'hillside'
   ui.setScene(scene.id)
-  const views = [...Object.keys(scene.views), FILM]
-  film = 0
-  ui.setViews(views, views[0])
+  ui.setPatterns(scene.patterns ?? [], pattern)
+  // where there is something to see before the building comes down, that is where to begin
+  const own = scene.patterns?.find(p => p.id === pattern)?.film
+  const views = [...Object.keys(scene.views), FILM], first = own?.[0][1] ?? views[0]
+  if (!same || (own && !film && !walk.active)) ui.setViews(views, first)
+  if (!same) {
+    film = 0
+    bar.setTemplates(TEMPLATES[scene.id] ?? [])
+    bar.setFilm(kept(scene.id))
+  }
   ui.setTrack(null)
   sound.setTrack(null)
-  while (busy) await new Promise(r => setTimeout(r, 5))
+  while (busy || filming) await new Promise(r => setTimeout(r, 5))
   show?.destroy()
   show = null
   shown = ''
   await device.queue.onSubmittedWorkDone()
   orbit.earth = scene.earth
-  orbit.set(scene.views[views[0]])
+  if (!same || (own && !film && !walk.active)) orbit.set(scene.views[first], same ? 1.6 : 0)
   live = true
   Object.assign(state, { duration: scene.seconds, ready: 0, time: 0, playing: true, busy: 'Putting up the building' })
-  const next = await Show.load(device, renderer, scene, mine.signal, s => (state.busy = s))
+  const next = await Show.load(device, renderer, scene, pattern, mine.signal, s => (state.busy = s))
   if (!next || mine.signal.aborted) return next?.destroy()
   show = next
+  show.track.engine = scene.patterns?.find(p => p.id === pattern)?.engine?.()
+  if (walk.active) show.openDoors(renderer, true)
   state.busy = undefined
   ui.setTrack(show.track)
   sound.setTrack(show.track)
+}
+
+const snapshot = (): Camera => { const { eye, target, fov } = currentCamera(); return { eye: [...eye], target: [...target], fov } }
+
+/** A new point at the head of the film, with the camera and the moment shown. If there is one already, the next point
+ *  follows after the time the flight there takes, so that one place after the other can be stored in a row. */
+function add() {
+  const camera = snapshot(), { points, length } = bar.film, here = points.find(p => Math.abs(p.at - bar.at) < GAP)
+  // a moment picked by hand is kept there; otherwise time just goes on as the speed line says
+  const time = !points.length || moved() ? state.time : undefined
+  let at = bar.at
+  if (here) {
+    const next = points[points.indexOf(here) + 1], room = next ? (next.at - here.at) / 2 : length - here.at
+    if (room < GAP) return bar.say(next ? 'There is no room between these two points. Drag them apart first.' : 'The film ends here. Make it longer, or pick an earlier second for the next point.')
+    at = here.at + Math.min(room, flight(here.camera, camera))
+  }
+  bar.addPoint({ at, camera, ...(time === undefined ? {} : { time }) })
+  look()
+}
+
+/** The film of every scene is still there after the page has been reloaded. */
+const shelf = (id: string) => 'demolition-film-' + id
+function keep() { try { localStorage.setItem(shelf(scene.id), JSON.stringify(bar.film)) } catch { /* then only until then */ } }
+function kept(id: string): Film {
+  try {
+    const film = JSON.parse(localStorage.getItem(shelf(id)) ?? 'null') as Film | { time: number; camera: Camera }[] | null
+    if (!film) return blank()
+    if (!Array.isArray(film)) return film
+    // before films had seconds of their own, their points lay at those of the simulation
+    if (!film.length) return blank()
+    const start = film[0].time, length = Math.max(1, Math.ceil((film.length > 1 ? film[film.length - 1].time - start : 10) * 10) / 10)
+    return { length, points: film.map((p, i) => ({ at: p.time - start, camera: p.camera, ...(i ? {} : { time: start }) })), line: [{ at: 0, speed: 1 }, { at: length, speed: 1 }] }
+  } catch { return blank() }
+}
+
+async function shootFilm() {
+  const s = show
+  if (!s || filming || s.done < s.frames || !bar.film.points.length) return
+  land()
+  const { points, length } = bar.film, { flow } = bar, mine = (filming = new AbortController())
+  const camera = (at: number) => along(points, at, scene.earth)
+  live = false
+  Object.assign(state, { playing: false, time: flow.time(0) })
+  written = null
+  bar.say('')
+  bar.setRecording(0)
+  ui.setRecording(true)
+  canvas.inert = true
+  try {
+    const file = await record({
+      canvas, ...frame(canvas.clientWidth, canvas.clientHeight), seconds: length, camera, time: at => flow.time(at), speed: at => (flow.stuck(at) ? 0 : flow.speed(at)), track: state.sound ? s.track : undefined, stop: mine.signal,
+      draw(at) { bar.at = at; state.time = flow.time(at); picture(camera(at), 2); return device.queue.onSubmittedWorkDone() },
+      progress: x => bar.setRecording(x),
+    })
+    const how = scene.patterns?.find(p => p.id === pattern)?.name
+    written = { name: `${scene.name}${how ? ' - ' + how : ''}.mp4`, file }
+    save()
+    bar.say(`${written.name} is in your downloads, ${(file.size / 1e6).toFixed(0)} MB.`, true)
+  } catch (e) {
+    if (!mine.signal.aborted) { console.error(e); bar.say(`No film: ${e instanceof Error ? e.message : e}`) }
+  } finally {
+    filming = null
+    bar.setRecording()
+    ui.setRecording(false)
+    canvas.inert = walk.active
+    bar.at = 0
+    if (s === show) look()
+    shown = ''
+  }
+}
+function save() {
+  if (!written) return
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(written.file)
+  a.download = written.name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 
 async function simulate() {
@@ -97,7 +272,7 @@ async function simulate() {
 function shoot(time: number) {
   if (orbit.touched > film) { film = 0; return } // a hand on the picture takes over from here
   const names = Object.keys(scene.views)
-  const shots = scene.film ?? names.map((n, i): [number, string] => [(i * scene.seconds) / names.length, n])
+  const shots = scene.patterns?.find(p => p.id === pattern)?.film ?? scene.film ?? names.map((n, i): [number, string] => [(i * scene.seconds) / names.length, n])
   let k = 0
   while (k + 1 < shots.length && shots[k + 1][0] <= time) k++
   const t = time - shots[k][0]
@@ -110,7 +285,10 @@ function tick(now: number) {
   requestAnimationFrame(tick)
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now
-  orbit.update(dt)
+  if (filming) return ui.update(state) // it draws its own pictures
+  const stood = walk.active && walk.camera
+  if (walk.active) walk.update(dt)
+  else orbit.update(dt)
   void simulate()
   const s = show
   if (s) {
@@ -121,15 +299,26 @@ function tick(now: number) {
       if (state.time >= end) state.time = end < scene.seconds ? end : 0
     }
   }
-  if (s && film) shoot(state.time)
-  sound.update(state.time, state.playing && !live && !!s, state.speed, orbit.camera.eye, orbit.camera.target)
+  if (s && film && !walk.active) shoot(state.time)
+  if (led) {
+    if (orbit.touched > led.since || (stood && stood !== walk.camera)) land() // a hand on the picture takes over
+    else {
+      if (led.playing) {
+        bar.at = Math.min(bar.film.length, bar.at + dt)
+        if (bar.at === bar.film.length) { led.playing = false; bar.setFlying(false) }
+      }
+      follow()
+    }
+  }
+  const { eye, target, fov } = currentCamera()
+  if (led) sound.update(state.time, led.playing && !!s, bar.flow.stuck(bar.at) ? 0 : bar.flow.speed(bar.at), eye, sub(target, eye))
+  else sound.update(state.time, state.playing && !live && !!s, state.speed, eye, sub(target, eye))
   ui.update(state)
   if (!s || !s.done || underway > 1) return
   // while the rest is still being computed every second picture will do
   if (s.done < s.frames && !debug.hold && now - drawn < 30) return
   // the same picture twice would only cost power, but one that stands still gets all the pixels there are
-  const { eye, target, fov } = orbit.camera
-  const sight = [state.time, state.dust, s.done === 1, fov, ...eye, ...target].join()
+  const sight = [state.time, state.dust, state.charges, s.done === 1, fov, ...eye, ...target].join()
   if (sight !== seen) { seen = sight; since = now }
   still = now - since > 250
   const ratio = Math.min(2, devicePixelRatio) * (still ? 1 : sharp)
@@ -138,7 +327,7 @@ function tick(now: number) {
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
   const key = [sight, still, w, h].join()
   if (key !== shown) {
-    if (state.playing && s.done >= s.frames) keepPace(now - drawn)
+    if ((state.playing || led?.playing) && s.done >= s.frames) keepPace(now - drawn)
     picture()
     drawn = now
   }
@@ -167,17 +356,16 @@ function keepPace(gap: number) {
   counted = 0
 }
 
-function picture() {
+function picture(camera = currentCamera(), rays = still ? 2 : sharp) {
   const s = show!
   const enc = device.createCommandEncoder()
-  const { eye, target, fov } = orbit.camera
+  const { eye, target, fov } = camera
   const q = s.shake(state.time, eye)
   const far = Math.hypot(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2])
-  const camera = { eye, target: target.map((x, i) => x + q[i] * far) as Vec3, fov }
   s.seek(enc, state.time, renderer.sunDir)
-  s.dust.painter.look.rays = LOOK.rays * (still ? 2 : sharp) // a picture with fewer pixels needs fewer rays, too
+  s.dust.painter.look.rays = LOOK.rays * rays // a picture with fewer pixels needs fewer rays, too
   renderer.draw(enc, context.getCurrentTexture().createView(), canvas.width, canvas.height, {
-    camera, poses: s.poses, rest: s.rest, time: state.time, dust: state.dust ? s.dust : undefined, chips: s.chips, flashes: s.flashes(state.time), fallout: scene.fallout,
+    camera: { eye, target: target.map((x, i) => x + q[i] * far) as Vec3, fov }, poses: s.poses, rest: s.rest, time: state.time, dust: state.dust ? s.dust : undefined, chips: s.chips, flashes: s.flashes(state.time), fallout: scene.fallout, charges: state.charges ? s.charges : undefined,
   })
   device.queue.submit([enc.finish()])
   underway++
@@ -194,9 +382,9 @@ try {
   ui.update(state)
   renderer = await Renderer.create(device, format)
   Object.assign(window, { demo: debug })
-  addEventListener('hashchange', () => actions.scene(location.hash.slice(1)))
+  addEventListener('hashchange', () => { const [id, how] = address(); if (id !== scene.id) void open(id, how); else actions.pattern(how ?? scene.patterns?.[0].id ?? '') })
   requestAnimationFrame(tick)
-  await open(location.hash.slice(1))
+  await open(...address())
 } catch (e) {
   console.error(e)
   ui.fail(e instanceof Error ? e.message : String(e))

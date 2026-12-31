@@ -117,13 +117,15 @@ export class Plot {
     for (let i = 0; i + 1 < pts.length; i++) {
       const [ax, ay, az] = pts[i], [bx, by, bz] = pts[i + 1], L = Math.hypot(bx - ax, by - ay, bz - az), l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / len))
       const e = l < 1e-4 ? 0 : w / 2 * 0.99
-      g.at(ax, ay, az, Math.atan2(-(bz - az), bx - ax), () => {
+      // the stones of two parts overlap at the corner: every other part lies a hair higher
+      g.at(ax, ay + (i % 2) * 0.0025, az, Math.atan2(-(bz - az), bx - ax), () => {
         for (let k = 0; k < n; k++) {
           const a = (L * k) / n + (k ? 0.004 : i ? 0 : -0.02), b = (L * (k + 1)) / n - (k + 1 < n ? 0.004 : i + 2 < pts.length ? -e * 0.4 : -0.02), q = this.vary(p, 0.9, 1.03), c = 0.012
           g.quad(q, a, 0, w / 2, b, 0, w / 2, b, t - c, w / 2, a, t - c, w / 2, 0.8, 0.8, 1); g.quad(q, b, 0, -w / 2, a, 0, -w / 2, a, t - c, -w / 2, b, t - c, -w / 2, 0.8, 0.8, 1)
           g.quad(q, a, t - c, w / 2, b, t - c, w / 2, b, t, w / 2 - c, a, t, w / 2 - c); g.quad(q, b, t - c, -w / 2, a, t - c, -w / 2, a, t, -w / 2 + c, b, t, -w / 2 + c)
           g.quad(q, a, t, w / 2 - c, b, t, w / 2 - c, b, t, -w / 2 + c, a, t, -w / 2 + c); g.quad(q, a, 0, -w / 2, b, 0, -w / 2, b, 0, w / 2, a, 0, w / 2, 0.6, 0.6, 0.6)
-          g.quad(q, b, 0, w / 2, b, 0, -w / 2, b, t - c, -w / 2, b, t - c, w / 2); g.quad(q, a, 0, -w / 2, a, 0, w / 2, a, t - c, w / 2, a, t - c, -w / 2)
+          const end = (x: number): Vec3[] => [[x, 0, w / 2], [x, 0, -w / 2], [x, t - c, -w / 2], [x, t, -w / 2 + c], [x, t, w / 2 - c], [x, t - c, w / 2]]
+          g.poly(q, end(b)); g.poly(q, end(a).reverse())
         }
       }, 1, Math.asin((by - ay) / (L || 1)))
     }
@@ -251,12 +253,12 @@ export class Plot {
     this.g.sheet(n + 1, m + 1, P, typeof p === 'function' ? (i, j) => p(X(i + 0.5), Z(j + 0.5)) : () => p, undefined, (i, j) => (tone ? tone(X(i), Z(j)) : 1) * (1 + 0.13 * noise(X(i) / 1.7, Z(j) / 1.7, 5) + 0.08 * noise(X(i) * 1.6, Z(j) * 1.6, 6)))
   }
   /** Welded mesh fence with posts from a to b. */
-  fence(a: Vec3, b: Vec3, h: number, p = C.green, o: { step?: number; cell?: number; caps?: Paint[]; posts?: number } = {}) {
+  fence(a: Vec3, b: Vec3, h: number, p = C.green, o: { step?: number; cell?: number; caps?: Paint[]; posts?: number; /** 1 where another fence ends with a post */ first?: number } = {}) {
     const { step = 2.4, cell = 0.055 } = o, dx = b[0] - a[0], dz = b[2] - a[2], L = Math.hypot(dx, dz), g = this.g, n = Math.max(1, Math.round(L / step)), thin = { ...p, m: p.m | (FLAG.THIN << 8) }
     this.rnd()
     g.at(a[0], a[1], a[2], Math.atan2(-dz, dx), () => {
       const y = (x: number) => ((b[1] - a[1]) * x) / L, w = 0.0032, k = Math.round(L / (this.fine < 1 ? cell * 1.8 : cell))
-      for (let i = 0; i <= n; i++) { const x = (L * i) / n; g.tube(p, [x, y(x) - 0.3, 0], [x, y(x) + h + 0.06, 0], 0.024, 0.024, 6); if (o.caps) g.lathe(pick(this.r, o.caps), x, 0, [[0.03, y(x) + h + 0.05], [0.075, y(x) + h + 0.1], [0.08, y(x) + h + 0.16], [0.03, y(x) + h + 0.24], [0, y(x) + h + 0.27]], 9) }
+      for (let i = o.first ?? 0; i <= n; i++) { const x = (L * i) / n; g.tube(p, [x, y(x) - 0.3, 0], [x, y(x) + h + 0.06, 0], 0.024, 0.024, 6); if (o.caps) g.lathe(pick(this.r, o.caps), x, 0, [[0.03, y(x) + h + 0.05], [0.075, y(x) + h + 0.1], [0.08, y(x) + h + 0.16], [0.03, y(x) + h + 0.24], [0, y(x) + h + 0.27]], 9) }
       for (let i = 1; i < k; i++) { const x = (L * i) / k; g.quad(thin, x - w, y(x) + 0.05, 0.012, x + w, y(x) + 0.05, 0.012, x + w, y(x) + h, 0.012, x - w, y(x) + h, 0.012) }
       const m = Math.round(h / 0.2)
       for (let j = 0; j <= m; j++) { const v = 0.05 + ((h - 0.05) * j) / m; g.quad(thin, 0, v - w, 0.01, L, y(L) + v - w, 0.01, L, y(L) + v + w, 0.01, 0, v + w, 0.01) }

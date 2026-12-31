@@ -3,7 +3,8 @@ import { F, MAT, paint } from '../src/props/geo'
 import { rng } from '../src/math'
 import { Geo } from '../src/props/geo'
 import { Forest } from '../src/props/nature'
-import { BIRDS, PARTS, PLOT, bed, parrot } from '../src/props/home'
+import { BIRDS, PARTS, PLOT, bed, buildPart, parrot } from '../src/props/home'
+import { DOORS } from '../src/props/home/front'
 import { Plot } from '../src/props/home/kit'
 import { around } from '../src/props/hillside'
 import { untouched } from '../src/scenes/hillside'
@@ -51,14 +52,16 @@ export function* build(fine: number): Generator<Part> {
   const h = untouched(fine < 0.5 ? 5 : fine < 1 ? 8 : 14)
   yield { name: 'house', around: false, mesh: { f: new Float32Array(h.vertices), u: new Uint32Array(h.vertices), idx: h.indices, nv: h.vertices.byteLength / 32, ni: h.indices.length } }
   const groups = new Map<string, Geo>()
+  const doors = DOORS.map(() => new Geo(512))
   for (const [i, part] of PARTS.entries()) {
     let g = groups.get(part.place)
     if (!g) groups.set(part.place, (g = new Geo(1 << 16)))
     const p = new Plot(g, rng(seed + 2 + i * 17), trees, fine)
     p.birds = false // they are drawn one by one: they move
-    part.build(p)
+    buildPart(p, part.build, doors)
     if (PARTS[i + 1]?.place !== part.place) yield { name: part.place, around: part.place === 'around', mesh: g }
   }
+  for (const [i, door] of DOORS.entries()) yield { name: door.name, around: false, mesh: doors[i] }
   const rooms = new Geo(1 << 14); interiors(rooms)
   yield { name: 'rooms', around: false, mesh: rooms }
   const g = new Geo(1 << 20)
@@ -90,7 +93,7 @@ export const BOXES: Box[] = ([
   [1, -10.5, 0, -3.3, -7.0, 3.6, 8.4], [2, -5.6, 2, -9.3, 5.6, 10, 0.3], [2, -6.1, 10, -9.8, 6.1, 13.5, 0.7], [2, -0.2, 6.5, -12, 5.5, 11.2, -9], [2, -1, 12, -5, 1, 14.8, -3.8],
   [3, -8.6, 8, -18.3, -4.4, 10.9, -15.3], [4, -4.8, 7.4, -21.5, 5.2, 9.45, -18.2], [4, 7.6, 7.4, -21.5, 13, 9.45, -18.2],
   [5, -4.8, 9.4, -25, 4.5, 13.9, -21.4], [6, -4.9, 11.4, -30.4, 4.7, 15.4, -24.9], [7, 0.2, 16.4, -39.5, 5.4, 20, -36.4],
-  [0, 5.5, 0, 4.1, 8, 2.7, 7.8], [0, 7.9, 7, -17.8, 13, 10.8, -12.6], [0, 9.5, 0, -14, 26, 8.5, 2.4], [0, -23.4, 2, -9, -11, 7.6, -1], [0, 7.6, 11, -30.4, 14.4, 14, -22],
+  [0, 5.5, 0, 5.1, 8, 3.3, 7.8], [0, 7.9, 7, -17.8, 13, 10.8, -12.6], [0, 9.5, 0, -14, 26, 8.5, 2.4], [0, -23.4, 2, -9, -11, 7.6, -1], [0, 7.6, 11, -30.4, 14.4, 14, -22],
 ] as [number, ...number[]][]).map(([place, a, b, c, d, e, f]) => ({ place, lo: [a, b, c], hi: [d, e, f] }))
 
 // ---------------------------------------------------------------------------------------------------------------

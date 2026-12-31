@@ -159,7 +159,11 @@ export interface SoundTrack {
   heavy: number
   /** where it mostly comes from, xyz per frame */
   center: Float32Array
+  /** something heard from the beginning on that no blow explains */
+  engine?: Engine
 }
+/** One channel of sound and roughly where it comes from. */
+export interface Engine { samples: Float32Array<ArrayBuffer>; rate: number; pos: Vec3 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Drawing
@@ -213,6 +217,14 @@ export interface DrawFrame {
   chips?: Chips
   flashes: Flash[]
   fallout?: Fallout
+  /** given when the charges that have not gone off yet are to be shown */
+  charges?: Charges
+}
+
+/** Buffer of { place in its piece: vec3f, seconds, piece: u32, 3 unused }, one per charge. */
+export interface Charges {
+  buffer: GPUBuffer
+  count: number
 }
 
 /** Dust that settles on the surroundings: it falls densest along a line on the ground (x, z). */
@@ -249,16 +261,21 @@ export interface PlayerState {
   sound: boolean
   /** the cloud can be left out to see what happens inside it */
   dust: boolean
+  /** marks where the charges sit until they go off */
+  charges: boolean
   /** shown while something is being prepared, e.g. "Cutting 41,000 pieces" */
   busy?: string
 }
 
 export interface PlayerActions {
   scene(id: string): void
+  /** another way to place the charges */
+  pattern(id: string): void
   seek(time: number): void
   play(on: boolean): void
   speed(x: number): void
   view(name: string): void
   sound(on: boolean): void
   dust(on: boolean): void
+  charges(on: boolean): void
 }

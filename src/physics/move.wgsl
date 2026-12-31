@@ -19,12 +19,14 @@ fn burst(@builtin(global_invocation_id) g: vec3u) {
   let D = dyn[whole];
   let r = rot(D.q, kin[i].last.xyz);
   let v = kin[whole].v.xyz + cross(kin[whole].w.xyz, r) + rot(D.q, S.blast.xyz);
-  let spin = vec3f(rand(i * 3u), rand(i * 3u + 1u), rand(i * 3u + 2u)) * 2.0 - 1.0;
+  // what was led by hand and is let go flies on as it is; a charge makes things tumble
+  let blown = select(1.0, 0.0, D.x.w == 0.0);
+  let spin = blown * vec3f(rand(i * 3u), rand(i * 3u + 1u), rand(i * 3u + 2u)) * 2.0 - blown;
   dyn[i] = Dyn(vec4f(D.x.xyz + r, -dyn[i].x.w), D.q, vec4f(D.x.xyz + r, 0), D.q);
   kin[i].v = vec4f(v, kin[i].v.w);
   kin[i].w = vec4f(spin * length(S.blast.xyz) * 0.22 / max(S.i0.w, 0.05), 0);
   kin[i].last = vec4f(v, 0);
-  kin[i].extra = vec4f(0.1, 0, 1, 1);
+  kin[i].extra = vec4f(0.1 * blown, 0, 1, 1);
 }
 
 /// Where a body would go by itself.

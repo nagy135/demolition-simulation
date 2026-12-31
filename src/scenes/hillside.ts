@@ -4,8 +4,10 @@ import { STUFF, stuffId, type StuffName } from '../build/stuff'
 import { MAT, type Blast, type Vec3 } from '../contracts'
 import { add, cross, dot, mad, mul, norm, rng, sub } from '../math'
 import type { Surface } from '../mesh'
+import { GATE } from '../props/home/front'
 import { COURT, ENTRY, TERRACE, ground as earth } from '../props/home/plan'
 import { thuja } from '../props/nature'
+import { drive, motor, stunt } from './car'
 import type { Demolition, Model } from './scene'
 
 // A family house from the seventies on a slope: a cellar behind a brick plinth, two storeys of concrete cast on site,
@@ -112,12 +114,17 @@ interface Cast {
 /** A house whose cast walls are remembered for the drillers. */
 class Site extends Mason {
   walls: number[] = []
+  /** the floors, and the concrete below the front wall */
+  slabs: number[] = []
+  plinth: number[] = []
   private pour = this.form()
+  /** what the walls are made of */
+  walling: StuffName = 'cast'
   wall(w: Wall, o: Cast) {
     const at = (u: number, v: number, d: number) => mad(mad(mad(w.O, w.A, u), Y, v), w.W, -d)
     const paint = [{ side: 0 as const, u: o.seams?.u ?? [], v: o.seams?.v ?? [], skin: (u: number, v: number) => o.inside(at(u, v, o.t)) }, { side: 1 as const, u: o.marks?.u ?? [], v: o.marks?.v ?? [], skin: (u: number, v: number) => o.out(at(u, v, 0)) }]
     const ids = this.cast({
-      at: at(0, 0, o.t / 2), u: w.A, v: Y, size: [o.size[0], o.size[1], o.t], stuff: 'cast', rebar: true, detail: 0.2, group: this.pour,
+      at: at(0, 0, o.t / 2), u: w.A, v: Y, size: [o.size[0], o.size[1], o.t], stuff: this.walling, rebar: this.walling === 'cast', detail: 0.2, group: this.pour,
       holes: o.holes, trim: o.trim, paint, edge: o.reveal, front: { mat: MAT.CONCRETE }, back: { mat: MAT.CONCRETE },
       grain: (_, v) => (o.load?.some(l => v > l[0] && v < l[1]) ? 0.3 : o.grain ?? 0.66),
     })
@@ -233,7 +240,7 @@ function opening(b: Mason, wall: Wall, u0: number, v0: number, u1: number, v1: n
 // ---------------------------------------------------------------------------------------------------------------
 // Cellar, floors, walls inside
 
-function cellar(b: Mason) {
+function cellar(b: Site) {
   const cast = { mat: MAT.CONCRETE, tint: [0.92, 0.9, 0.86] as Vec3 }, white = { mat: MAT.PLASTER, tint: [0.86, 0.85, 0.82] as Vec3 }
   const stay = () => true
   // what the hill leans against stays where it is
@@ -244,7 +251,7 @@ function cellar(b: Mason) {
   // the plinth: concrete behind facing bricks wherever it shows
   const H = G - TERRACE, w = T - LEAF, seen = 2.55, short = 0.5
   const ROW = H / 21, panes = [2.88, 7.72].flatMap(c => [c - 0.54, c + 0.54]).map((c): Rect => [c - 0.415, 11 * ROW, c + 0.415, 20 * ROW])
-  b.panel({ at: [LEAF - HX, TERRACE, -LEAF - w / 2], u: X, v: Y, size: [2 * (HX - LEAF), H, w], stuff: 'concrete', grain: 0.5, rebar: true, detail: 0.2, holes: panes.map((h): Rect => [h[0] - LEAF, h[1], h[2] - LEAF, h[3]]), front: cast, back: white, edge: { mat: MAT.PLASTER, tint: BROWN } })
+  b.plinth = b.panel({ at: [LEAF - HX, TERRACE, -LEAF - w / 2], u: X, v: Y, size: [2 * (HX - LEAF), H, w], stuff: 'concrete', grain: 0.5, rebar: true, detail: 0.2, holes: panes.map((h): Rect => [h[0] - LEAF, h[1], h[2] - LEAF, h[3]]), front: cast, back: white, edge: { mat: MAT.PLASTER, tint: BROWN } })
   for (const s of [-1, 1]) {
     b.panel({ at: [s * (HX - LEAF - w / 2), TERRACE, s > 0 ? -T : -short], u: [0, 0, -s], v: Y, size: [(s > 0 ? seen : short) - T, H, w], stuff: 'concrete', grain: 0.5, rebar: true, detail: 0.2, front: cast, back: white })
     b.panel({ at: [s * (HX - T / 2), TERRACE, s > 0 ? -seen : T - D], u: [0, 0, -s], v: Y, size: [D - T - (s > 0 ? seen : short), H, T], stuff: 'concrete', grain: 0.6, rebar: true, detail: 0.2, front: s > 0 ? render(ORANGE) : render(CLAY), back: white })
@@ -260,7 +267,7 @@ function cellar(b: Mason) {
 function floors(b: Site) {
   const x = HX - T
   for (const [y, tint] of [[G, [0.86, 0.66, 0.46]], [F1, [0.93, 0.76, 0.56]], [F2, [0.95, 0.85, 0.7]]] as [number, Vec3][])
-    b.cast({ at: [-x, y - SLAB / 2, -T], u: X, v: [0, 0, -1], size: [2 * x, D - 2 * T, SLAB], stuff: 'cast', grain: () => 0.72, rebar: true, detail: 0.2, front: { mat: MAT.WOOD, tint }, back: { mat: MAT.PLASTER, tint: [0.95, 0.94, 0.91] }, edge: { mat: MAT.CONCRETE, tint: [0.9, 0.88, 0.84] } })
+    b.slabs.push(...b.cast({ at: [-x, y - SLAB / 2, -T], u: X, v: [0, 0, -1], size: [2 * x, D - 2 * T, SLAB], stuff: 'cast', grain: () => 0.72, rebar: true, detail: 0.2, front: { mat: MAT.WOOD, tint }, back: { mat: MAT.PLASTER, tint: [0.95, 0.94, 0.91] }, edge: { mat: MAT.CONCRETE, tint: [0.9, 0.88, 0.84] } }))
 
   for (const y of [CELLAR, G, F1]) {
     const top = (y === CELLAR ? G : y === G ? F1 : F2) - SLAB, h = (top - y) / 14, z0 = T - D
@@ -293,7 +300,7 @@ function extension(b: Site) {
   b.wall({ O: [x1, y, -D], A: [0, 0, -1], W: X }, { ...look, size: [w - t, high] })
   // up to the rafters
   b.wall({ O: [x0, y, z + t], A: Z, W: [-1, 0, 0] }, { ...look, size: [w - t, 36 * COURSE], trim: [[0, under(z + t) - y, -REAR, 1]] })
-  b.panel({ at: [x0 + t, F2 - SLAB / 2, -D], u: X, v: [0, 0, -1], size: [x1 - x0 - 2 * t, w - t, SLAB], stuff: 'cast', grain: 0.7, rebar: true, detail: 0.2, front: { mat: MAT.WOOD, tint: PINE }, back: { mat: MAT.PLASTER, tint: WHITE } })
+  b.slabs.push(...b.panel({ at: [x0 + t, F2 - SLAB / 2, -D], u: X, v: [0, 0, -1], size: [x1 - x0 - 2 * t, w - t, SLAB], stuff: 'cast', grain: 0.7, rebar: true, detail: 0.2, front: { mat: MAT.WOOD, tint: PINE }, back: { mat: MAT.PLASTER, tint: WHITE } }))
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -563,20 +570,20 @@ function courses(b: Mason) {
 
 /** The covered gate at the street: brick on one side, render on the other, a tiled lean-to above. */
 function gatehouse(b: Site) {
-  const z0 = 4.2, z1 = 7.7, y0 = 0.06
+  const { z0, z1 } = GATE, y0 = 0.06
   const stone = { mat: MAT.PAVING, tint: [0.9, 0.86, 0.8] as Vec3 }
   for (const [a, e] of [[5.6, 5.86], [7.65, 7.89]]) b.panel({ at: [a, y0 / 2, z1], u: X, v: [0, 0, -1], size: [e - a, z1 - z0, y0], stuff: 'concrete', grain: 0.8, detail: 0.4, fixed: () => true, front: stone, back: {} })
-  lay(b, { O: [5.6, y0, z1], A: [0, 0, -1], W: X, w: [0, 0.26], size: [0.5, 0.15], rows: 16, holes: [], draw: courses(b), reach: () => [0, z1 - z0], shift: r => (r % 2) * 0.25 })
-  b.wall({ O: [7.89, y0, z1], A: [0, 0, -1], W: X }, { size: [z1 - z0, 13 * COURSE], t: 0.24, out: () => render(CLAY), inside: () => render(CLAY), reveal: () => render(CLAY) })
-  const tan = 0.2174, l = Math.hypot(1, tan), low = (x: number) => 2.64 - tan * (x - 5.44)
+  lay(b, { O: [5.6, y0, z1], A: [0, 0, -1], W: X, w: [0, 0.26], size: [0.5, 0.15], rows: 20, holes: [], draw: courses(b), reach: () => [0, z1 - z0], shift: r => (r % 2) * 0.25 })
+  b.wall({ O: [7.89, y0, z1], A: [0, 0, -1], W: X }, { size: [z1 - z0, 17 * COURSE], t: 0.24, out: () => render(CLAY), inside: () => render(CLAY), reveal: () => render(CLAY) })
+  const tan = 0.2174, l = Math.hypot(1, tan), low = (x: number) => 3.24 - tan * (x - 5.44)
   const wood: Surface = { mat: MAT.WOOD, tint: [0.95, 0.67, 0.5], rand: 0.5 }
-  for (const [a, e, y] of [[5.62, 5.84, y0 + 2.4], [7.68, 7.86, y0 + 1.95]]) for (let k = 0; k < 4; k++) b.prism([[a, y], [e, y], [e, low(e)], [a, low(a)]], [0, 0, z0 + ((z1 - z0) * k) / 4], X, Y, Z, 0, (z1 - z0) / 4, 'wood', b.next(), () => wood)
+  for (const [a, e, y] of [[5.62, 5.84, y0 + 20 * COURSE], [7.68, 7.86, y0 + 17 * COURSE]]) for (let k = 0; k < 4; k++) b.prism([[a, y], [e, y], [e, low(e)], [a, low(a)]], [0, 0, z0 + ((z1 - z0) * k) / 4], X, Y, Z, 0, (z1 - z0) / 4, 'wood', b.next(), () => wood)
   const O: Vec3 = [5.34, low(5.34), 0], Q: Vec3 = [1 / l, -tan / l, 0], P: Vec3 = [tan / l, 1 / l, 0], len = 2.98
-  for (let k = 0; k < 6; k++) {
-    const z = z0 - 0.1 + k * 0.74, g = b.next()
+  for (let k = 0; k < 5; k++) {
+    const z = z0 - 0.1 + k * 0.68, g = b.next()
     for (let i = 0; i < 3; i++) b.prism([[(len * i) / 3, 0], [(len * (i + 1)) / 3, 0], [(len * (i + 1)) / 3, 0.1], [(len * i) / 3, 0.1]], [O[0], O[1], z], Q, P, Z, 0, 0.07, 'wood', g, () => wood)
   }
-  const za = z0 - 0.16, cols = 13
+  const za = z0 - 0.16, cols = 10
   for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) b.prism([[(len * i) / 3, 0.1], [(len * (i + 1)) / 3, 0.1], [(len * (i + 1)) / 3, 0.125], [(len * i) / 3, 0.125]], [O[0], O[1], za + (cols * COVER * k) / 4], Q, P, Z, 0, (cols * COVER) / 4, 'wood', b.next(), () => wood)
   const T0 = mad(O, P, 0.095)
   for (let j = 0; j < 8; j++) for (let k = 0; k < cols; k++) {
@@ -651,9 +658,8 @@ function rooms(b: Mason) {
 // ---------------------------------------------------------------------------------------------------------------
 // The charges
 
-/** Fuses: a wave from the front to the back below each floor, the lower storey half a second ahead. */
-const FIRE = 1.7
-function charge(b: Site): Blast[] {
+const FIRE = 1.7, NEVER = 1e8
+function charge(b: Site, pattern: string): Blast[] {
   const blasts: Blast[] = [], r = rng(77)
   const GLASS = stuffId('window'), light = [GLASS, ...(['wood', 'partition', 'sheet'] as const).map(stuffId)], walls = new Set(b.walls)
   const fittings = b.pieces.filter((q, i) => i && !walls.has(i) && !q.fixed && !q.host && light.includes(q.stuff))
@@ -691,39 +697,174 @@ function charge(b: Site): Blast[] {
     }
   }
   /** two rows of holes along a wall, u in metres, leaving out openings */
-  const wall = (w: Wall, len: number, v: number[], gap: number, open: Opening[], when: (u: number) => number, size = 1, fine?: number) => {
+  const wall = (w: Wall, len: number, v: number[], gap: number, open: Opening[], when: (u: number, y: number) => number, size = 1, fine?: number) => {
     for (const [k, y] of v.entries()) for (let u = 0.35 + (k % 2) * gap * 0.5; u < len - 0.2; u += gap) {
       if (open.some(o => u > o.u[0] - 0.12 && u < o.u[1] + 0.12 && y > o.v[0] * COURSE - 0.1 && y < o.v[1] * COURSE + 0.1)) continue
-      hole(mad(mad(mad(w.O, w.A, u), Y, y), w.W, -T / 2), w.W, when(u), size, fine)
+      const t = when(u, y)
+      if (t < NEVER) hole(mad(mad(mad(w.O, w.A, u), Y, y), w.W, -T / 2), w.W, t, size, fine)
     }
   }
-  const across = (y: number, t: number) => { for (let u = 0.3; u < 8.2; u += 0.62) if (u < 2.9 || u > 4.4) for (const v of [0.4, 0.95, 1.5]) hole([(MID[0] + MID[1]) / 2, y + v, T - D + u], X, t + (8.3 - u) * 0.022, 1, 0.3) }
-  const ROWS1 = [0.38, 0.82, 1.28, 1.75]
-  // cellar first, out of sight
-  across(CELLAR, 0)
-  // ground floor: all of it within half a second, so that the storeys above drop in one piece
-  wall(WALLS.front, 2 * HX, ROWS1, 0.62, OPEN.front, u => 0.08 + u * 0.018)
-  wall(WALLS.east, D, ROWS1, 0.66, OPEN.east, u => 0.2 + u * 0.022)
-  wall(WALLS.west, D, ROWS1, 0.66, OPEN.west, u => 0.2 + (D - u) * 0.022, 1, 0.24)
-  across(G, 0.18)
-  wall(WALLS.back, 2 * HX, ROWS1, 0.66, OPEN.back, u => 0.44 + Math.abs(u - HX) * 0.01, 1, 0.32)
+  const across = (y: number, t: number, high = (_z: number) => 9) => { for (let u = 0.3; u < 8.2; u += 0.62) if (u < 2.9 || u > 4.4) for (const v of [0.4, 0.95, 1.5]) if (v < high(T - D + u)) hole([(MID[0] + MID[1]) / 2, y + v, T - D + u], X, t + (8.3 - u) * 0.022, 1, 0.3) }
+  /** loads each of these pieces in its middle, or where `at` says */
+  const raze = (ids: number[], out: Vec3 | ((c: Vec3) => Vec3), when: (c: Vec3) => number, size: number, fine = 0.24, at = (c: Vec3) => c) => {
+    const marks: Vec3[] = []
+    for (const id of ids) {
+      const q = b.pieces[id], p = at(q.com), t = FIRE + when(p)
+      if (q.fixed || t > NEVER || (hit.get(id)?.time ?? 1e9) < t) continue
+      hit.set(id, { p, out: typeof out === 'function' ? out(q.com) : out, time: t, size, fine })
+      if (marks.some(m => Math.hypot(...sub(m, p)) < 0.45)) continue
+      marks.push(p)
+      blasts.push({ time: t, pos: p, charge: size * 0.55 })
+    }
+  }
+  /** Parts the house along a plane: small charges in the concrete that crosses it, all else there was sawn through. */
+  const part = (n: Vec3, d: number, where: (c: Vec3) => boolean, when: (c: Vec3) => number, wide = 0) => {
+    const crosses = (q: { verts: Vec3[]; com: Vec3 }) => { const s = q.verts.map(v => dot(v, n)); return Math.min(...s) < d + wide - 0.01 && Math.max(...s) > d - wide + 0.01 && where(q.com) }
+    const cast = [...b.walls, ...b.slabs], solid = new Set([...cast, ...b.plinth])
+    // a whole strip is thrown clear of the gap, to the front and the back
+    const out = (c: Vec3): Vec3 => (!wide ? n : c[2] > -T ? Z : c[2] < T - D ? [0, 0, -1] : n)
+    raze(cast.filter(id => crosses(b.pieces[id])), out, when, wide ? 0.7 : 0.3, 0.3, c => (wide ? c : mad(c, n, d - dot(c, n))))
+    b.pieces.forEach((q, i) => {
+      const t = i && !solid.has(i) && !q.fixed && !q.host && crosses(q) ? FIRE + when(q.com) : 1e9
+      if (t < (q.blast?.[3] ?? NEVER)) q.blast = [...mul(n, dot(q.com, n) > d ? 0.4 : -0.4), t]
+    })
+  }
+  /** Sawn through, concrete still stands on itself but no longer holds on. */
+  const saw = (n: Vec3, d: number, where: (c: Vec3) => boolean, time: number) => {
+    for (const id of b.walls) {
+      const q = b.pieces[id], s = q.verts.map(v => dot(v, n))
+      if (!q.fixed && !hit.has(id) && Math.min(...s) < d && Math.max(...s) > d && where(q.com)) q.blast = [0, 0, 0, FIRE + time]
+    }
+  }
+  const ROWS1 = [0.38, 0.82, 1.28, 1.75], ALL = [...ROWS1, 2.2, 2.6]
   // the rooms at the back stand on the slope and get their own
   const { x0, x1, z, y } = EXT
-  const round = (v: number[], t: number) => {
-    wall({ O: [x1, y, -D], A: [0, 0, -1], W: X }, -D - z, v, 0.6, [], u => t + u * 0.02, 0.8, 0.29)
-    wall({ O: [x1, y, z], A: [-1, 0, 0], W: [0, 0, -1] }, x1 - x0, v, 0.6, [], u => t + 0.06 + u * 0.02, 0.8, 0.29)
-    wall({ O: [x0, y, z], A: Z, W: [-1, 0, 0] }, -D - z, v, 0.6, [], u => t + 0.16 - u * 0.02, 0.8, 0.29)
+  const round = (v: number[], t: number, wave = (_x: number) => 0) => {
+    wall({ O: [x1, y, -D], A: [0, 0, -1], W: X }, -D - z, v, 0.6, [], u => t + u * 0.02 + wave(x1), 0.8, 0.29)
+    wall({ O: [x1, y, z], A: [-1, 0, 0], W: [0, 0, -1] }, x1 - x0, v, 0.6, [], u => t + 0.06 + u * 0.02 + wave(x1 - u), 0.8, 0.29)
+    wall({ O: [x0, y, z], A: Z, W: [-1, 0, 0] }, -D - z, v, 0.6, [], u => t + 0.16 - u * 0.02 + wave(x0), 0.8, 0.29)
   }
-  round([0.35, 0.75, 1.15], 0.46)
-  // its corners are cut, or it would come down as a box and stay one
-  for (const [x, out] of [[x1 - T / 2, 1], [x0 + T / 2, -1]]) for (let v = 1.5; v < 4.2; v += 0.36) hole([x, y + v, z + T / 2], [out * 0.7, 0, -0.7], 0.72 + v * 0.03, 0.9)
-  round([2.1, 2.5], 1.16)
-  // first floor, just before the falling block meets the ground
+  /** its corners are cut, or it would come down as a box and stay one */
+  const corners = (t: number, wave = (_x: number) => 0) => { for (const [x, out] of [[x1 - T / 2, 1], [x0 + T / 2, -1]]) for (let v = 1.5; v < 4.2; v += 0.36) hole([x, y + v, z + T / 2], [out * 0.7, 0, -0.7], t + v * 0.03 + wave(x), 0.9) }
   const up = [0.4, 0.85, 1.3].map(v => F1 - G + v)
-  wall(WALLS.front, 2 * HX, up, 0.66, OPEN.front, u => 1.1 + u * 0.016, 0.9)
-  wall(WALLS.east, D, up, 0.66, OPEN.east, u => 1.2 + u * 0.02, 0.9)
-  wall(WALLS.west, D, up, 0.66, OPEN.west, u => 1.2 + (D - u) * 0.02, 0.9, 0.24)
-  across(F1, 1.2)
+  const plan: Record<string, () => void> = {
+    /** A wave from the front to the back below each floor, the lower storey half a second ahead. */
+    drop() {
+      // cellar first, out of sight
+      across(CELLAR, 0)
+      // ground floor: all of it within half a second, so that the storeys above drop in one piece
+      wall(WALLS.front, 2 * HX, ROWS1, 0.62, OPEN.front, u => 0.08 + u * 0.018)
+      wall(WALLS.east, D, ROWS1, 0.66, OPEN.east, u => 0.2 + u * 0.022)
+      wall(WALLS.west, D, ROWS1, 0.66, OPEN.west, u => 0.2 + (D - u) * 0.022, 1, 0.24)
+      across(G, 0.18)
+      wall(WALLS.back, 2 * HX, ROWS1, 0.66, OPEN.back, u => 0.44 + Math.abs(u - HX) * 0.01, 1, 0.32)
+      round([0.35, 0.75, 1.15], 0.46)
+      corners(0.72)
+      round([2.1, 2.5], 1.16)
+      // first floor, just before the falling block meets the ground
+      wall(WALLS.front, 2 * HX, up, 0.66, OPEN.front, u => 1.1 + u * 0.016, 0.9)
+      wall(WALLS.east, D, up, 0.66, OPEN.east, u => 1.2 + u * 0.02, 0.9)
+      wall(WALLS.west, D, up, 0.66, OPEN.west, u => 1.2 + (D - u) * 0.02, 0.9, 0.24)
+      across(F1, 1.2)
+    },
+    /** A wedge is taken out of the foot, as when felling a tree: high in front, nothing at the back. */
+    tip() {
+      const high = (back: number) => 3.1 * (1 - back / 9.8)
+      part(Z, -D - 0.15, c => c[0] > -0.4 && c[1] > COURT, () => 0)
+      raze(b.plinth, Z, c => 0.05 + Math.abs(c[0]) * 0.015, 0.7)
+      // the front of the floor goes with it, so that the edge drops to the terrace
+      raze(b.slabs, Y, c => (c[1] < G && c[2] > -3.6 ? 0.08 - c[2] * 0.02 : NEVER), 0.5)
+      across(CELLAR, 0, z => (z > -5.5 ? 9 : 0))
+      wall(WALLS.front, 2 * HX, ALL, 0.62, OPEN.front, u => 0.1 + Math.abs(u - HX) * 0.015)
+      across(G, 0.15, z => high(-z))
+      wall(WALLS.east, D, ALL, 0.66, OPEN.east, (u, v) => (v < high(u) ? 0.15 + u * 0.05 : NEVER))
+      wall(WALLS.west, D, ALL, 0.66, OPEN.west, (u, v) => (v < high(D - u) ? 0.15 + (D - u) * 0.05 : NEVER), 1, 0.24)
+      // a second, smaller one above it while the house leans
+      wall(WALLS.front, 2 * HX, up, 0.62, OPEN.front, u => 0.55 + Math.abs(u - HX) * 0.01)
+      wall(WALLS.east, D, up, 0.66, OPEN.east, (u, v) => (v - up[0] < 1.3 - u * 0.25 ? 0.6 : NEVER))
+      wall(WALLS.west, D, up, 0.66, OPEN.west, (u, v) => (v - up[0] < 1.3 - (D - u) * 0.25 ? 0.6 : NEVER), 1, 0.24)
+      across(F1, 0.55, z => 1.8 + z * 0.25)
+      // the hinge
+      wall(WALLS.back, 2 * HX, [0.38], 0.66, OPEN.back, () => 1.1, 0.8)
+      // leaning far enough, the upper storey is cut off at the back and slides over the edge
+      wall(WALLS.back, 2 * HX, up, 0.66, OPEN.back, u => 3.3 + Math.abs(u - HX) * 0.01, 0.9, 0.3)
+      wall(WALLS.east, D, up, 0.66, OPEN.east, (u, v) => (v - up[0] < 1.3 - u * 0.25 ? NEVER : 3.3 - u * 0.03), 0.9)
+      wall(WALLS.west, D, up, 0.66, OPEN.west, (u, v) => (v - up[0] < 1.3 - (D - u) * 0.25 ? NEVER : 3.3 - (D - u) * 0.03), 0.9, 0.24)
+      across(F1, 3.1, z => (1.8 + z * 0.25 < 0.4 ? 9 : 0))
+      round([0.35, 0.75, 1.15], 3)
+      corners(3.2)
+      round([2.1, 2.5], 3.7)
+    },
+    /** A strip beside the middle wall goes from the ridge to the cellar. Then both halves lose their outer side, on two
+     *  floors, and turn outwards over what is left standing beside the gap, sawn through at its foot. */
+    split() {
+      const mid = -0.42, half = 0.22, far = (x: number) => Math.abs(x - mid) - half
+      const foot = (x: number) => (far(x) - 0.7) * 1.3, upper = (x: number) => (far(x) - 2.2) * 0.8
+      part(Z, -D - 0.15, c => c[0] > -0.4 && c[1] > COURT, () => 0)
+      part(X, mid, c => c[2] < 1 && c[1] > TERRACE && !(c[1] > F2 && c[0] > STACK[0] && c[2] > STACK[1] - 0.1 && c[2] < STACK[3] + 0.1), c => (RIDGE - c[1]) * 0.02, half)
+      const sides = (v: number[], t: number, high: (x: number) => number) => {
+        const v0 = v === ALL ? 0 : up[0] - 0.4
+        wall(WALLS.front, 2 * HX, v, 0.62, OPEN.front, (u, y) => (y - v0 < high(u - HX) ? t + 0.2 - far(u - HX) * 0.03 : NEVER))
+        wall(WALLS.back, 2 * HX, v, 0.66, OPEN.back, (u, y) => (y - v0 < high(HX - u) ? t + 0.2 - far(HX - u) * 0.03 : NEVER), 1, 0.3)
+        wall(WALLS.east, D, v, 0.66, OPEN.east, () => t)
+        wall(WALLS.west, D, v, 0.66, OPEN.west, () => t, 1, 0.24)
+      }
+      sides(ALL, 0.5, foot)
+      sides(up, 0.95, upper)
+      saw(Y, G + 0.35, c => far(c[0]) < 2.2, 0.45)
+      round([0.35, 0.75, 1.15], 4.1)
+      corners(4.3)
+      round([2.1, 2.5], 4.8)
+    },
+    /** The core goes on all floors; then front and back from the middle to the corners, the sides last. */
+    fold() {
+      const mid = (MID[0] + MID[1]) / 2, late = (x: number) => 0.45 + Math.abs(x - mid) * 0.13
+      for (const f of [CELLAR, G, F1]) across(f, (f - CELLAR) * 0.02)
+      part(X, mid, c => c[1] > G - 0.4 && c[2] < 1, c => 0.12 + (c[1] - G) * 0.02)
+      for (const [v, t] of [[ROWS1, 0], [up, 0.3]] as [number[], number][]) {
+        wall(WALLS.front, 2 * HX, v, 0.64, OPEN.front, u => t + late(u - HX))
+        wall(WALLS.back, 2 * HX, v, 0.66, OPEN.back, u => t + late(HX - u), 1, 0.3)
+      }
+      wall(WALLS.east, D, ROWS1.slice(0, 2), 0.66, OPEN.east, () => 1.35, 0.8)
+      wall(WALLS.west, D, ROWS1.slice(0, 2), 0.66, OPEN.west, () => 1.25, 0.8, 0.24)
+      round([0.35, 0.75, 1.15], 0.6, x => Math.abs(x - mid) * 0.13)
+      corners(0.9)
+      round([2.1, 2.5], 1.5)
+    },
+    /** From the left wall to the right one in two seconds, on both floors. */
+    wave() {
+      const wave = (x: number) => (x + HX) * 0.2
+      for (const [v, t] of [[ROWS1, 0], [up, 0.4]] as [number[], number][]) {
+        wall(WALLS.west, D, v, 0.66, OPEN.west, u => t + u * 0.01, 1, 0.24)
+        wall(WALLS.front, 2 * HX, v, 0.64, OPEN.front, u => t + wave(u - HX))
+        wall(WALLS.back, 2 * HX, v, 0.66, OPEN.back, u => t + wave(HX - u), 1, 0.3)
+        wall(WALLS.east, D, v, 0.66, OPEN.east, u => t + wave(HX) + u * 0.01)
+      }
+      for (const f of [CELLAR, G, F1]) across(f, wave(MID[0]) + (f === F1 ? 0.4 : 0))
+      round([0.35, 0.75, 1.15], 0.1, wave)
+      corners(0.4, wave)
+      round([2.1, 2.5], 0.7, wave)
+    },
+    /** The upper storey first; each one below when the load lands on it. */
+    top() {
+      const storey = (v: number[], t: number, size: number) => {
+        wall(WALLS.front, 2 * HX, v, 0.64, OPEN.front, u => t + Math.abs(u - HX) * 0.015, size)
+        wall(WALLS.east, D, v, 0.66, OPEN.east, u => t + 0.05 + u * 0.01, size)
+        wall(WALLS.west, D, v, 0.66, OPEN.west, u => t + 0.05 + (D - u) * 0.01, size, 0.24)
+        wall(WALLS.back, 2 * HX, v, 0.66, OPEN.back, u => t + 0.1 + Math.abs(u - HX) * 0.01, size, 0.3)
+      }
+      storey([...up, F1 - G + 1.8, F1 - G + 2.2], 0, 1)
+      across(F1, 0)
+      round([0.35, 0.75, 1.15], 0.1)
+      corners(0.3)
+      round([2.1, 2.5], 0.7)
+      storey(ROWS1, 1.15, 1)
+      across(G, 1.15)
+      across(CELLAR, 1.9)
+      raze(b.plinth, Z, c => 1.95 + Math.abs(c[0]) * 0.015, 0.7)
+    },
+  }
+  ;(plan[pattern] ?? plan.drop)()
   burst()
   return blasts.sort((a, b) => a.time - b.time)
 }
@@ -752,11 +893,13 @@ function assemble(b: Site) {
   bush(b)
 }
 
-function build(): Model {
+function build(pattern = 'drop'): Model {
   const b = new Site(23)
+  // a car gets through blockwork, but not through reinforced concrete
+  if (pattern === 'car') b.walling = 'block'
   assemble(b)
-  const blasts = charge(b)
-  return { built: b.finish(), blasts }
+  const how = pattern === 'car' ? { ...stunt(b), blasts: [] } : { blasts: charge(b, pattern) }
+  return { built: b.finish(), ...how }
 }
 
 export const hillsideScene: Demolition = {
@@ -765,12 +908,23 @@ export const hillsideScene: Demolition = {
   blurb: 'A family home on a slope, dropped into its own cellar',
   seconds: 17,
   look: { sky: 'dusk', skyTurn: 0 },
+  patterns: [
+    { id: 'drop', name: 'Straight down', blurb: 'The foot goes first, the house drops into its cellar' },
+    { id: 'tip', name: 'Tip forward', blurb: 'A wedge out of the front, and it falls towards the street' },
+    { id: 'split', name: 'Split in half', blurb: 'One cut from ridge to cellar, the halves lean apart' },
+    { id: 'fold', name: 'Fold inwards', blurb: 'The core sinks and pulls the walls in after it' },
+    { id: 'wave', name: 'Side to side wave', blurb: 'From the left wall to the right in two seconds' },
+    { id: 'top', name: 'From the top down', blurb: 'The upper floor first, then each one below' },
+    { id: 'car', name: 'Car', blurb: 'No charges: a car jumps off a ramp into the kitchen', film: [[0, 'Meadow'], [1.35, 'Street'], [4.4, 'Above'], [8.2, 'Yard'], [11, 'Street']], engine: motor },
+  ],
   views: {
     Street: { eye: [12, 3, 24.6], target: [1.4, 5.1, 2.2], fov: 0.86 },
     Gate: { eye: [7.6, 1.7, 18.5], target: [0.2, 6.4, 0], fov: 0.66 },
     Yard: { eye: [-4.7, 1.55, 11.4], target: [0.9, 5.9, 0], fov: 1.04 },
     Above: { eye: [19, 21, 23], target: [0, 3.6, -2.5], fov: 0.62 },
     Garden: { eye: [8.1, 13.6, -25], target: [1.4, 7.2, -8], fov: 0.92 },
+    Meadow: { eye: [7.4, 3.5, 45.5], target: [-1.6, 3.9, 20], fov: 0.86 },
+    Kitchen: { eye: [-0.45, 5.35, -4.75], target: [2.5, 4.9, 0], fov: 1.1 },
     'Living room': { eye: [-1.35, 4.75, -4.2], target: [-3.6, 4.1, 0], fov: 1.1 },
   },
   film: [[0, 'Street'], [1.3, 'Living room'], [1.98, 'Gate'], [4.4, 'Street'], [7, 'Above'], [10.4, 'Yard'], [12.8, 'Garden'], [14.8, 'Street']],
@@ -778,7 +932,7 @@ export const hillsideScene: Demolition = {
   fallout: { from: [-4, -3], to: [4, -3], start: 2.6, lasts: 9, reach: 15, strength: 0.75 },
   place: { kind: 'hillside', clear: { x: 9, z: 12 } },
   earth,
-  build: () => build(),
-  solver: () => ({ quiet: 1.6, calm: 0.1, eject: 8, settle: 320, define: { STAND: 0.98, SPRAY: 0.5, GRIT: 0.62, SHARP: 9 } }),
+  build: (_, pattern) => build(pattern),
+  solver: ({ marks }) => ({ quiet: 1.6, calm: 0.1, eject: marks ? 24 : 8, settle: 320, define: { STAND: 0.98, SPRAY: 0.5, GRIT: 0.62, SHARP: 9 }, ...(marks && { movers: drive(marks) }) }),
 }
 

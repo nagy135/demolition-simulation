@@ -4,12 +4,19 @@ import { patch } from '../ground'
 import { tuft } from '../nature'
 import { manhole } from '../street'
 import { C, mix, smooth, type P2, type Plot } from './kit'
-import { GARAGE, RIGHT, TERRACE as T } from './plan'
+import { GARAGE, GARAGE_STEPS, NICHE, RIGHT, TERRACE as T, TUNNEL, tunnelFloor } from './plan'
 
 // Between the street and the house: gravel, the gate and its steps, the garage, the terrace with its path and bed.
 
-/** The gate stands between these walls; outer edges, back and front. */
-export const GATE = { x0: 5.6, x1: 7.89, z0: 4.2, z1: 7.7, in0: 5.87, in1: 7.64 }
+/** The gate stands between these walls; outer edges, back and front. Its roof ends above the third step: further up
+ *  there would be no room to stand. */
+export const GATE = { door: 6.95, x0: 5.6, x1: 7.89, z0: 5.2, z1: 7.7, in0: 5.87, in1: 7.64 }
+
+export const DOORS = [
+  { name: 'gateLeft', x: 5.9, z: GATE.door, yaw: Math.PI / 2 },
+  { name: 'gateRight', x: 7.62, z: GATE.door, yaw: -Math.PI / 2 },
+  { name: 'rearDoor', x: TUNNEL.hinge, z: TUNNEL.back, yaw: -Math.PI / 2 },
+] as const
 
 /** Grey interlocking blocks: their outline zigzags, so every joint does. */
 export function behaton(p: Plot, x0: number, z0: number, x1: number, z1: number, y: number, tone = paint(MAT.PAVING, 0xc9c8c4), red: P2[] = []) {
@@ -59,26 +66,27 @@ export function yard(p: Plot) {
   g.solid(-2.05, 0, 7.2, -1.2, 1.5, 8)
 }
 
-/** The covered gate itself stays closed; what stands around it is part of the scene. */
-export function gateway(p: Plot) {
-  const g = p.g, z = 6.95, planks = paint(MAT.METAL, 0x6d4a38)
-  for (const [a, b] of [[5.9, 6.92], [6.94, 7.62]]) {
+/** The house viewer can draw each leaf separately to open the gate. */
+export function gateway(p: Plot, left = p.g, right = p.g) {
+  const g = p.g, z = GATE.door, planks = paint(MAT.METAL, 0x6d4a38)
+  for (const [a, b, g] of [[DOORS[0].x, 6.92, left], [6.94, DOORS[1].x, right]] as const) {
     for (let i = 0; i < 9; i++) g.box(p.vary(planks, 0.92, 1.05), a, 0.12 + i * 0.217, z - 0.02, b, 0.12 + (i + 1) * 0.217 - 0.006, z + 0.02, F.ALL, 0.9)
-    g.box(shade(planks, 0.8), a, 0.1, z - 0.025, a + 0.04, 2.08, z + 0.026); g.box(shade(planks, 0.8), b - 0.04, 0.1, z - 0.025, b, 2.08, z + 0.026); g.box(shade(planks, 0.8), a, 2.06, z - 0.026, b, 2.1, z + 0.027)
+    const c = a - 0.002, d = b + 0.002; g.box(shade(planks, 0.8), c, 0.1, z - 0.025, a + 0.04, 2.08, z + 0.026); g.box(shade(planks, 0.8), b - 0.04, 0.1, z - 0.025, d, 2.08, z + 0.026); g.box(shade(planks, 0.8), c, 2.06, z - 0.026, d, 2.1, z + 0.027)
   }
-  g.box(C.brown, 6.78, 0.75, z + 0.05, 6.82, 1.45, z + 0.08); for (const y of [0.85, 1.35]) g.box(C.brown, 6.79, y, z + 0.02, 6.81, y + 0.02, z + 0.06)
-  const brass = paint(MAT.METAL, 0xd8b060); for (const x of [7.12, 7.34]) g.box(brass, x, 1.68, z + 0.02, x + 0.16, 1.72, z + 0.03)
+  left.box(C.brown, 6.78, 0.75, z + 0.05, 6.82, 1.45, z + 0.08); for (const y of [0.85, 1.35]) left.box(C.brown, 6.79, y, z + 0.02, 6.81, y + 0.02, z + 0.06)
+  const brass = paint(MAT.METAL, 0xd8b060); for (const x of [7.12, 7.34]) right.box(brass, x, 1.68, z + 0.02, x + 0.16, 1.72, z + 0.03)
   g.solid(5.88, 0.06, z - 0.03, 7.63, 2.1, z + 0.03)
   p.slabs(GATE.in0, 6.0, GATE.in1, GATE.z1 + 0.02, 0.06, 0.44, 0.43)
   g.box(C.pebble, GATE.in0, 0, 7.7, GATE.in1, 0.055, 7.73, F.PZ)
   g.solid(GATE.in0, -0.2, 6.0, GATE.in1, 0.06, 7.72)
   // thirteen steps up to the terrace, the walls beside them where the gate house ends
   p.flight({ x0: GATE.in0, x1: GATE.in1, z0: 6.0, z1: 3.0, y0: 0.06, y1: T, n: 13, foot: 0, tile: 0.355 })
+  g.box(C.pebble, GATE.in0, T - 0.05, 2.96, GATE.in1, T + 0.004, 3.025, F.NOBOTTOM, 0.8) // edge of the terrace above the last riser
   p.wall([5.735, GATE.z0 - 0.01], [5.735, 2.66], 0, T + 0.16, T + 0.16, 0.25, C.clay); g.solid(5.61, 0, 2.66, 5.86, T + 0.2, GATE.z0 - 0.01)
   p.cope([[5.735, T + 0.16, GATE.z0 - 0.02], [5.735, T + 0.16, 2.72]], 0.36, 0.07)
   const line = (q: number) => 1.36 + ((6.0 - q) * T) / 3.0
-  p.wall([RIGHT + 0.12, GATE.z0 - 0.01], [RIGHT + 0.12, 3.0], 0, line(4.19), line(3.0), 0.24, C.clay); p.wall([RIGHT + 0.12, 3.0], [RIGHT + 0.12, -0.2], 0, T + 0.98, T + 0.98, 0.24, C.clay)
-  p.cope([[RIGHT + 0.12, line(4.19), 4.19], [RIGHT + 0.12, line(3.0), 3.0]], 0.36, 0.07)
+  p.wall([RIGHT + 0.12, GATE.z0 - 0.01], [RIGHT + 0.12, 3.0], 0, line(GATE.z0 - 0.01), line(3.0), 0.24, C.clay); p.wall([RIGHT + 0.12, 3.0], [RIGHT + 0.12, -0.2], 0, T + 0.98, T + 0.98, 0.24, C.clay)
+  p.cope([[RIGHT + 0.12, line(GATE.z0 - 0.01), GATE.z0 - 0.01], [RIGHT + 0.12, line(3.0), 3.0]], 0.36, 0.07)
   p.cope([[RIGHT + 0.12, T + 0.98, 2.98], [RIGHT + 0.12, T + 0.98, -0.25]], 0.36, 0.07)
   for (const z0 of [2.9, 1.9, 0.9]) planter(p, RIGHT + 0.12, T + 1.05, z0, 0.96)
   handrail(p, [[RIGHT - 0.075, 0.96, 6.1], [RIGHT - 0.075, T + 0.92, 2.95], [RIGHT - 0.075, T + 0.92, 2.55]])
@@ -150,26 +158,26 @@ export function terrace(p: Plot) {
 }
 
 /** The long garage on the left: a band of bricks below a roof that rises towards the house. */
-export function garage(p: Plot) {
+export function garage(p: Plot, rearDoor = p.g) {
   const g = p.g, { x0, x1, z0, z1 } = GARAGE, a = 2.95, e = 3.6, low = 3.7, high = 4.54, cream = paint(MAT.RENDER, 0xf0dcbc), W = x1 - x0, L = z1 - z0
   const frame = paint(MAT.PLASTER, 0x7a3f28), side = (z: number, y0: number, y1: number, w: typeof cream, zb: number) => g.quad(w, x1, y0, z, x1, y0, zb, x1, y1, zb, x1, y1, z, y0 < 0.1 ? 0.6 : 1)
   g.rnd = 60
-  side(z1, 0, a, cream, z0); side(z1, e, high - 0.1, cream, z0)
+  side(z1, 0, a, cream, TUNNEL.front); side(z1, e, high - 0.1, cream, TUNNEL.front)
   const wins = [2.2, 4.1, 6.1].map(q => z1 - q)
-  { let z = z1; for (const w of wins) { side(z, a, e, C.brick, w + 0.62); side(w + 0.62, a, a + 0.06, C.brick, w - 0.62); z = w - 0.62 } side(z, a, e, C.brick, z0) }
+  { let z = z1; for (const w of wins) { side(z, a, e, C.brick, w + 0.62); side(w + 0.62, a, a + 0.06, C.brick, w - 0.62); z = w - 0.62 } side(z, a, e, C.brick, TUNNEL.front) }
   for (const w of wins) g.at(x1, 0, w, Math.PI / 2, () => p.window(-0.62, 0.62, a + 0.06, e, { sashes: 3, bars: 0, band: 0, dark: true, frame, trim: frame, deep: 0.2 }))
   p.pot(C.terracotta, x1 + 0.2, a - 0.18, wins[2], 0.1, 0.16)
   // street front with the door
   g.at(x0, 0, z1, 0, () => {
     const d0 = 0.72, d1 = 2.86, h = 2.2, rose = paint(MAT.PLASTER, 0xb87f66)
-    g.box(cream, 0, 0, -0.3, d0, a, 0, F.PZ | F.PX | F.NX, 0.6); g.box(cream, d1, 0, -0.3, W, a, 0, F.PZ | F.PX | F.NX, 0.6); g.box(cream, d0, h, -0.3, d1, a, 0, F.PZ | F.NY)
+    g.box(cream, 0, 0, -0.3, d0, a, 0, F.PZ | F.PX, 0.6); g.box(cream, d1, 0, -0.3, W, a, 0, F.PZ | F.NX, 0.6); g.box(cream, d0, h, -0.3, d1, a, 0, F.PZ | F.NY)
     g.quad(C.brick, 0, a, 0, W, a, 0, W, e, 0, 0, e, 0); g.poly(cream, [[0, e, 0], [W, e, 0], [W, high - 0.1, 0], [0, low - 0.05, 0]])
     for (let i = 0; i < 5; i++) { p.rnd(); g.box(shade(rose, 0.97 + 0.05 * p.r()), d0, 0.03 + i * 0.434, -0.3, d1, 0.03 + (i + 1) * 0.434 - 0.006, -0.26, F.PZ | F.PY | F.NY, 0.95); g.box(shade(rose, 0.93), d0, 0.24 + i * 0.434, -0.262, d1, 0.25 + i * 0.434, -0.256, F.PZ | F.PY | F.NY) }
     for (const [u, v] of [[0, d0], [d1, W]]) g.box(C.brick, u, 0, 0.002, v, 0.62, 0.03, F.ALL & ~F.NZ, 0.6)
     const blue = paint(MAT.METAL, 0x2458a8), white = paint(MAT.METAL, 0xf4f4f0)
     g.box(blue, 0.3, 2.62, 0.002, 0.58, 2.82, 0.014, F.ALL & ~F.NZ); for (let i = 0; i < 4; i++) g.box(white, 0.335 + i * 0.055, 2.67, 0.014, 0.37 + i * 0.055, 2.77, 0.017, F.PZ)
   })
-  g.quad(cream, x0, 0, z0, x0, 0, z1, x0, low, z1, x0, low, z0, 0.6); g.quad(cream, x1, 0, z0, x0, 0, z0, x0, low, z0, x1, high, z0, 0.6)
+  g.quad(cream, x0, 0, z0, x0, 0, z1, x0, low, z1, x0, low, z0, 0.6)
   // roof: boarded underneath, brown fascia, tiles
   const h = (x: number) => low + 0.2 + ((x - x0) * (high - low)) / W, X0 = x0 - 0.55, X1 = x1 + 0.45, Z0 = z0 - 0.4, Z1 = z1 + 0.6
   p.deck(C.dark, C.dark, [[X0, h(X0), Z1], [X1, h(X1), Z1], [X1, h(X1), Z0], [X0, h(X0), Z0]], 0.24)
@@ -179,9 +187,40 @@ export function garage(p: Plot) {
   { const a = X1, b = -5.33, za = -0.02; p.deck(C.dark, C.dark, [[a - 0.02, h(a - 0.02), za], [b, h(b), za], [b, h(b), Z0], [a - 0.02, h(a - 0.02), Z0]], 0.24); for (let i = 0; i < 10; i++) { const u = a + (i * (b - a)) / 10, v = u + (b - a) / 10 - 0.006; g.quad(p.vary(C.varnish, 0.6, 0.72), u, h(u) - 0.243, Z0 + 0.03, v, h(v) - 0.243, Z0 + 0.03, v, h(v) - 0.243, za - 0.03, u, h(u) - 0.243, za - 0.03, 0.8, 0.8, 0.8) }
     p.tiles(C.roof, [a + 0.03, h(a) + 0.02, Z0 - 0.02], [a + 0.03, h(a) + 0.02, za], [b, h(b) + 0.03, Z0 - 0.02], { gauge: 0.36 }); g.solid(a, h(a) - 0.24, Z0, b, h((a + b) / 2), za) }
   g.box(C.brick, x1, T, -1.4, x1 + 0.016, T + 0.23, 2.4, F.ALL & ~F.NX)
-  // back: a door at the foot of the steps from the patio
-  { const door = paint(MAT.PLASTER, 0xf0ede4), a = -8.1, b = -7.25, y = T + 0.02; g.box(door, a, y + 0.04, z0 - 0.02, b, y + 2, z0, F.NZ); for (const [u, v, c, d] of [[a - 0.06, a, y, y + 2.06], [b, b + 0.06, y, y + 2.06], [a, b, y + 2, y + 2.06], [a, b, y, y + 0.04]]) g.box(C.bronze, u, c, z0 - 0.04, v, d, z0); g.box(C.dark, b - 0.12, y + 0.9, z0 - 0.045, b - 0.07, y + 1.12, z0 - 0.02) }
-  g.solid(x0, 0, z0, x1, low, z1)
+  // The rear corner is a covered through passage, open on the side facing the mosaic.
+  const { left, front, back, jamb, hinge, run, n } = TUNNEL, y = GARAGE_STEPS.low
+  const ceiling = (x: number) => h(x) - 0.245
+  const rear = (u: number, v: number, bottom: number) => {
+    g.quad(cream, v, bottom, z0, u, bottom, z0, u, ceiling(u), z0, v, ceiling(v), z0, 0.7)
+    g.quad(cream, u, bottom, back, v, bottom, back, v, ceiling(v), back, u, ceiling(u), back, 0.7)
+  }
+  rear(x0, jamb, 0); rear(hinge, x1, 0); rear(jamb, hinge, y + 1.94)
+  g.solid(x0, 0, z0, left, low, z1)
+  g.solid(left, 0, front, x1, low, z1)
+  g.box(cream, left - 0.12, y, back, left, ceiling(left), front, F.PX)
+  g.quad(cream, x1, NICHE, front, left, NICHE, front, left, ceiling(left), front, x1, ceiling(x1), front, 0.65)
+  g.box(cream, left, 4.14, back, x1, 4.18, front, F.NY | F.PX)
+  side(front, 4.18, ceiling(x1), cream, back)
+  side(back, 0, ceiling(x1), cream, z0)
+  const tile = paint(MAT.PAVING, 0xb87458), riser = paint(MAT.PLASTER, 0x6c3c2c)
+  for (let i = 0; i < n; i++) {
+    const end = x1 - run * i, start = i === n - 1 ? left : end - run
+    const level = tunnelFloor(end - run / 2)
+    g.box(riser, start, NICHE, back, end, level, front, F.PX, 0.75)
+    g.solid(start, 0, back, end, level, front)
+    p.slabs(start, back, end, front, level + 0.008, 0.32, 0.35, tile)
+  }
+  // White door at the foot of the patio stairs. It swings out against the wood store wall.
+  for (const x of [jamb - 0.05, hinge]) g.box(C.bronze, x, y, z0 - 0.04, x + 0.05, y + 1.94, back + 0.01)
+  g.box(C.bronze, jamb - 0.05, y + 1.94, z0 - 0.04, hinge + 0.05, y + 2, back + 0.01)
+  g.box(C.oldConcrete, jamb, NICHE, z0 - 0.02, hinge, y + 0.015, back)
+  rearDoor.box(paint(MAT.PLASTER, 0xf0ede4), jamb, y + 0.02, back - 0.02, hinge, y + 1.94, back + 0.02)
+  for (const sign of [-1, 1]) {
+    const z = back + sign * 0.04
+    rearDoor.box(C.dark, jamb + 0.07, y + 0.9, z - 0.02, jamb + 0.12, y + 1.12, z + 0.02)
+    rearDoor.pipe(C.dark, [[jamb + 0.095, y + 1.06, z], [jamb + 0.095, y + 1.06, z + sign * 0.055], [jamb + 0.22, y + 1.06, z + sign * 0.055]], 0.012, 8)
+  }
+  rearDoor.solid(jamb, y, z0 - 0.02, hinge, y + 1.94, z0 + 0.02)
   for (let i = 0; i < 6; i++) { const u = X0 + (i * (X1 - X0)) / 6, v = u + (X1 - X0) / 6; g.solid(u, h(u) - 0.24, Z0, v, h((u + v) / 2), Z1) }
   // drive with two red stripes, pillar with the meters, planter and post on the other side
   behaton(p, -10.3, 8.02, -6.95, 9.74, 0.012, undefined, [[-9.75, -9.5], [-7.7, -7.45]])

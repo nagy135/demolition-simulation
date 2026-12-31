@@ -37,12 +37,14 @@ fn crack(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) w: ve
   var U = bondD[i];
   if (U.l.w > 1.5) { return; }
   let S = bondS[i];
+  if (dyn[S.id.x].x.w < 0.0) { return; } // not there yet
   let M = stuffs[S.id.z & 255u];
   let joint = (S.id.z & 256u) != 0u;
   let rnd = f32(S.id.z >> 16u) / 65535.0;
   let a = S.id.x;
   let b = S.id.y;
-  let blown = max(select(0.0, 1.0, stat[a].blast.w <= P.time), select(0.0, 1.0, stat[b].blast.w <= P.time));
+  // fragments that hold on to each other are not torn apart by what sets them free
+  let blown = select(max(select(0.0, 1.0, stat[a].blast.w <= P.time), select(0.0, 1.0, stat[b].blast.w <= P.time)), 0.0, stat[a].e.w > 0.0);
   let area = S.n.w;
   let n = S.n.xyz;
   let D = dyn[a];

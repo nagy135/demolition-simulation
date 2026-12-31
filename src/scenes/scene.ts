@@ -1,5 +1,5 @@
 import type { Built } from '../build/builder'
-import type { Blast, Camera, DustDomain, Fallout, Look } from '../contracts'
+import type { Blast, Camera, DustDomain, Engine, Fallout, Look } from '../contracts'
 import type { SolverOptions } from '../physics/solver'
 
 export interface Model {
@@ -7,6 +7,20 @@ export interface Model {
   blasts: Blast[]
   /** bodies that need to be found again, such as the ball of the crane */
   marks?: Record<string, number>
+  /** the pieces from this one on stand further off and don't count for the size of the building */
+  aside?: number
+}
+
+/** One of several ways to bring the building down. */
+export interface Pattern {
+  id: string
+  name: string
+  /** one short line for the menu */
+  blurb: string
+  /** its own shots of the led camera */
+  film?: [number, string][]
+  /** what is heard before it hits */
+  engine?(): Engine
 }
 
 /** One building and how it comes down. */
@@ -18,6 +32,8 @@ export interface Demolition {
   /** length of the recording */
   seconds: number
   look: Look
+  /** the first one is what a visitor sees unless asked otherwise */
+  patterns?: Pattern[]
   /** the first one is where the film starts */
   views: Record<string, Camera>
   /** shots of the led camera: from which second on it stands where; otherwise every view gets its turn */
@@ -29,7 +45,7 @@ export interface Demolition {
   /** height of the ground where it isn't level: a camera doesn't fly into it */
   earth?: (x: number, z: number) => number
   /** runs in a worker: cuts the building into pieces */
-  build(quality: number): Model
+  build(quality: number, pattern?: string): Model
   /** runs on the page: everything the solver needs beyond the pieces */
   solver(model: Model): SolverOptions
 }

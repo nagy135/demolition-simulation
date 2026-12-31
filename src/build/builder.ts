@@ -45,6 +45,8 @@ interface Piece {
   blast?: [number, number, number, number]
   /** the piece this is a fragment of */
   from?: number
+  /** a fragment that hangs together with others of its kind: a car is one piece while it is driven and many once it is on its own */
+  held?: boolean
   /** how a face looks at a place on it; what is cast says so for its fragments */
   look?: (face: number, at: Vec3) => Surface
 }
@@ -783,7 +785,7 @@ export class Builder {
     }
     const seen = new Int32Array(P.length).fill(-1)
     for (let i = 1; i < P.length; i++) {
-      if (P[i].from) continue
+      if (P[i].from && !P[i].held) continue
       const range = [0, 1, 2].map(k => [Math.floor(lo[i][k] / cell), Math.floor(hi[i][k] / cell)])
       for (let x = range[0][0]; x <= range[0][1]; x++)
         for (let y = range[1][0]; y <= range[1][1]; y++)
@@ -796,7 +798,7 @@ export class Builder {
             for (const j of c) {
               if (seen[j] === i) continue
               seen[j] = i
-              if (P[i].fixed && P[j].fixed) continue
+              if ((P[i].fixed && P[j].fixed) || !P[i].held !== !P[j].held) continue
               if (lo[i][0] > hi[j][0] || lo[j][0] > hi[i][0] || lo[i][1] > hi[j][1] || lo[j][1] > hi[i][1] || lo[i][2] > hi[j][2] || lo[j][2] > hi[i][2]) continue
               this.touch(j, i, faces, bodies, shape, stuff)
             }

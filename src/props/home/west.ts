@@ -1,7 +1,7 @@
 import type { Vec3 } from '../../contracts'
 import { F, MAT, noise, paint, shade } from '../geo'
 import { C, mix, smooth, type Plot } from './kit'
-import { BEDS, CAGE, DAISY, FIRST, LAWN, PAD, PATIO, TOP, land, right } from './plan'
+import { BEDS, CAGE, DAISY, FIRST, GARAGE_STEPS, LAWN, PAD, PATIO, TOP, hill, land, right } from './plan'
 
 /** Left of the boundary: the neighbours' pavilion with curtains above a wall of logs, their red-roofed house, vines. */
 export function west(p: Plot) {
@@ -13,7 +13,7 @@ export function west(p: Plot) {
     p.slabs(x0, -17.6, x1, z, y, 0.5, 0.5)
     const h = 2.35, X = [x0 + 0.25, x1 - 0.2], Z = [-17.3, z - 0.2]
     for (const x of X) for (const q of Z) { p.beam(post, [x, y, q], [x, y + h, q], 0.13, 0.13); g.solid(x - 0.07, y, q - 0.07, x + 0.07, y + h, q + 0.07) }
-    for (const q of Z) p.beam(post, [X[0] - 0.2, y + h, q], [X[1] + 0.2, y + h, q], 0.1, 0.16); for (const x of X) p.beam(post, [x, y + h, Z[0] - 0.2], [x, y + h, Z[1] + 0.2], 0.1, 0.16)
+    for (const q of Z) p.beam(post, [X[0] - 0.2, y + h, q], [X[1] + 0.2, y + h, q], 0.1, 0.16); for (const x of X) p.beam(post, [x, y + h - 0.004, Z[0] - 0.2], [x, y + h - 0.004, Z[1] + 0.2], 0.1, 0.16)
     // drawn curtains, gathered at the posts
     const drape = (a: Vec3, u: Vec3, w: number) => { const n = Math.round(w / 0.035), m = 5, P: Vec3[] = []; for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const s = (i / n) * w * (1 - 0.35 * Math.sin((j / m) * 3.14) ** 2), f = 0.035 * Math.sin(i * 1.9) * (0.5 + 0.5 * (1 - j / m)); P.push([a[0] + u[0] * s - u[2] * f, a[1] + 0.05 + (j / m) * (h - 0.12), a[2] + u[2] * s + u[0] * f]) } p.rnd(); g.sheet(n + 1, m + 1, P, () => white); const Q: Vec3[] = []; for (let j = 0; j <= m; j++) for (let i = n; i >= 0; i--) Q.push(P[j * (n + 1) + i]); g.sheet(n + 1, m + 1, Q, () => white) }
     for (const x of X) { drape([x, y, Z[1]], [0, 0, -1], 0.7); drape([x, y, Z[0]], [0, 0, 1], 0.7) } drape([X[0], y, Z[1]], [1, 0, 0], 0.75); drape([X[1], y, Z[1]], [-1, 0, 0], 0.75)
@@ -59,10 +59,16 @@ export function fill(p: Plot) {
   const right0 = (z: number) => right(z) + 0.2
   strip(-14.2, 2.5, right0, 14.42, (x, z) => mix(1.86, land(x, z), smooth(2.3, 0.4, z)) + 0.04 * noise(x, z, 3))
   strip(-18.5, -14.2, () => 8.6, 14.42, (x, z) => mix(LAWN - 0.04, land(x, z), smooth(12.4, 14.4, x)))
-  strip(-25.4, -18.5, () => 12.5, 14.42, (x, z) => mix(z > -21.5 ? FIRST - 0.04 : 10.9, land(x, z), smooth(12.9, 14.4, x)))
+  strip(-25.4, -18.5, () => 12.5, 14.42, (x, z) => mix(z > -21.5 ? FIRST - 0.04 : 10.83, land(x, z), smooth(12.9, 14.4, x)))
   strip(-30.9, -14.5, () => -10.42, -8.35, (x, z) => mix(land(x, z), z > -18.4 ? PAD - 0.05 : z > -21.4 ? FIRST - 0.05 : CAGE - 0.1, smooth(-10.3, -9.2, x)))
+  strip(-30.6, -25.35, () => 13.5, 14.42, (x, z) => mix(hill(x, z), land(x, z), smooth(13.4, 14.4, x)) - 0.02)
   const flat = (x0: number, z0: number, x1: number, z1: number, y0: number, y1 = y0, c = C.litter) => g.quad(c, x0, y0, z1, x1, y0, z1, x1, y1, z0, x0, y1, z0, 0.6)
-  flat(-10.42, DAISY, -5.31, -3.62, PATIO - 0.06); flat(5.2, -35.7, 7.95, -31.4, BEDS - 0.12, TOP - 0.2); flat(5.2, -31.5, 7.95, -30.3, BEDS - 0.12); flat(4.4, -30.4, 5.45, -28, CAGE - 0.05); flat(4.4, -21.8, 5.45, -20.4, FIRST - 0.06); flat(7.3, -21.8, 7.7, -20.4, FIRST - 0.06); flat(4.9, -17.6, 5.5, -16.7, LAWN - 0.05)
+  // Leave the descent to the garage open all the way to the door.
+  const { x0, x1, top } = GARAGE_STEPS
+  flat(-10.42, DAISY, -5.31, top, PATIO - 0.06)
+  flat(-10.42, top, x0, -3.62, PATIO - 0.06)
+  flat(x1, top, -5.31, -3.62, PATIO - 0.06)
+  flat(5.2, -35.7, 7.95, -31.4, BEDS - 0.12, TOP - 0.2); flat(5.2, -31.5, 7.95, -30.3, BEDS - 0.12); flat(4.4, -30.4, 5.45, -28, CAGE - 0.05); flat(4.4, -21.8, 5.45, -20.4, FIRST - 0.06); flat(7.3, -21.8, 7.7, -20.4, FIRST - 0.06); flat(4.9, -17.6, 5.5, -16.7, LAWN - 0.05)
   // rendered wall along the neighbours' drive
   g.box(C.clay, 7.88, 0, 2.42, 15.0, 2.04, 2.66, F.SIDES, 0.55); p.cope([[7.88, 2.04, 2.54], [15.0, 2.04, 2.54]], 0.36, 0.06, C.coping, 0.9); g.solid(8.6, 0, 2.42, 14.4, 2.1, 2.66); g.box(C.clay, 14.2, 1, -4, 14.42, 2.5, 2.5, F.ALL, 0.6)
   g.solid(8.8, 0, -4, 14.4, 1.9, 2.4); g.solid(8.8, 0, -8, 14.4, 2.4, -4); g.solid(8.9, 0, -14, 14.4, 4, -8)

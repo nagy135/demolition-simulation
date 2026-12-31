@@ -849,3 +849,36 @@ fn agx(c: vec3f) -> vec3f {
   return vec4f(o + g / 255.0, 1);
 }
 `
+
+/** Where the charges sit, drawn over the finished picture. */
+export const marks = /* wgsl */ `
+${frame}
+struct Charge { off: vec3f, time: f32, body: u32, a: u32, b: u32, c: u32 }
+@group(0) @binding(0) var<uniform> F: Frame;
+@group(0) @binding(1) var<storage, read> poses: array<Pose>;
+@group(0) @binding(2) var<storage, read> charges: array<Charge>;
+@group(0) @binding(3) var depth: texture_2d<f32>;
+struct V { @builtin(position) clip: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) r: f32, @location(2) @interpolate(flat) open: f32 }
+@vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) k: u32) -> V {
+  let n = arrayLength(&charges); let c = charges[k % n]; let p = poses[c.body];
+  let mid = F.viewProj * vec4f(p.pos + qrot(p.q, c.off), 1);
+  let none = V(vec4f(0, 0, -1, 1), vec2f(0), 0.0, 0.0);
+  if (F.time >= c.time || mid.w < 0.15) { return none; }
+  let ndc = mid.xy / mid.w;
+  if (any(abs(ndc) > vec2f(1.1))) { return none; }
+  let px = clamp(vec2i((ndc * vec2f(0.5, -0.5) + 0.5) * F.size), vec2i(0), vec2i(F.size) - 1);
+  // depth is near / distance: does anything stand more than a hand in front of it?
+  let open = textureLoad(depth, px, 0).r * (mid.w - 0.12) <= mid.z;
+  if (open != (k >= n)) { return none; }
+  let r = clamp(0.07 / (F.tan.y * mid.w) * 0.5, 0.0045, 0.03) * F.size.y;
+  let q = array(vec2f(-1, -1), vec2f(1, -1), vec2f(-1, 1), vec2f(-1, 1), vec2f(1, -1), vec2f(1, 1))[i] * (r + 1.5);
+  return V(vec4f(ndc + q * 2.0 / F.size, 0.5, 1), q, r, select(0.0, 1.0, open));
+}
+@fragment fn fs(v: V) -> @location(0) vec4f {
+  let l = length(v.at); let cover = saturate(v.r - l + 0.5);
+  let pink = vec3f(1, 0.36, 0.553);
+  if (v.open < 0.5) { return vec4f(pink, 0.72 * cover); }
+  let edge = saturate(l - v.r * 0.78 + 0.5); let core = saturate(v.r * 0.34 - l + 0.5);
+  return vec4f(mix(mix(pink, vec3f(1), core), vec3f(0.16, 0.05, 0.09), edge), cover);
+}
+`

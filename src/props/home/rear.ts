@@ -3,7 +3,7 @@ import { F, MAT, noise, paint, shade } from '../geo'
 import { leaf } from '../nature'
 import { C, leafy, mix, smooth, type P2, type Plot } from './kit'
 import { handrail } from './front'
-import { BED, COURT, DAISY, GARAGE, LANDING, LAWN, NICHE, OLD, PATIO, PLOT, TERRACE as T, old, slope, veg } from './plan'
+import { BED, COURT, DAISY, GARAGE, GARAGE_STEPS, LANDING, LAWN, NICHE, OLD, PATIO, PLOT, TERRACE as T, old, slope, veg } from './plan'
 
 // Left of the house and behind it: old steps along the boundary, the vegetable bed below the lawn, the court with its
 // planter, rock gardens on both sides of it.
@@ -69,10 +69,21 @@ export function left(p: Plot) {
   const g = p.g, r = p.r, y = PATIO, E = GARAGE.z0, X = -5.305
   const cotto = paint(MAT.PAVING, 0x986258), umber = paint(MAT.PLASTER, 0x5c3a30), grey = paint(MAT.RENDER, 0xe6e4e0)
   // ---- tiled patio, steps from it down to the door at the back of the garage
-  const s0 = -8.2, s1 = -7.12, zt = -5.75, zb = -3.95, n = 7, low = T + 0.02, h = (y - low) / n, run = (zb - zt) / (n - 1)
+  const { x0: s0, x1: s1, top: zt, foot: zb, low, n } = GARAGE_STEPS, h = (y - low) / n, run = (zb - zt) / (n - 1)
   p.slabs(-8.5, DAISY, -6.4, zt, y, 0.42, 0.42, cotto, { vary: 0.14, joint: paint(MAT.CONCRETE, 0xd8d0c4) }); g.solid(-8.55, 0, DAISY, X, y, zt)
-  p.slabs(s0, E, s1, zb, low, 0.36, 0.375, cotto, { vary: 0.14 }); g.solid(s0, 0, zb, s1, low, E)
-  for (let i = 0; i < n; i++) { const Y = y - i * h, z = zt + i * run; if (i) { g.box(p.vary(cotto, 0.7, 0.92), s0, Y - 0.05, z - run, s1, Y, z + 0.01, F.PY | F.PZ); g.solid(s0, 0, z - run, s1, Y, z) } g.quad(p.vary(umber, 0.85, 1.1), s0, Y - h, z, s1, Y - h, z, s1, Y - 0.02, z, s0, Y - 0.02, z, 0.6); for (const [a, b] of [[s0, s0 + 0.014], [s1 - 0.014, s1]]) g.box(umber, a, Y - h, z - 0.02, b, Y + 0.08, z + 0.1) }
+  p.slabs(s0, zb, s1, E, low, 0.36, 0.375, cotto, { vary: 0.14 }); g.solid(s0, 0, zb, s1, low, E)
+  g.box(C.dark, s1 - 0.28, low, zb + 0.18, s1 - 0.13, low + 0.004, zb + 0.33, F.PY)
+  for (let i = 0; i < 6; i++) g.box(C.steel, s1 - 0.27 + i * 0.024, low + 0.004, zb + 0.19, s1 - 0.262 + i * 0.024, low + 0.008, zb + 0.32, F.PY)
+  for (let i = 0; i < n; i++) {
+    const Y = y - i * h, z = zt + i * run
+    if (i) {
+      g.box(p.vary(cotto, 0.7, 0.92), s0, Y - 0.05, z - run, s1, Y, z + 0.01, F.PY | F.PZ)
+      g.solid(s0, 0, z - run, s1, Y, z)
+    }
+    g.quad(p.vary(umber, 0.85, 1.1), s0, Y - h, z, s1, Y - h, z, s1, Y, z, s0, Y, z, 0.6)
+    for (const [a, b] of [[s0, s0 + 0.014], [s1 - 0.014, s1]]) g.box(umber, a, Y - h, z, b, Y - h + 0.1, z + run)
+  }
+  g.box(C.clay, s0 - 0.2, low, zt, s0, y, -4.6, F.PX | F.PY)
   // parapet between the steps and the wood store
   p.wall([s1 + 0.11, E], [s1 + 0.11, -5.95], 1.5, y + 0.22, y + 0.22, 0.22, C.clay); p.cope([[s1 + 0.11, y + 0.22, E], [s1 + 0.11, y + 0.22, -6.05]], 0.34, 0.08, C.oldConcrete, 0.4)
   p.wall([s0 - 0.1, E], [s0 - 0.1, -4.6], 1.5, y + 0.35, y + 0.35, 0.2, C.clay); p.cope([[s0 - 0.1, y + 0.35, E], [s0 - 0.1, y + 0.35, -4.64]], 0.32, 0.07, C.oldConcrete, 0.5)
@@ -111,7 +122,7 @@ export function left(p: Plot) {
   // ---- old steps, their concrete worn and mossy, between kerbs
   const x0 = OLD.x0, x1 = OLD.x1, worn = paint(MAT.CONCRETE, 0xa89e90), moss = paint(MAT.CONCRETE, 0x90907a), N = 23
   p.flight({ x0, x1, z0: OLD.z0, z1: OLD.z1, y0: OLD.low, y1: LAWN, n: N, riser: worn, tread: worn, tile: 1.2, skirt: 0, nose: 0.01, foot: 2 })
-  g.box(worn, x0, LAWN - 0.6, -14.6, x1, LAWN, OLD.z1, F.PZ | F.PY); g.solid(PLOT.x0, 0, -14.6, x1, LAWN, OLD.z1)
+  g.box(worn, x0, LAWN - 0.6, -14.6, x1, LAWN, OLD.z1 - 0.004, F.PZ | F.PY); g.solid(PLOT.x0, 0, -14.6, x1, LAWN, OLD.z1)
   p.wall([x0 - 0.08, OLD.z0], [x0 - 0.08, OLD.z1], 2, OLD.low + 0.2, LAWN + 0.22, 0.16, worn, moss); p.wall([x1 + 0.09, -9.95], [x1 + 0.09, OLD.z1], 4, old(-9.95) + 0.36, LAWN + 0.3, 0.18, worn, moss)
   for (const [a, e] of [[x1 + 0.09, -13.5], [x0 - 0.08, -14.6]]) p.wall([a, OLD.z1], [a, e], LAWN - 1, LAWN + (a > -9 ? 0.3 : 0.22), LAWN + (a > -9 ? 0.3 : 0.22), 0.16, worn, moss)
   const step = (z: number) => OLD.low + Math.ceil((old(z) - OLD.low) / ((LAWN - OLD.low) / N) - 0.02) * ((LAWN - OLD.low) / N)
@@ -123,7 +134,7 @@ export function left(p: Plot) {
   const strip = (x: number, z: number) => old(z) + 0.12 + 0.04 * noise(x * 3, z * 2, 5)
   p.field(PLOT.x0, -14.6, x0 - 0.15, OLD.z0, strip, C.lawn, 0.3)
   p.cover(900, () => { const x = p.span(-10.3, -9.9), z = p.span(-12.5, -6.7); return [[x, strip(x, z), z], [0, 1, 0]] }, 0.035, [0x7ca04c, 0x8cb058, 0x6c9044])
-  p.fence([-10.3, old(-11.6) + 0.15, -11.6], [-10.3, OLD.low + 0.1, -5.2], 1.2, C.green, { step: 1.9, caps: [paint(MAT.PLASTER, 0xe0c8a4), paint(MAT.PLASTER, 0xc89068), paint(MAT.PLASTER, 0xb8c0b0)] }); p.fence([-10.3, y, -5.2], [-10.3, y, E], 1.2, C.green, { step: 1.9 })
+  p.fence([-10.3, old(-11.6) + 0.15, -11.6], [-10.3, OLD.low + 0.1, -5.2], 1.2, C.green, { step: 1.9, caps: [paint(MAT.PLASTER, 0xe0c8a4), paint(MAT.PLASTER, 0xc89068), paint(MAT.PLASTER, 0xb8c0b0)] }); p.fence([-10.3, y, -5.2], [-10.3, y, E], 1.2, C.green, { step: 1.9, first: 1 })
   p.wall([-10.32, -11.6], [-10.32, -14.75], 4, LAWN + 0.55, LAWN + 0.8, 0.2, PLUM); p.cope([[-10.32, LAWN + 0.55, -11.56], [-10.32, LAWN + 0.8, -14.8]], 0.32, 0.06)
   { const x = -10.32, z = -12.4, b = LAWN + 0.67, c = paint(MAT.PLASTER, 0xa8b0c0); g.lathe(c, x, z, [[0.07, b], [0.09, b + 0.06], [0.06, b + 0.16], [0.075, b + 0.24], [0.05, b + 0.31], [0, b + 0.33]], 12); p.ball(c, x, b + 0.36, z, 0.05, 10) }
 }
@@ -203,7 +214,7 @@ function totem(p: Plot, x: number, z: number, y: number) {
 export function court(p: Plot) {
   const g = p.g, r = p.r, agg = paint(MAT.PEBBLE, 0xc4bca8), x0 = -1.0, x1 = 6.25, S0 = -12.36, S1 = -13.36
   g.solid(-1.1, 0, -13.4, 6.45, COURT, -11.31)
-  p.slabs(x0, S0, x1, -11.31, COURT, 0.42, 0.42, C.redPaver, { shift: 0 }); p.slabs(-1.0, -11.72, WING, -11.31, COURT, 0.42, 0.42, C.redPaver)
+  p.slabs(x0, S0, x1, -11.31, COURT, 0.42, 0.42, C.redPaver, { shift: 0 })
   // drain along the house
   g.box(paint(MAT.METAL, 0x3c4044), x0, COURT + 0.001, -12.02, x1, COURT + 0.003, -11.9, F.PY); for (let i = 0; i < p.many(240); i++) { const x = x0 + 0.02 + (i * (x1 - x0 - 0.03)) / p.many(240); g.box(C.steel, x, COURT + 0.003, -12.018, x + 0.014, COURT + 0.008, -11.902, F.PY | F.PX | F.NX) } for (const z of [-12.024, -11.904]) g.box(C.steel, x0, COURT, z, x1, COURT + 0.009, z + 0.008, F.PY | F.PZ | F.NZ)
   // steps up to the lawn on both sides of a planter with cut corners
@@ -213,7 +224,7 @@ export function court(p: Plot) {
   p.mass(ring, COURT - 0.1, y - 0.12, agg, C.bed); g.solid(2.6, 0, -13.9, 4.9, y, -12.2)
   for (let i = 0; i + 1 < ring.length; i++) { const [a, b] = [ring[i], ring[i + 1]]; p.wall(a, b, y - 0.3, y - 0.01, y - 0.01, 0.2, agg) }
   p.cope(ring.map((q): Vec3 => [mix(q[0], 3.75, 0.03), y - 0.01, mix(q[1], -13, 0.03)]), 0.3, 0.07, C.copingDark, 1.2)
-  p.field(2.7, -14.0, 4.8, -12.32, (x, z) => y - 0.08 + 0.1 * smooth(-12.4, -13.4, z) + 0.03 * noise(x * 3, z * 3, 2), C.bed, 0.25)
+  p.field(2.75, -14.0, 4.75, -12.45, (x, z) => y - 0.08 + 0.1 * smooth(-12.4, -13.4, z) + 0.03 * noise(x * 3, z * 3, 2), C.bed, 0.25)
   totem(p, 3.55, -12.72, y - 0.05)
   p.rocks(17, () => { const a = r() * 6.28, q = p.span(0.25, 0.6); return [3.6 + Math.cos(a) * q * 1.2, y - 0.07, -12.8 + Math.sin(a) * q * 0.7] }, 0.07, 0.16, [C.whiteRock, C.whiteRock, C.rock]); p.rocks(5, () => [p.span(3.3, 4.6), y - 0.03, p.span(-13.8, -13.3)], 0.14, 0.22, [paint(MAT.CONCRETE, 0x8c949c)])
   p.bush(3.05, y + 0.06, -12.95, 0.32, 0.13, 0.3, { n: 700, size: 0.055, colours: [0x8ca8b0, 0x7c98a4, 0xa0b8bc], core: 0x4c5c5c }); p.bush(4.35, y + 0.03, -12.7, 0.25, 0.08, 0.2, { n: 300, size: 0.04, colours: [0x7c9c54, 0x8cac60] }); p.bush(3.15, y + 0.06, -12.5, 0.18, 0.12, 0.12, { n: 200, size: 0.05, colours: [0xb89c70, 0xa08c60] })

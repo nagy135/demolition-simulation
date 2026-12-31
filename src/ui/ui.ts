@@ -1,6 +1,7 @@
 import './style.css'
 import { FPS, type PlayerActions, type PlayerState, type SceneCard, type SoundTrack } from '../contracts'
 import { clamp, rng } from '../math'
+import type { FilmBar } from './film'
 
 const SPEEDS: [number, string, string][] = [
   [1, '1×', 'Real time'],
@@ -9,7 +10,7 @@ const SPEEDS: [number, string, string][] = [
   [1 / 8, '1/8', 'Eighth speed'],
 ]
 
-const icon = (d: string, fill = false) =>
+export const icon = (d: string, fill = false) =>
   `<svg viewBox="0 0 20 20" aria-hidden="true" class="${fill ? 'solid' : ''}"><path d="${d}"/></svg>`
 const ICON = {
   play: icon('M6 3.5v13l10.5-6.5z', true),
@@ -17,17 +18,69 @@ const ICON = {
   sound: icon('M3 7.8v4.4h2.8L10 15.7V4.3L5.8 7.8zM12.8 7.4a3.6 3.6 0 0 1 0 5.2M15 5a7 7 0 0 1 0 10'),
   mute: icon('M3 7.8v4.4h2.8L10 15.7V4.3L5.8 7.8zM13 7.9l4.2 4.2M17.2 7.9L13 12.1'),
   dust: icon('M5.6 15.5a3.1 3.1 0 0 1-.5-6.2A4.6 4.6 0 0 1 14 8.2a3.7 3.7 0 0 1 .6 7.3zM7.5 12.4h2M11 10.6h1.8'),
+  patterns: icon('M4 5h.01M10 5h.01M16 5h.01M7 10h.01M13 10h.01M4 15h.01M10 15h.01M16 15h.01'),
+  charges: icon('M10 6.2a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2'),
   hide: icon('M2.5 10S5.3 5.2 10 5.2 17.5 10 17.5 10 14.7 14.8 10 14.8 2.5 10 2.5 10zM4 16L16 4'),
   full: icon('M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4'),
   unfull: icon('M7.5 3.5v4h-4M16.5 7.5h-4v-4M12.5 16.5v-4h4M3.5 12.5h4v4'),
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, attrs: Record<string, string> = {}, ...kids: (Node | string)[]) {
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, attrs: Record<string, string> = {}, ...kids: (Node | string)[]) {
   const e = document.createElement(tag)
   if (cls) e.className = cls
   for (const k in attrs) e.setAttribute(k, attrs[k])
   e.append(...kids)
   return e
+}
+
+export interface Choice { id: string; name: string; blurb: string }
+/** A menu that unfolds from its button. While open it takes the keys before the player does, and closes with a press elsewhere. */
+export class Menu {
+  readonly box = el('div', 'menu', { role: 'menu' })
+
+  constructor(readonly button: HTMLButtonElement, name: string, id: string, private pick: (id: string) => void) {
+    this.box.id = id
+    this.box.setAttribute('aria-label', name)
+    this.box.hidden = true
+    for (const [k, v] of Object.entries({ 'aria-label': name, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': id })) button.setAttribute(k, v)
+    window.addEventListener('keydown', e => {
+      if (this.box.hidden) return
+      const all = [...this.box.children] as HTMLElement[], at = all.indexOf(document.activeElement as HTMLElement)
+      if (e.key === 'Escape') this.unfold(false)
+      else if (e.key === 'ArrowDown') all[(at + 1) % all.length].focus()
+      else if (e.key === 'ArrowUp') all[(at - 1 + all.length) % all.length].focus()
+      else if (e.key === 'Tab') return this.unfold(false)
+      else return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }, true)
+    window.addEventListener('pointerdown', e => {
+      if (!this.box.contains(e.target as Node) && !button.contains(e.target as Node)) this.unfold(false)
+    }, true)
+  }
+
+  fill(list: Choice[], current?: string) {
+    this.box.replaceChildren(...list.map(c => {
+      const b = el('button', '', { type: 'button', role: 'menuitemradio', 'aria-checked': String(c.id === current) }, el('span', 'name', {}, c.name), el('span', 'blurb', {}, c.blurb))
+      b.addEventListener('click', e => {
+        // After a click with the mouse the space bar must mean play again, not this button.
+        if (e.detail > 0) b.blur()
+        this.unfold(false)
+        this.pick(c.id)
+      })
+      return b
+    }))
+  }
+
+  toggle() { this.unfold(!!this.box.hidden) }
+  unfold(on: boolean) {
+    if (on === !this.box.hidden) return
+    const inside = this.box.contains(document.activeElement)
+    this.box.hidden = !on
+    this.button.setAttribute('aria-expanded', String(on))
+    if (on) this.box.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ focusVisible: false } as FocusOptions)
+    else if (inside) this.button.focus({ focusVisible: false } as FocusOptions)
+  }
 }
 
 export class UI {
@@ -39,6 +92,9 @@ export class UI {
   private play: HTMLButtonElement
   private sound: HTMLButtonElement
   private dust: HTMLButtonElement
+  private charges: HTMLButtonElement
+  private patterns: HTMLButtonElement
+  private menu: Menu
   private now = el('span', 'now')
   private total = el('span', 'total')
   private line = el('div', 'line', { role: 'slider', tabindex: '0', 'aria-label': 'Time', 'aria-valuemin': '0' })
@@ -50,17 +106,18 @@ export class UI {
   private status = el('div', 'sr', { role: 'status' })
   private width = 0
   private track: SoundTrack | null = null
-  private s: PlayerState = { duration: 0, ready: -1, time: -1, playing: false, speed: 0, sound: false, dust: true }
+  private s: PlayerState = { duration: 0, ready: -1, time: -1, playing: false, speed: 0, sound: false, dust: true, charges: false }
   /** Where things stand after the last action, which may be newer than the last picture. */
-  private at = { time: 0, playing: false, sound: false, dust: true }
+  private at = { time: 0, playing: false, sound: false, dust: true, charges: false }
   private drawn = { ready: -1, width: 0 }
   private spoken = 0
   private scrubbing = false
   private resume = false
   private clean = false
   private idle = 0
+  private recording = false
 
-  constructor(root: HTMLElement, private scenes: SceneCard[], views: string[], private actions: PlayerActions) {
+  constructor(root: HTMLElement, private scenes: SceneCard[], views: string[], private actions: PlayerActions, private walk?: HTMLButtonElement, private film?: FilmBar) {
     const nav = el('nav', 'scenes', { 'aria-label': 'Scenes' })
     scenes.forEach((c, i) => {
       const b = this.button('scene', `${c.blurb}${i < 9 ? ` (${i + 1})` : ''}`, () => this.pick(i))
@@ -88,18 +145,43 @@ export class UI {
       full.innerHTML = document.fullscreenElement ? ICON.unfull : ICON.full
       label(full, document.fullscreenElement ? 'Leave full screen (F)' : 'Full screen (F)')
     })
-    this.dust = this.button('icon', 'Dust (D)', () => this.actions.dust(!this.at.dust), ICON.dust)
-    const tools = el('div', 'tools', {}, this.sound, this.dust, hide, full)
+    this.dust = this.button('icon dust', 'Smoke (D)', () => this.actions.dust(!this.at.dust), ICON.dust)
+    this.charges = this.button('icon charges', 'Show charges (C)', () => this.actions.charges(!this.at.charges), ICON.charges)
+    this.patterns = this.button('icon patterns', 'Patterns: ways to bring it down', () => this.menu.toggle(), ICON.patterns)
+    this.menu = new Menu(this.patterns, 'Patterns', 'patterns', id => this.actions.pattern(id))
+    const shows = el('div', 'shows', { role: 'group', 'aria-label': 'Show' }, this.menu.box, this.patterns, this.charges, this.dust)
+    this.patterns.hidden = true
+    const tools = el('div', 'tools', {}, this.sound, hide, full)
 
     this.play = this.button('icon play', '', () => this.toggle())
     this.line.append(this.trace, el('div', 'rail'), this.ready, this.played, this.note, this.head)
     const clock = el('div', 'clock', { 'aria-hidden': 'true' }, this.now, this.total)
     const player = el('div', 'player', {}, this.play, this.line, clock)
-    this.box.append(nav, el('div', 'deck', {}, this.views, speeds, tools, player), this.status)
+    const top = el('div', 'top', {}, nav)
+    if (walk) {
+      walk.hidden = true
+      top.append(walk)
+    }
+    if (film) top.append(film.button)
+    this.box.append(top, el('div', 'deck', {}, this.views, speeds, shows, tools, player, ...(film ? [film.box] : [])), this.status)
     root.append(this.box)
 
     this.setViews(views)
     this.listen()
+  }
+
+  setWalking(on: boolean) {
+    // the letters belong to the walker then
+    label(this.dust, on ? 'Smoke' : 'Smoke (D)')
+    label(this.charges, on ? 'Show charges' : 'Show charges (C)')
+  }
+
+  /** While a film is being written there is nothing to do but wait for it, or stop it. */
+  setRecording(on: boolean) {
+    this.menu.unfold(false)
+    this.hide(false)
+    for (const e of [this.box.querySelector('.top')!, ...this.box.querySelector('.deck')!.children]) if (e !== this.film?.box) (e as HTMLElement).inert = on
+    this.recording = on
   }
 
   setScene(id: string) {
@@ -111,6 +193,13 @@ export class UI {
       const nav = b.parentElement!
       nav.scrollTo({ left: b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2, behavior: calm() ? 'auto' : 'smooth' })
     })
+  }
+
+  /** Ways to place the charges, to choose from in a menu; none hides its button. */
+  setPatterns(list: Choice[], current?: string) {
+    this.menu.unfold(false)
+    this.patterns.hidden = !list.length
+    this.menu.fill(list, current)
   }
 
   /** `current` marks the view the camera is in at the start, if any. */
@@ -129,10 +218,16 @@ export class UI {
     this.views.hidden = !names.length
   }
 
+  get currentView() {
+    return this.views.querySelector('[aria-pressed="true"]')?.textContent
+  }
+
   /** Optional: draws the scene's shaking along the timeline as it becomes known. */
   setTrack(track: SoundTrack | null) {
     this.track = track
+    if (track) this.charges.hidden = !track.blasts.length
     this.drawn.ready = -1
+    this.film?.setTrack(track)
   }
 
   update(state: PlayerState) {
@@ -171,10 +266,11 @@ export class UI {
       if (this.status.textContent !== say) this.status.textContent = say
     }
     const playing = this.scrubbing ? this.resume : n.playing
-    if (this.play.dataset.on !== String(playing)) {
-      this.play.dataset.on = String(playing)
+    // with the recorder open the space bar plays its film
+    const face = (playing ? 'Pause' : 'Play') + (this.film?.on ? ' the simulation' : ' (Space)')
+    if (this.play.title !== face) {
       this.play.innerHTML = playing ? ICON.pause : ICON.play
-      label(this.play, playing ? 'Pause (Space)' : 'Play (Space)')
+      label(this.play, face)
     }
     if (n.speed !== o.speed) SPEEDS.forEach(([x], i) => this.speeds[i].setAttribute('aria-pressed', String(Math.abs(x - n.speed) < 1e-3)))
     if (n.sound !== o.sound || !this.sound.firstChild) {
@@ -182,12 +278,15 @@ export class UI {
       this.sound.setAttribute('aria-pressed', String(n.sound))
     }
     if (n.dust !== o.dust || !this.dust.hasAttribute('aria-pressed')) this.dust.setAttribute('aria-pressed', String(n.dust))
+    if (n.charges !== o.charges || !this.charges.hasAttribute('aria-pressed')) this.charges.setAttribute('aria-pressed', String(n.charges))
+    this.film?.update(n)
     Object.assign(o, n)
     o.busy = n.busy
     this.at.time = n.time
     this.at.playing = n.playing
     this.at.sound = n.sound
     this.at.dust = n.dust
+    this.at.charges = n.charges
     if (this.drawn.ready !== n.ready || resized) this.drawTrace()
   }
 
@@ -240,7 +339,7 @@ export class UI {
     this.actions.seek(t)
   }
 
-  private markView(b: Element | null) {
+  markView(b: Element | null) {
     for (const v of this.views.children) if (v.getAttribute('aria-pressed') !== String(v === b)) v.setAttribute('aria-pressed', String(v === b))
   }
 
@@ -292,7 +391,7 @@ export class UI {
 
     // Moving the camera by hand leaves the named view; a click on the bare picture brings hidden controls back.
     let from: [number, number] | null = null
-    const outside = (e: Event) => !this.box.contains(e.target as Node)
+    const outside = (e: Event) => !this.box.contains(e.target as Node) && !document.body.classList.contains('walking')
     window.addEventListener('pointerdown', e => (from = outside(e) ? [e.clientX, e.clientY] : null), true)
     window.addEventListener('pointermove', e => {
       if (this.clean) this.rest()
@@ -309,7 +408,7 @@ export class UI {
   }
 
   private key(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey || this.box.classList.contains('failed')) return
+    if (this.recording || e.ctrlKey || e.metaKey || e.altKey || this.box.classList.contains('failed')) return
     const t = e.target as HTMLElement
     if (t.closest?.('input, textarea, select, [contenteditable]')) return
     const button = !!t.closest?.('button')
@@ -323,7 +422,9 @@ export class UI {
     const n = this.scenes.length
     if (k === ' ') {
       if (button) return
-      if (!e.repeat) this.toggle()
+      if (e.repeat) {}
+      else if (this.film?.on) this.film.toggle()
+      else this.toggle()
     } else if (k === 'ArrowLeft' || k === 'ArrowDown') step(e.shiftKey ? -10 : -1)
     else if (k === 'ArrowRight' || k === 'ArrowUp') step(e.shiftKey ? 10 : 1)
     else if (k === 'PageDown') step(-FPS)
@@ -338,62 +439,63 @@ export class UI {
     else if (k === 'Escape' && this.clean) this.hide(false)
     else if (k === 'm') this.mute()
     else if (k === 'd') this.actions.dust(!this.at.dust)
+    else if (k === 'c') { if (!this.charges.hidden) this.actions.charges(!this.at.charges) }
     else if (k === 'f') this.fullscreen()
+    else if (k === 'r' && this.film) this.film.open(!this.film.on)
+    else if (this.film?.key(k)) {}
     else return
     e.preventDefault()
   }
 
-  /** The shaking of the ground, as on the strip of a seismograph: how hard it is hit, and a stroke per charge. */
   private drawTrace() {
     this.drawn.ready = this.s.ready
     this.drawn.width = this.width
-    const c = this.trace
-    const dpr = Math.min(devicePixelRatio || 1, 3)
-    const w = Math.round(this.width * dpr)
-    const h = Math.round(c.clientHeight * dpr)
-    if (!w || !h) return
-    if (c.width !== w || c.height !== h) {
-      c.width = w
-      c.height = h
-    }
-    const g = c.getContext('2d')!
-    g.clearRect(0, 0, w, h)
-    const track = this.track
-    const { duration, ready } = this.s
-    if (!track || !duration) return
-    const frames = Math.min(Math.floor(ready * FPS), track.rumble.length)
-    const strength = (f: number) => Math.sqrt(track.rumble[f]) + 0.45 * Math.sqrt(track.crack[f])
-    let peak = 0.12
-    for (let f = 0; f < frames; f++) peak = Math.max(peak, strength(f))
-    const pen = Math.max(1, Math.round(dpr))
-    const mid = h / 2
-    const perColumn = ((pen * 2) / w) * duration * FPS
-    const random = rng(7)
-    g.fillStyle = getComputedStyle(c).color
-    for (let x = 0; x < w; x += pen * 2) {
-      const up = 0.35 + 0.65 * random()
-      const down = 0.35 + 0.65 * random()
-      const f0 = (x / w) * duration * FPS
-      if (f0 >= frames) break
-      let a = 0
-      for (let f = Math.floor(f0); f <= Math.min(frames - 1, Math.floor(f0 + perColumn)); f++) a = Math.max(a, strength(f))
-      a *= (mid - pen) / peak
-      if (a > 0.5) g.fillRect(x, mid - a * up, pen, a * (up + down))
-    }
-    let last = -9
-    for (const b of track.blasts) {
-      const x = Math.round((b.time / duration) * w)
-      if (b.time > ready || x < last + pen * 2) continue
-      g.fillRect(x, 0, pen, h)
-      last = x
-    }
+    seismogram(this.trace, this.track, this.s.ready, share => share * this.s.duration)
+  }
+}
+
+/** The shaking of the ground, as on the strip of a seismograph: how hard it is hit, and a stroke per charge. `moment`:
+ *  the second of the simulation at a share of the width, which may run at any speed and backwards. */
+export function seismogram(c: HTMLCanvasElement, track: SoundTrack | null, ready: number, moment: (share: number) => number) {
+  const dpr = Math.min(devicePixelRatio || 1, 3)
+  const w = Math.round(c.clientWidth * dpr)
+  const h = Math.round(c.clientHeight * dpr)
+  if (!w || !h) return
+  if (c.width !== w || c.height !== h) {
+    c.width = w
+    c.height = h
+  }
+  const g = c.getContext('2d')!
+  g.clearRect(0, 0, w, h)
+  if (!track) return
+  const frames = Math.min(Math.floor(ready * FPS), track.rumble.length)
+  const strength = (f: number) => Math.sqrt(track.rumble[f]) + 0.45 * Math.sqrt(track.crack[f])
+  let peak = 0.12
+  for (let f = 0; f < frames; f++) peak = Math.max(peak, strength(f))
+  const pen = Math.max(1, Math.round(dpr))
+  const mid = h / 2
+  const random = rng(7)
+  g.fillStyle = getComputedStyle(c).color
+  let next = moment(0)
+  for (let x = 0; x < w; x += pen * 2) {
+    const up = 0.35 + 0.65 * random()
+    const down = 0.35 + 0.65 * random()
+    const here = next
+    next = moment(Math.min(1, (x + pen * 2) / w))
+    const from = Math.min(here, next), to = Math.max(here, next)
+    if (from * FPS >= frames) continue
+    if (track.blasts.some(b => b.time >= from && b.time < to && b.time <= ready)) { g.fillRect(x, 0, pen, h); continue }
+    let a = 0
+    for (let f = Math.floor(from * FPS); f <= Math.min(frames - 1, Math.floor(to * FPS)); f++) a = Math.max(a, strength(f))
+    a *= (mid - pen) / peak
+    if (a > 0.5) g.fillRect(x, mid - a * up, pen, a * (up + down))
   }
 }
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The title names the shortcut in brackets; the spoken name leaves it out. */
-function label(b: HTMLElement, title: string, spoken = true) {
+export function label(b: HTMLElement, title: string, spoken = true) {
   b.title = title
   if (spoken) b.setAttribute('aria-label', title.replace(/ \([^)]*\)$/, ''))
 }

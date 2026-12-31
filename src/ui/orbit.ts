@@ -2,7 +2,7 @@ import type { Camera, Vec3 } from '../contracts'
 import { add, clamp, cross, dot, len, mad, mix3, mul, norm, sub } from '../math'
 
 /** A camera as the hand moves it: a point looked at, and the eye on a sphere around it. */
-interface Pose {
+export interface Pose {
   target: Vec3
   yaw: number
   pitch: number // up is positive: the eye above the target
@@ -20,12 +20,12 @@ const STRIDE = 3
 const DEEP = 3
 const smoothstep = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
 
-const toPose = (c: Camera, maxPitch: number): Pose => {
+export const toPose = (c: Camera, maxPitch = UPRIGHT): Pose => {
   const d = sub(c.eye, c.target)
   const dist = Math.max(len(d), 1e-3)
   return { target: [...c.target], yaw: Math.atan2(d[0], d[2]), pitch: clamp(Math.asin(d[1] / dist), -UPRIGHT, maxPitch), dist, fov: c.fov }
 }
-const eyeOf = (p: Pose): Vec3 => {
+export const eyeOf = (p: Pose): Vec3 => {
   const h = Math.cos(p.pitch) * p.dist
   return [p.target[0] + Math.sin(p.yaw) * h, p.target[1] + Math.sin(p.pitch) * p.dist, p.target[2] + Math.cos(p.yaw) * h]
 }
@@ -92,10 +92,15 @@ export class Orbit {
     return this.last
   }
 
-  set(camera: Camera, seconds = 0) {
+  /** `seen`: the camera is one this orbit had before, whose angle has been widened already if it is in a room. */
+  set(camera: Camera, seconds = 0, seen = false) {
     this.stop()
     this.deep = 0
     const to = toPose(camera, this.limits.maxPitch)
+    if (seen) {
+      const { wide, near } = this.widening(to.dist)
+      if (to.fov < wide + 1e-6) to.fov = near > 0.99 ? this.p.fov : (to.fov - wide * near) / (1 - near)
+    }
     if (!(seconds > 0) || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.glide = null
       this.p = to
@@ -205,9 +210,15 @@ export class Orbit {
 
   /** A room is seen from inside, and for that the angle of a view from afar is too narrow, above all on an upright phone. */
   private field(): number {
-    const { p, el } = this
-    const wide = Math.min(1.4, 2 * Math.atan(0.61 * Math.max(1, (0.75 * el.clientHeight) / (el.clientWidth || 1))))
-    return p.fov + Math.max(0, wide - p.fov) * (1 - smoothstep(this.limits.minDistance, STRIDE, p.dist))
+    const { fov, dist } = this.p, { wide, near } = this.widening(dist)
+    return fov + Math.max(0, wide - fov) * near
+  }
+  private widening(dist: number) {
+    const { el } = this
+    return {
+      wide: Math.min(1.4, 2 * Math.atan(0.61 * Math.max(1, (0.75 * el.clientHeight) / (el.clientWidth || 1)))),
+      near: 1 - smoothstep(this.limits.minDistance, STRIDE, dist),
+    }
   }
 
   private axes() {

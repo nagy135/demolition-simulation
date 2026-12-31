@@ -26,6 +26,22 @@ export const stairs = (z: number) => {
 }
 /** Left of the house: a passage beside the garage leads down to a door, behind it a small patio at the foot of old steps. */
 export const PATIO = 3.4, NICHE = 1.7, GARAGE = { x0: -10.32, x1: -7.05, z0: -3.2, z1: 8.01 }, DAISY = -6.9
+/** Recess in the patio for the stairs down to the garage's rear door. */
+export const GARAGE_STEPS = { x0: -8.2, x1: -7.12, top: -5.75, foot: -3.95, low: TERRACE + 0.02, n: 7 }
+/** The tiled passage turns left at the mosaic, then out through the rear door. */
+export const TUNNEL = { front: -2.05, back: GARAGE.z0 + 0.1, left: GARAGE_STEPS.x0, jamb: -8.1, hinge: -7.25, run: 0.22, n: 3 }
+export function tunnelFloor(x: number, ramp = false) {
+  const step = (GARAGE.x1 - x) / TUNNEL.run
+  const up = ramp ? step + 0.5 : Math.floor(step) + 1
+  return NICHE + (GARAGE_STEPS.low - NICHE) * Math.max(0, Math.min(1, up / TUNNEL.n))
+}
+/** Ground follows the treads. For walking, join their centres with a smooth ramp. */
+export function garageSteps(z: number, ramp = false) {
+  const { top, foot, low, n } = GARAGE_STEPS, run = (foot - top) / (n - 1)
+  const step = (z - top) / run
+  const down = ramp ? step + 0.5 : Math.floor(step) + 1
+  return PATIO + (low - PATIO) * Math.max(0, Math.min(1, down / n))
+}
 /** The old steps from the lawn down along the left boundary. */
 export const OLD = { x0: -9.7, x1: -8.55, z0: -6.6, z1: -12.9, low: PATIO }
 export const old = (z: number) => (z > OLD.z0 ? OLD.low : z < OLD.z1 ? LAWN : OLD.low + ((LAWN - OLD.low) * (OLD.z0 - z)) / (OLD.z0 - OLD.z1))
@@ -70,7 +86,13 @@ export function ground(x: number, z: number): number {
   if (z > 3.0 || (z > 2.4 && (x < 5.63 || x > RIGHT + 0.24))) return x > 8.2 && z < 2.6 ? 1.72 : 0
   if (Math.abs(x) < 5.3 && z < 0 && z > -9) return 0
   if (x > -0.06 && x < 5.3 && z <= -9 && z > -11.3) return COURT
-  if (x < -5.3 && z > DAISY && z < 0) return x < -7 && z > GARAGE.z0 ? 0 : z > GARAGE.z0 ? (z < -2.1 ? NICHE : TERRACE) : PATIO
+  if (x >= GARAGE_STEPS.x0 && x <= GARAGE_STEPS.x1 && z >= GARAGE_STEPS.top && z <= GARAGE.z0) return garageSteps(z)
+  if (x < -5.3 && z > DAISY && z < 0) {
+    if (z <= GARAGE.z0) return PATIO
+    if (x < GARAGE.x1) return x >= TUNNEL.left && z <= TUNNEL.front ? tunnelFloor(x) : 0
+    // The three steps down to the mosaic.
+    return TERRACE + (NICHE - TERRACE) * Math.max(0, Math.min(3, Math.floor((TUNNEL.front - z) / 0.3) + 3)) / 3
+  }
   if (z > -3.5) return x > right(z) + 0.24 ? land(x, z) : z < -0.2 && x > 5.3 && x < 6.45 ? TERRACE + 0.8 : z < -0.2 && x > 5.3 ? TERRACE + ((ENTRY - TERRACE) * (-0.2 - z)) / 3.3 : TERRACE
   if (z > -11.7) {
     if (x > 5.3) {

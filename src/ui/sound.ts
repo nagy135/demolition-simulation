@@ -9,13 +9,17 @@ const VOICES = 150
 const BEDS = ['roar', 'rubble', 'trickle', 'ground'] as const
 type Bed = (typeof BEDS)[number]
 
-/** One uninterrupted stretch of playing. Anything else (a seek, a pause, another speed) ends it and starts a new one. */
+/** One uninterrupted stretch of playing. Anything else (a seek, a pause, a jump to another speed, turning round) ends it
+ *  and starts a new one; speed that changes little by little takes everything along. */
 interface Take {
   out: GainNode
   air: BiquadFilterNode
   dull: BiquadFilterNode
   level: GainNode
-  voices: Set<AudioScheduledSourceNode>
+  /** what is playing, and at which rate it would in real time; 0: it doesn't mind */
+  voices: Map<AudioBufferSourceNode, number>
+  /** backwards a sound begins with its end: those whose turn has not come yet, by the moment they start at */
+  waiting: { at: number; start(): void }[]
   beds: Record<Bed, AudioParam>
   birds: AudioParam
   /** context time up to which the beds have been told how loud to be */
@@ -25,6 +29,8 @@ interface Take {
   origin: number
   frame: number
   volleys: number
+  /** whether the engine has been started */
+  running: boolean
   /** metres the sound travels; follows the camera no faster than the ear forgives */
   distance: number
   clock: number
@@ -44,6 +50,8 @@ export class Sound {
   private bank: Bank | null = null
   private track: SoundTrack | null = null
   private volleys: Blow[] = []
+  private engine: AudioBuffer | null = null
+  private turned = new WeakMap<AudioBuffer, AudioBuffer>()
   private take: Take | null = null
   private seen = { time: -1, clock: 0 }
 
@@ -68,6 +76,7 @@ export class Sound {
     if (track === this.track) return
     this.cut()
     this.track = track
+    this.engine = null
     // Charges a few hundredths of a second apart are one bang to the ear, only a fatter one.
     this.volleys = []
     for (const b of [...(track?.blasts ?? [])].sort((a, b) => a.time - b.time)) {
@@ -81,7 +90,7 @@ export class Sound {
     }
   }
 
-  /** `time`: the moment shown. `ear`: where the camera is, `facing`: where it looks. */
+  /** `time`: the moment shown. `speed`: below 0 it runs backwards. `ear`: where the camera is, `facing`: where it looks. */
   update(time: number, playing: boolean, speed: number, ear: Vec3, facing?: Vec3) {
     const { ctx, track, bank, seen } = this
     if (!ctx || !bank || !track) return
@@ -90,61 +99,77 @@ export class Sound {
       seen.time = time
       seen.clock = clock
     }
-    if (!this.on || !playing || !(speed > 0) || (this.live && this.live.state !== 'running')) return this.cut()
+    if (!this.on || !playing || Math.abs(speed) < 0.005 || (this.live && this.live.state !== 'running')) return this.cut()
     // The picture stands still although it is meant to play: the simulation has been caught up with, or it ended.
     if (clock - seen.clock > 0.2) return this.cut(0.5)
 
     let take = this.take
     if (take) {
-      const off = (time - (take.origin + clock * speed)) / speed
-      if (take.speed !== speed || Math.abs(off) > 0.3) {
+      const off = time - (take.origin + clock * take.speed), change = speed / take.speed
+      if (!(change > 0.7 && change < 1.45) || Math.abs(off) > 0.3 * Math.max(0.1, Math.abs(speed))) {
         this.cut()
         take = null
-      } else take.origin += off * speed * 0.06 // the two clocks drift apart slowly
+      } else {
+        take.origin += off * 0.06 // the two clocks drift apart slowly
+        if (change !== 1) {
+          take.origin += clock * (take.speed - speed)
+          take.speed = speed
+          for (const [v, rate] of take.voices) if (rate) v.playbackRate.setTargetAtTime(Math.abs(speed) * rate, clock, 0.01)
+        }
+      }
     }
     const f = clamp(Math.floor(time * FPS), 0, track.rumble.length - 1)
     const at: Vec3 = [track.center[f * 3] || 0, track.center[f * 3 + 1] || 0, track.center[f * 3 + 2] || 0]
     const distance = len(sub(at, ear))
     take ??= this.start(ctx, bank, time, clock, speed, distance)
-    const slew = 0.35 * AIR * speed * (clock - take.clock)
+    const back = speed < 0, pace = Math.abs(speed)
+    const slew = 0.35 * AIR * pace * (clock - take.clock)
     take.clock = clock
     take.distance += clamp(distance - take.distance, -slew, slew)
 
     // Air swallows the treble first, spreading weakens everything. Both slow down with the picture.
-    const treble = clamp(15000 / (1 + distance / 70), 900, 15000) * speed
+    const treble = clamp(15000 / (1 + distance / 70), 900, 15000) * pace
     take.air.frequency.setTargetAtTime(treble, clock, 0.05)
     take.dull.frequency.setTargetAtTime(Math.min(treble * 1.8, 18000), clock, 0.05)
     take.level.gain.setTargetAtTime(Math.min(1.7, (95 / (distance + 28)) ** 0.85), clock, 0.05)
 
     const right = facing ? norm(cross(facing, [0, 1, 0])) : null
     const now = take.origin + clock * speed
-    const horizon = now + AHEAD * speed
+    const horizon = now + AHEAD * speed // backwards it lies before now
     const delay = take.distance / AIR
     const play: Play = (list, arrives, gain, rnd, from, { spread = 0, detune = 0.2, rate: base = 1 } = {}) => {
       const buffer = list[Math.floor(rnd() * list.length)]
       const rate = base * Math.pow(2, (rnd() * 2 - 1) * detune)
       const side = rnd() * 2 - 1
       if (gain < 0.004) return
-      let when = clock + (arrives - now) / speed
+      if (back) {
+        const at = arrives + buffer.duration / rate
+        if (arrives < now) take.waiting.push({ at, start: () => sing(this.turn(buffer), at, gain, rate, side * spread, from) })
+      } else sing(buffer, arrives, gain, rate, side * spread, from)
+    }
+    const sing = (buffer: AudioBuffer, begins: number, gain: number, rate: number, aside: number, from: Vec3) => {
+      // read afresh: a sound that had to wait starts in a later picture
+      const clock = ctx.currentTime, { speed } = take, now = take.origin + clock * speed
+      let when = clock + (begins - now) / speed
       let offset = 0
       if (when < clock) {
-        offset = (clock - when) * speed * rate
+        offset = (clock - when) * Math.abs(speed) * rate
         when = clock
         if (offset > buffer.duration - 0.02) return
       }
       if (take.voices.size > (gain < 0.45 ? VOICES : VOICES * 1.5)) return
-      const s = new AudioBufferSourceNode(ctx, { buffer, playbackRate: speed * rate })
+      const s = new AudioBufferSourceNode(ctx, { buffer, playbackRate: Math.abs(speed) * rate })
       const g = new GainNode(ctx, { gain: offset ? 0 : gain })
       if (offset) g.gain.setTargetAtTime(gain, when, 0.008)
       s.connect(g)
       if (buffer.numberOfChannels === 1 && right) {
         const d = sub(from, ear)
         const l = len(d) || 1
-        const pan = new StereoPannerNode(ctx, { pan: clamp((dot(d, right) / l) * 0.8 + (side * spread) / Math.max(l, 12), -0.95, 0.95) })
+        const pan = new StereoPannerNode(ctx, { pan: clamp((dot(d, right) / l) * 0.8 + aside / Math.max(l, 12), -0.95, 0.95) })
         g.connect(pan).connect(take.air)
       } else g.connect(take.air)
       const { voices } = take
-      voices.add(s)
+      voices.set(s, rate)
       s.onended = () => {
         voices.delete(s)
         g.disconnect()
@@ -152,11 +177,19 @@ export class Sound {
       s.start(when, offset)
     }
 
-    for (; take.volleys < this.volleys.length; take.volleys++) {
+    if (track.engine && !take.running) {
+      take.running = true
+      const { samples, rate, pos } = track.engine
+      if (!this.engine) (this.engine = new AudioBuffer({ length: samples.length, sampleRate: rate })).copyToChannel(samples, 0)
+      play([this.engine], delay, 1, () => 0.5, pos, { detune: 0 })
+    }
+
+    const all = this.volleys.length
+    for (; take.volleys < all; take.volleys++) {
       const i = take.volleys, v = this.volleys[i]
       const d = len(sub(v.pos, ear))
       const arrives = v.time + (d - distance) / AIR + delay
-      if (arrives > horizon) break
+      if (!back && arrives > horizon) break
       if (arrives < now - 7) continue
       const rnd = rng(i * 104729 + 17)
       const strength = clamp(Math.cbrt(v.charge / v.n / 2), 0.5, 1.4) * Math.min(1.7, v.n ** 0.3)
@@ -168,17 +201,39 @@ export class Sound {
         play(bank.echo, arrives + 0.05, 0.24 * strength * Math.sqrt((d + 60) / 110), rnd, v.pos, { detune: 0.1 })
     }
 
+    const beds = (f: number, heard: number) => {
+      const when = clock + (heard - now) / speed
+      if (when <= take.told + 0.005) return
+      const loud = this.beds(track, clamp(f, 0, track.rumble.length - 1))
+      for (const b of BEDS) take.beds[b].linearRampToValueAtTime(loud[b], when)
+      take.birds.linearRampToValueAtTime(loud.birds, when)
+      take.told = when
+    }
+    if (back) {
+      // everything that begins before now, as early as its end may be due
+      for (; take.frame >= 0 && take.frame / FPS + delay + REACH > horizon; take.frame--) this.frame(track, bank, take.frame, take.frame / FPS + delay, play)
+      const due = take.waiting.filter(w => w.at > horizon)
+      if (due.length) take.waiting = take.waiting.filter(w => w.at <= horizon)
+      for (const w of due) w.start()
+      beds(Math.round((horizon - delay) * FPS), horizon)
+      return
+    }
     for (; take.frame < track.rumble.length && take.frame / FPS + delay < horizon; take.frame++) {
       const heard = take.frame / FPS + delay
       if (heard > now - REACH) this.frame(track, bank, take.frame, heard, play)
-      const when = clock + (heard - now) / speed
-      if (when > take.told + 0.005) {
-        const loud = this.beds(track, take.frame)
-        for (const b of BEDS) take.beds[b].linearRampToValueAtTime(loud[b], when)
-        take.birds.linearRampToValueAtTime(loud.birds, when)
-        take.told = when
-      }
+      beds(take.frame, heard)
     }
+  }
+
+  /** The same sound from its end to its beginning. */
+  private turn(b: AudioBuffer) {
+    let t = this.turned.get(b)
+    if (!t) {
+      t = new AudioBuffer({ length: b.length, sampleRate: b.sampleRate, numberOfChannels: b.numberOfChannels })
+      for (let c = 0; c < b.numberOfChannels; c++) t.copyToChannel(b.getChannelData(c).slice().reverse(), c)
+      this.turned.set(b, t)
+    }
+    return t
   }
 
   // -------------------------------------------------------------------------------------------------------------
@@ -267,21 +322,22 @@ export class Sound {
     air.connect(dull).connect(level).connect(out)
     out.connect(this.master!)
     level.connect(new GainNode(ctx, { gain: 1 })).connect(this.space!)
-    const voices = new Set<AudioScheduledSourceNode>()
-    const run = ({ buffer, from, to }: Loop, rate: number, into: AudioNode) => {
+    const voices: Take['voices'] = new Map()
+    const run = ({ buffer, from, to }: Loop, rate: number, into: AudioNode, follows = 1) => {
       const s = new AudioBufferSourceNode(ctx, { buffer, loop: true, loopStart: from, loopEnd: to, playbackRate: rate })
       const g = new GainNode(ctx, { gain: 0 })
       s.connect(g).connect(into)
       g.gain.setValueAtTime(0, clock)
       s.start(clock, from + (Math.max(0, time) % (to - from)))
       s.onended = () => g.disconnect()
-      voices.add(s)
+      voices.set(s, follows)
       return g.gain
     }
-    const beds = Object.fromEntries(BEDS.map(b => [b, run(bank[b], speed, air)])) as Take['beds']
-    const birds = run(bank.air, 1, out)
-    const frame = Math.max(0, Math.floor((time - distance / AIR - REACH) * FPS))
-    return (this.take = { out, air, dull, level, voices, beds, birds, told: clock, speed, origin: time - clock * speed, frame, volleys: 0, distance, clock })
+    const beds = Object.fromEntries(BEDS.map(b => [b, run(bank[b], Math.abs(speed), air)])) as Take['beds']
+    const birds = run(bank.air, 1, out, 0)
+    const last = (this.track?.rumble.length ?? 1) - 1
+    const frame = speed < 0 ? Math.min(last, Math.floor((time - distance / AIR) * FPS)) : Math.max(0, Math.floor((time - distance / AIR - REACH) * FPS))
+    return (this.take = { out, air, dull, level, voices, waiting: [], beds, birds, told: clock, speed, origin: time - clock * speed, frame, volleys: 0, running: false, distance, clock })
   }
 
   /** Down to silence within hundredths of a second: fast enough to be a cut, slow enough not to click. */
@@ -295,7 +351,7 @@ export class Sound {
     take.level.gain.cancelScheduledValues(t)
     take.level.gain.setTargetAtTime(0, t, seconds / 3)
     const end = t + seconds * 3
-    for (const v of take.voices) v.stop(end)
+    for (const v of take.voices.keys()) v.stop(end)
     const last = new ConstantSourceNode(ctx, { offset: 0 })
     last.onended = () => {
       take.out.disconnect()

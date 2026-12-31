@@ -61,7 +61,7 @@ export function lawn(p: Plot) {
   p.litter(130, () => [p.span(-8, 8), LAWN + 0.02, p.span(-16.3, -13.5)], 0.05)
   // slabs: a strip along the wall, a terrace at the foot of the steps
   p.slabs(-2.7, -16.9, 2.9, -16.4, LAWN + 0.014, 0.5, 0.5, C.slab); p.slabs(2.9, -16.9, 8.75, -14.9, LAWN + 0.014, 0.5, 0.5, C.slab); p.slabs(6.4, -14.9, 8.75, -14.4, LAWN + 0.014, 0.5, 0.5, C.slab, { free: x => x > 7.4 }); p.slabs(6.5, -14.35, 7.5, -13.85, LAWN + 0.014, 0.5, 0.5, C.slab, { free: () => true }); p.slabs(7.5, -13.95, 9.0, -13.45, LAWN + 0.02, 0.5, 0.5, C.slab, { free: () => true })
-  for (const [x, z, a] of [[5.55, -14.05, 0.4], [5.1, -14.2, 2.2], [5.45, -14.5, 3.6], [4.75, -14.55, 1.0], [5.85, -14.6, 0.2], [5.25, -14.85, 2.6], [4.3, -14.3, 1.9]]) crescent(p, x, LAWN, z, a)
+  for (const [x, z, a] of [[5.55, -14.05, 0.4], [5.1, -14.2, 2.2], [5.45, -14.5, 3.6], [4.75, -14.55, 1.0], [5.85, -14.6, 0.2], [5.25, -14.85, 2.6], [4.3, -14.3, 1.9]]) crescent(p, x, LAWN + 0.012, z, a)
   for (const [x, z, s] of [[-7.3, -13.95, 0.2], [-6.6, -14.25, 0.2], [-5.6, -14.4, 0.21], [1.95, -13.95, 0.21], [1.7, -14.5, 0.2], [1.95, -15.05, 0.19], [2.35, -15.5, 0.19], [2.75, -15.95, 0.2], [0.6, -13.95, 0.22], [-0.4, -14.3, 0.21]]) treeDisc(p, x, LAWN, z, s)
   p.slabs(-8.4, -13.95, -7.2, -13.35, LAWN + 0.02, 0.6, 0.6, C.slab, { free: () => true })
 
@@ -69,7 +69,7 @@ export function lawn(p: Plot) {
   p.field(-3.45, -16.4, 2.85, -14.65, (x, z) => (bed(x, z) ? LAWN + 0.05 + 0.03 * noise(x * 2, z * 2, 6) : LAWN - 0.08), C.litter, 0.16)
   for (let i = 0; i < 74; i++) { const t = (i / 74) * 6.2832, x = -0.3 + Math.cos(t) * 3.08, c = -15.55 - 0.18 * Math.sin(x * 0.9), z = c + Math.sin(t) * 0.8; p.rock(x, LAWN + 0.02, z, p.span(0.06, 0.14), p.pick([C.whiteRock, C.whiteRock, C.rock])) }
   p.litter(420, () => { const x = p.span(-3.2, 2.6), z = p.span(-16.3, -14.8); return [x, LAWN + (bed(x, z) ? 0.08 : -0.05), z] }, 0.05)
-  cedar(p, -1.85, LAWN, -15.6, 10.2)
+  cedar(p, -1.85, LAWN, -15.6, 5.6)
   for (const [x, z, s] of [[-2.75, -15.2, 0.13], [-2.45, -15.05, 0.12]]) { p.pot(paint(MAT.PLASTER, 0x8c5c40), x, LAWN + (s > 0.125 ? 0.06 : 0.2), z, s, 0.2, 1); if (s < 0.125) g.box(C.terracotta, x - 0.09, LAWN + 0.05, z - 0.09, x + 0.09, LAWN + 0.2, z + 0.09) }
   p.stump(-0.8, LAWN, -15.5, 0.85, 0.42, 0xa89c94); p.stump(-0.35, LAWN, -15.25, 0.35, 0.36, 0xb0a49c); p.bush(1.05, LAWN + 0.4, -15.55, 0.58, 0.4, 0.5, { n: 3600, size: 0.055, colours: [0x54683c, 0x647848, 0x748450], core: 0x343f24 })
   p.bush(-0.65, LAWN + 0.16, -14.95, 0.24, 0.16, 0.16, { n: 180, size: 0.08, colours: [0xc4c858, 0xb0bc50] }); p.rocks(5, () => [p.span(0.2, 0.6), LAWN + 0.05, p.span(-15.1, -14.9)], 0.1, 0.17, [C.whiteRock]); p.stems(1.95, LAWN, -15.5, 0.6, 0.12, 10, 0x6c8048); for (const [x, y, c] of [[1.9, 0.62, 0xe8c030], [2.02, 0.54, 0xd04030]]) p.ball(paint(MAT.PLASTER, c), x, LAWN + y, -15.45, 0.04, 8)
@@ -86,31 +86,35 @@ export function lawn(p: Plot) {
   g.lathe(paint(MAT.PLASTER, 0x3c4444), -8.2, -13.2, [[0.1, LAWN + 0.35], [0.17, LAWN + 0.45], [0.18, LAWN + 0.5], [0.14, LAWN + 0.47], [0.02, LAWN + 0.4]], 14)
 
   // ---- pad of the shop with its fan of steps
-  g.box(AGG, -8.44, LAWN - 0.4, -18.4, -4.4, PAD - 0.05, -15.2, F.PZ | F.PX, 0.7); g.solid(-8.44, 0, -18.4, -2.9, PAD, -15.9); p.slabs(-8.44, -18.4, -4.4, -15.3, PAD, 0.5, 0.5); p.cope([[-8.44, PAD - 0.05, -15.28], [-4.3, PAD - 0.05, -15.28]], 0.36, 0.08, C.copingDark, 1)
-  for (let i = 0; i < 4; i++) { const y = LAWN + ((i + 1) * (PAD - LAWN)) / 4, A: P2 = [-4.4, -15.42 - i * 0.36], B: P2 = [-1.75 - i * 0.38, FRONT + 0.012]; p.rnd(); p.mass([A, B, [-2.9, FRONT + 0.01], [-2.9, WALL], [-4.4, WALL]], LAWN - 0.1, y - 0.04, C.pinkRiser, C.pinkRiser); p.mass([[A[0], A[1] + 0.02], [B[0] + 0.05, B[1]], [-2.9, FRONT + 0.01], [-2.9, WALL], [-4.4, WALL]], y - 0.04, y, C.pebble, C.pebble) }
+  g.box(AGG, -8.44, LAWN - 0.4, -18.4, -4.4, PAD - 0.012, -15.2, F.PZ | F.PX, 0.7); g.solid(-8.44, 0, -18.4, -2.9, PAD, -15.9); p.slabs(-8.44, -18.4, -4.4, -15.3, PAD, 0.5, 0.5); p.cope([[-8.44, PAD - 0.05, -15.28], [-4.3, PAD - 0.05, -15.28]], 0.36, 0.08, C.copingDark, 1)
+  for (let i = 0; i < 4; i++) { const y = LAWN + ((i + 1) * (PAD - LAWN)) / 4, e = 0.004 * i /* each stands inside the one below */, A: P2 = [-4.4 + e, -15.42 - i * 0.36], B: P2 = [-1.75 - i * 0.38, FRONT + 0.012 - e], rest: P2[] = [[-2.9 - e, FRONT + 0.01 - e], [-2.9 - e, WALL + e], [-4.4 + e, WALL + e]]; p.rnd(); p.mass([A, B, ...rest], LAWN - 0.1, y - 0.04, C.pinkRiser, C.pinkRiser); p.mass([[A[0], A[1] + 0.02], [B[0] + 0.05, B[1]], ...rest], y - 0.04, y, C.pebble, C.pebble) }
   shop(p, -7.5, -18.25, -4.95, -15.95, PAD); p.pot(C.white, -4.15, PAD, -17.9, 0.14, 0.26, 1, false); p.beam(C.varnish, [-4.55, PAD, -17.75], [-4.85, PAD + 1.3, -17.85], 0.14, 0.03)
 }
 
-/** Large Himalayan cedar: tiers of boughs, their tips hanging. */
+/** Garden cedar: keep the lower trunk clear beneath the hanging tips. */
 function cedar(p: Plot, x: number, y: number, z: number, H: number) {
   const g = p.g, r = p.r, bark = paint(MAT.BARK, 0xc8b8a8), green = [0x486858, 0x547464, 0x3c5a4c, 0x628272, 0x446450]
-  p.rnd(); let q: Vec3 = [x, y - 0.1, z]; for (let i = 1; i <= 8; i++) { const e: Vec3 = [x + 0.05 * Math.sin(i * 1.4), y + (H * i) / 8, z + 0.05 * Math.cos(i)]; g.tube(bark, q, e, 0.21 * (1.06 - i / 8), 0.21 * (1.06 - (i + 1) / 8) + 0.004, 10, false, i === 1 ? 0.7 : 1); q = e }
-  const levels = 24
+  const spine = (h: number): Vec3 => [x + 0.04 * Math.sin(2 * h), y + h, z + 0.04 * Math.sin(1.4 * h)]
+  const radius = (i: number) => 0.15 * (1 - i / 8) + 0.005
+  p.rnd()
+  for (let i = 0; i < 8; i++) g.tube(bark, spine(i ? H * i / 8 : -0.1), spine(H * (i + 1) / 8), radius(i), radius(i + 1), 10, false, i ? 1 : 0.7)
+  const levels = 13
   for (let l = 0; l < levels; l++) {
-    const t = l / levels, h = 1.55 + (H - 1.7) * t ** 0.92, R = 3.15 * (1 - t) ** 0.8 * (t < 0.06 ? 0.86 : 1) + 0.12, n = Math.round(mix(8, 4, t))
+    const t = l / levels, h = 1.55 + (H - 1.7) * t ** 0.92, R = 1.95 * (1 - t) ** 0.8 * (t < 0.06 ? 0.86 : 1) + 0.12, n = Math.round(mix(8, 4, t))
+    const [cx, cy, cz] = spine(h)
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * 6.2832 + l * 2.4 + p.span(-0.25, 0.25), L = R * p.span(0.72, 1.1), c = Math.cos(a), s = Math.sin(a), lift = p.span(0.02, 0.16) * (0.4 + t), sag = p.span(0.1, 0.2)
-      const at = (k: number): Vec3 => [x + c * L * k, y + h + L * (lift * k * 1.6 - sag * k * k * 1.9), z + s * L * k]
+      const a = (i / n) * 6.2832 + l * 2.4 + p.span(-0.25, 0.25), L = R * p.span(0.72, 1.1), c = Math.cos(a), s = Math.sin(a), lift = p.span(0.02, 0.16) * (0.4 + t), sag = p.span(0.08, 0.14)
+      const at = (k: number): Vec3 => [cx + c * L * k, cy + L * (lift * k * 1.6 - sag * k * k * 1.9), cz + s * L * k]
       for (let k = 0; k < 4; k++) g.tube(bark, at(k / 4), at((k + 1) / 4), 0.032 * (1.1 - k / 4) * (1.15 - t), 0.032 * (0.85 - k / 4) * (1.15 - t) + 0.002, 4, false)
       // sprays: flat fans to both sides of the bough, drooping
-      const m = p.many(Math.round(L * 460))
+      const m = p.many(Math.round(L * 720))
       for (let k = 0; k < m; k++) {
-        const f = 0.14 + 0.88 * Math.sqrt(r()), w = (0.55 * Math.sin(Math.min(1, f) * 2.6) + 0.1) * Math.min(1, L * 0.55), e = p.span(-1, 1), P = at(Math.min(1.02, f)), drop = e * e * 0.3 * w + 0.12 * r() * f
+        const f = 0.14 + 0.88 * Math.sqrt(r()), w = (0.4 * Math.sin(Math.min(1, f) * 2.6) + 0.1) * Math.min(1, L * 0.55), e = p.span(-1, 1), P = at(Math.min(1.02, f)), drop = e * e * 0.3 * w + 0.12 * r() * f
         p.rnd(); leaf(g, r, leafy(p.pick(green), 2), P[0] - s * e * w, P[1] - drop + 0.02, P[2] + c * e * w, c * 0.6 - s * e * 0.8, 0.2, s * 0.6 + c * e * 0.8, p.fine < 1 ? 0.2 : 0.12, 0.42 + 0.58 * f, 0.24)
       }
     }
   }
-  g.solid(x - 0.2, y, z - 0.2, x + 0.2, y + 5, z + 0.2)
+  g.solid(x - 0.15, y, z - 0.15, x + 0.15, y + H, z + 0.15)
 }
 
 /** Shop: walls of dark red ribbed sheet, a roof of brown tiles falling towards the lawn. */
@@ -132,7 +136,7 @@ export function gazebo(p: Plot) {
   for (let i = 0; i < 27; i++) { const a = z0 + (i * (z1 - z0)) / 27; g.box(p.vary(paint(MAT.WOOD, 0x8c4c38), 0.85, 1.05), x0 - 0.05, y - 0.03, a + 0.003, x1, y, a + (z1 - z0) / 27 - 0.003, F.PY | F.NX | F.PZ) }
   g.box(paint(MAT.WOOD, 0x6c3428), x0 - 0.05, y - 0.17, S, x0 - 0.02, y - 0.03, z1, F.NX | F.PZ | F.NZ); for (const z of [-14.6, -13.9, -13.1]) g.box(C.white, x0 - 0.055, y - 0.13, z, x0 - 0.05, y - 0.08, z + 0.07, F.NX)
   // store with its walls of horizontal boards, the name plate of bent wire
-  for (let i = 0; i < 15; i++) { const a = y + i * 0.146; g.box(p.vary(w, 0.95, 1.4), x0 - 0.02, a + 0.004, z0, x0 + 0.02, a + 0.142, S, F.ALL & ~F.PX, 0.95); g.box(p.vary(w, 0.95, 1.4), x0, a + 0.004, S - 0.02, x0 + 1.7, a + 0.142, S + 0.015, F.PZ | F.PX) } g.solid(x0 - 0.02, LAWN, z0, x0 + 1.7, y + e, S)
+  for (let i = 0; i < 15; i++) { const a = y + i * 0.146; g.box(p.vary(w, 0.95, 1.4), x0 - 0.024, a + 0.004, z0, x0 + 0.02, a + 0.142, S, F.ALL & ~F.PX, 0.95); g.box(p.vary(w, 0.95, 1.4), x0, a + 0.004, S - 0.02, x0 + 1.7, a + 0.142, S + 0.015, F.PZ | F.PX) } g.solid(x0 - 0.02, LAWN, z0, x0 + 1.7, y + e, S)
   g.box(C.white, x0 - 0.045, y + 1.02, -16.05, x0 - 0.025, y + 1.24, -15.6, F.ALL & ~F.PX); for (let i = 0; i < 4; i++) g.tube(C.dark, [x0 - 0.052, y + 1.08, -15.97 + i * 0.1], [x0 - 0.052, y + 1.18, -15.94 + i * 0.1], 0.006, 0.006, 4)
   // posts, plates, braces
   const post = (x: number, z: number, h = e) => { p.beam(w, [x, y, z], [x, y + h, z], 0.14, 0.14); g.solid(x - 0.07, y, z - 0.07, x + 0.07, y + h, z + 0.07) }
@@ -151,7 +155,7 @@ export function gazebo(p: Plot) {
   p.pot(paint(MAT.PLASTER, 0xd86830), 9.05, y, -14.95, 0.13, 0.24, 1); p.rocks(8, () => [p.span(9.3, 10), y + 0.08, p.span(-15, -14.75)], 0.12, 0.2, [C.whiteRock])
   p.block(paint(MAT.WOOD, 0x6c4a3a), 11.3, LAWN, -12.05, 12.6, LAWN + 1.05, -11.35, F.ALL, 0.7); g.box(paint(MAT.WOOD, 0xa89080), 11.22, LAWN + 1.05, -12.1, 12.65, LAWN + 1.11, -11.28); g.lathe(paint(MAT.PLASTER, 0x3c444c), 11.0, -11.6, [[0.12, LAWN + 0.02], [0.13, LAWN + 0.25], [0.08, LAWN + 0.3], [0.05, LAWN + 0.36]], 12)
   // pergola with a vine: beams running out of the roof, bars across
-  for (const [x, h] of [[x0 + 0.5, 2.55], [xm, 3.2], [x1 - 0.4, 2.7]]) p.beam(w, [x, y + h, z1 + 0.2], [x, y + h + 0.15, z1 + 1.9], 0.12, 0.2); for (const [q, h] of [[0.8, 0.13], [1.3, 0.17], [1.8, 0.21]]) { p.beam(w, [x0 + 0.1, y + 2.5 + h, z1 + q], [xm, y + 3.25 + h, z1 + q], 0.09, 0.14); p.beam(w, [xm, y + 3.25 + h, z1 + q], [x1, y + 2.62 + h, z1 + q], 0.09, 0.14) }
+  for (const [x, h] of [[x0 + 0.5, 2.55], [xm, 3.2], [x1 - 0.4, 2.7]]) p.beam(w, [x, y + h, z1 + 0.2], [x, y + h + 0.15, z1 + 1.9], 0.11, 0.2); for (const [q, h] of [[0.8, 0.13], [1.3, 0.17], [1.8, 0.21]]) { p.beam(w, [x0 + 0.1, y + 2.5 + h, z1 + q], [xm, y + 3.25 + h, z1 + q], 0.09, 0.14); p.beam(w, [xm, y + 3.25 + h, z1 + q], [x1, y + 2.62 + h, z1 + q], 0.09, 0.14) }
   for (let i = 0; i < 9; i++) { const x = x0 + 0.2 + i * 0.46, h = 3.36 - 0.36 * Math.abs(x - xm); g.tube(C.dark, [x, y + h, z1 + 0.5], [x, y + h + 0.12, z1 + 2.3], 0.014, 0.014, 5) }
   for (let i = 0; i < p.many(26); i++) { let q: Vec3 = [p.span(x0 + 0.2, x1), y + 3.1, z1 + p.span(0.6, 1.6)]; for (let j = 0; j < 7; j++) { const n: Vec3 = [Math.min(x1, Math.max(x0, q[0] + p.span(-0.35, 0.35))), y + 3.42 - 0.34 * Math.abs(q[0] - xm) + p.span(-0.05, 0.22), z1 + Math.min(2.5, Math.max(0.5, q[2] - z1 + p.span(-0.35, 0.4)))]; g.tube(C.bark, q, n, 0.011, 0.008, 4, false); if (r() < 0.6) g.tube(C.twig, n, [n[0] + p.span(-0.2, 0.2), n[1] - p.span(-0.15, 0.5), n[2] + p.span(-0.2, 0.2)], 0.004, 0.002, 3, false); q = n } }
   g.pipe(C.bark, [[8.95, LAWN, -11.95], [8.98, LAWN + 1.4, -12.05], [9.05, y + 2.6, -12.0]], 0.035, 7)
@@ -216,7 +220,7 @@ export function first(p: Plot) {
     const white = paint(MAT.PLASTER, 0xf0f0ec), net = paint(MAT.METAL, 0x9ca4a4, 2); for (const z of [a, (a + b) / 2, b]) p.beam(white, [X, Y, z], [X, Y + 2, z], 0.05, 0.05); for (const h of [0.04, 1.6, 1.98]) p.beam(white, [X, Y + h, a], [X, Y + h, b], 0.05, 0.05); for (const z of [a, b]) for (const h of [0.04, 1.98]) p.beam(white, [X, Y + h, z], [X - 1.05, Y + h, z], 0.05, 0.05)
     for (let i = 0; i < 44; i++) { const z = mix(a, b, i / 44); g.quad(net, X, Y, z + 0.0025, X, Y, z - 0.0025, X, Y + 2, z - 0.0025, X, Y + 2, z + 0.0025) } for (let i = 0; i < 48; i++) { const h = (i / 48) * 2; g.quad(net, X, Y + h, b, X, Y + h, a, X, Y + h + 0.005, a, X, Y + h + 0.005, b) } g.box(paint(MAT.WOOD, 0xb08860), X - 1.05, Y + 1.3, -20.6, X - 0.75, Y + 1.65, -20.25); g.quad(paint(MAT.METAL, 0xa8b0b0), X + 0.05, Y + 2.02, b, X + 0.05, Y + 2.02, a, X - 1.05, Y + 2.1, a, X - 1.05, Y + 2.1, b) }
   // ---- right: wave of round pavers, place of slabs edged with stones
-  for (let i = 0; i < 8; i++) crescent(p, 7.95 + 0.05 * i + 0.012 * i * i, Y + 0.012, -19.1 - i * 0.24, Math.PI / 2 + 0.5 - i * 0.09, 0.27); for (let i = 0; i < 5; i++) crescent(p, 9.15 + 0.12 * Math.sin(i), Y + 0.012, -20.6 + i * 0.4, 0.2, 0.27)
+  for (let i = 0; i < 8; i++) crescent(p, 7.95 + 0.05 * i + 0.012 * i * i, Y + 0.012 + 0.002 * i, -19.1 - i * 0.24, Math.PI / 2 + 0.5 - i * 0.09, 0.27); for (let i = 0; i < 5; i++) crescent(p, 9.15 + 0.12 * Math.sin(i), Y + 0.012 + 0.002 * i, -20.6 + i * 0.4, 0.2, 0.27)
   p.slabs(9.7, -21.1, 12.2, -19.1, Y + 0.07, 0.5, 0.5, C.slab); g.box(C.slab, 9.7, Y - 0.05, -21.1, 12.2, Y + 0.06, -19.1, F.SIDES, 0.6); g.solid(9.7, Y, -21.1, 12.2, Y + 0.07, -19.1); p.slabs(8.75, -21.2, 9.65, -20.7, Y + 0.05, 0.45, 0.5, C.slab, { free: () => true })
   p.rocks(26, () => { const t = r(); return t < 0.5 ? [p.span(9.6, 12.6), Y, p.span(-19, -18.8)] : [p.span(12.3, 12.7), Y, p.span(-21, -19)] }, 0.08, 0.2, [C.whiteRock, C.rock]); g.box(C.white, 11.4, Y + 0.09, -20.95, 11.95, Y + 0.13, -20.6)
   p.bush(8.75, Y + 0.12, -18.95, 0.42, 0.14, 0.24, { n: 300, size: 0.09, colours: [0x8c9c90, 0x7c8c7c, 0xa88c84] }); p.grass(10.4, Y, -18.8, 0.35, 0.4, 90, [0x9cac5c, 0xb8b870], MAT.GRASS); p.bush(8.2, Y + 0.14, -21.05, 0.34, 0.16, 0.24, { n: 240, size: 0.07, colours: [0x7c9450, 0x8ca45c] })

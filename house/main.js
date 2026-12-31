@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { Orbit } from '../src/ui/orbit.ts';
 import { ground } from '../src/props/home/plan.ts';
+import { DOORS } from '../src/props/home/front.ts';
+import { garden, street, walker } from '../src/ui/walk.ts';
 import { Engine } from './engine.js';
 import { BOXES, Openness, birds as flock, block, build } from './model.ts';
 
@@ -63,7 +65,7 @@ const progress = (v) => { $('#load i').style.transform = `scaleX(${v})`; return 
   const engine = await Engine.create(renderer, small), open = new Openness(CUT_X);
   await progress(0.2);
   let n = 0;
-  for (const part of build(fine)) { open.add(part.mesh); engine.add(part.mesh, part.name, part.around); await progress(0.2 + 0.07 * ++n); }
+  for (const part of build(fine)) { open.add(part.mesh); engine.add(part.mesh, part.name, part.around); await progress(0.2 + 0.06 * ++n); }
   engine.setOpenness(open, open.sweep(false), open.sweep(true));
   await progress(0.98);
   start(engine);
@@ -84,7 +86,7 @@ function start(engine) {
   /* ----- section cut and evening ----- */
   const st = { cut: 0, eve: 0, cutT: 0, eveT: 0 }; let clipping = false, planeX = 21;
   const applyState = () => {
-    const c = st.cut; planeX = 21 + (CUT_X - 21) * c; clipping = c > 0.001;
+    const c = walk.active ? 0 : st.cut; planeX = 21 + (CUT_X - 21) * c; clipping = c > 0.001;
     engine.slice(clipping, planeX); engine.earth(clipping ? block(planeX - 0.004) : null); engine.light(st.eve, c);
   };
 
@@ -97,7 +99,7 @@ function start(engine) {
     camera.position.fromArray(eye);
     camera.lookAt(...target);
     camera.fov = THREE.MathUtils.radToDeg(fov);
-    camera.near = THREE.MathUtils.clamp(camera.position.distanceTo(new THREE.Vector3(...target)) * 0.025, 0.03, 2);
+    camera.near = THREE.MathUtils.clamp(camera.position.distanceTo(new THREE.Vector3(...target)) * 0.025, 0.06, 2); // nearer than this the depths of distant things run together
     camera.updateProjectionMatrix();
     wake(300);
   };
@@ -129,6 +131,7 @@ function start(engine) {
   };
   const cutView = () => VIEWS[innerWidth < innerHeight * 1.1 ? 'cutTall' : 'cut'];
   const go = (v, ms = 850) => {
+    walk.leave();
     endSpin();
     view = v;
     viewTouched = controls.touched;
@@ -149,6 +152,7 @@ function start(engine) {
   let spinning = null, fitted = null;
   const spin = (deg) => {
     if (!Number.isFinite(deg)) return;
+    walk.leave();
     setActive(0); mark(''); if (st.cutT) toggle('cut', false, true); st.cut = 0; st.eve = st.eveT; applyState();
     view = null; spinning = deg; document.body.classList.add('bare'); for (const k in poles) poles[k].visible = false;
     camera.setViewOffset(innerWidth, innerHeight, 0, 0, innerWidth, innerHeight);
@@ -231,6 +235,39 @@ function start(engine) {
   };
   $('#labels').onclick = () => showLabels(!document.body.classList.contains('labels'));
   showLabels(false);
+  /* ----- walk at eye level ----- */
+  // Start close to the selected view. From the street, straight ahead is the open gate.
+  const terrace = [7.05, 2.45, 0.4, 0.2];
+  const uphill = [6.35, -15.3, 0, 0.32];
+  const starts = {
+    steps: terrace, entry: [7.46, -4.74, 1.44, -0.07], turns: [7.78, -6.3, -0.1, 0.27],
+    garden, uphill, rear: garden,
+    1: [-4.6, 9.3, 0.74, 0.1], 3: [-3.6, -14.3, 0.77, 0.13], 4: uphill,
+    5: [1.9, -20.48, 0, 0.55], 6: [6.4, -25.7, 1.1, 0.12], 7: [6.53, -36.1, 1.06, 0.16],
+  };
+  const walk = walker(cv, () => {
+    const name = Object.keys(VIEWS).find(key => VIEWS[key] === view);
+    return starts[active || name] || street;
+  }, on => {
+    if (on) {
+      endSpin();
+      camera.clearViewOffset();
+    } else {
+      offset();
+      controls.onChange(controls.camera);
+    }
+    for (const { name, x, z, yaw } of DOORS) {
+      const door = scene.getObjectByName(name);
+      const pivot = new THREE.Vector3(x, 0, z);
+      door.rotation.y = on ? yaw : 0;
+      door.position.copy(pivot).sub(pivot.clone().applyQuaternion(door.quaternion));
+    }
+    engine.shadowDirty = true;
+    for (const k in poles) poles[k].visible = !on && document.body.classList.contains('labels');
+    if (st.cut || clipping) applyState();
+  }, controls.onChange);
+  $('.tools').prepend(walk.button);
+
   // while something moves the picture may have fewer pixels, so that it stays fluent; standing still it has all of them
   const best = Math.min(devicePixelRatio, small || fine === 1 ? 2 : 1.5); let most = best, quick = small ? Math.min(best, 1.25) : best, ratio = 0, sharp = false, slow = 0;
   const draw = (r) => {
@@ -239,6 +276,7 @@ function start(engine) {
   };
   const resize = () => {
     ratio = 0; camera.aspect = innerWidth / innerHeight;
+    if (walk.active) { walk.resize(); return; }
     // keep the scene centred in the space beside the legend
     if (spinning === null) offset(); else spin(spinning);
     if (view && controls.touched === viewTouched) put(pose(view));
@@ -249,7 +287,8 @@ function start(engine) {
   const frame = (t) => {
     requestAnimationFrame(frame);
     const dt = Math.min(t - last, 100); last = t;
-    if (spinning === null) controls.update(dt / 1000);
+    if (walk.active) walk.update(dt / 1000);
+    else if (spinning === null) controls.update(dt / 1000);
     // the birds are only worth a picture when one can see them
     const idle = t > awake, near = camera.position.distanceTo(AVIARY) < 34;
     if (idle && sharp && (calm || !near || quick < best * 0.7 || t - lastDraw < (small ? 110 : 60))) return;
@@ -263,6 +302,7 @@ function start(engine) {
       else { const hop = Math.max(0, Math.sin(s * 1.3) - 0.93) * 2.2; b.o.position.y = b.y + hop; b.o.rotation.y = b.ry + Math.sin(s * 0.6) * 0.5; b.o.rotation.z = Math.sin(s * 2.1) * 0.05; }
     }
     sharp = idle; if (draw(idle ? best : quick)) wake(100);
+    if (walk.active) return;
     for (const k in pins) place(pins[k], pinPos[k], '-50%', '-36px');
     if (document.body.classList.contains('labels') && t - occT > 220) { occT = t; for (const k in pins) { v.copy(anchors[k]).sub(camera.position); const d = v.length(); ray.set(camera.position, v.normalize()); const h = BOXES.some((b) => reach(b, d - 0.6) < Infinity); pins[k].classList.toggle('behind', h); } }
     if (st.cutT) floors.forEach(({ f, p }) => place(f, p, '-50%', '-50%'));
@@ -277,6 +317,6 @@ function start(engine) {
   else { mark('overview'); go(VIEWS.overview, 0); }
   if (q.has('evening')) toggle('evening', true);
   requestAnimationFrame(frame);
-  window.__model = { spin, engine, renderer, camera, controls, scene, st, fine, card, idle: () => performance.now() > awake && st.cut === st.cutT && st.eve === st.eveT && sharp, put: (eye, target, fov = 50) => { endSpin(); view = null; controls.set({ eye, target, fov: THREE.MathUtils.degToRad(fov) }); }, get ratio() { return ratio; }, get slow() { return slow; }, focus, setView };
+  window.__model = { spin, engine, renderer, camera, controls, scene, st, fine, card, idle: () => performance.now() > awake && st.cut === st.cutT && st.eve === st.eveT && sharp, put: (eye, target, fov = 50) => { walk.leave(); endSpin(); view = null; controls.set({ eye, target, fov: THREE.MathUtils.degToRad(fov) }); }, get ratio() { return ratio; }, get slow() { return slow; }, focus, setView };
 
 }

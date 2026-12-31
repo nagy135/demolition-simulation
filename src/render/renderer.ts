@@ -1,5 +1,6 @@
 import { FLAG, MAT, VERTEX_LAYOUT, VERTEX_STRIDE, type DrawFrame, type Look, type MeshData, type Vec3 } from '../contracts'
 import { buffer, shader } from '../gpu'
+import { ChargeMarks } from './charges'
 import { cameraMatrices, cross, len, lookAt, mad, matMul, mul, norm, ortho, sub, type Mat4 } from '../math'
 import { GROUND, loadSky, loadTextures, type Sky, type Textures } from './assets'
 import { Openness } from './openness'
@@ -75,7 +76,7 @@ export class Renderer {
   private openness: Openness
   private queries?: { set: GPUQuerySet; resolve: GPUBuffer; read: GPUBuffer; busy: boolean; names: string[] }
 
-  private constructor(private device: GPUDevice, private textures: Textures, private pipes: Awaited<ReturnType<typeof pipelines>>) {
+  private constructor(private device: GPUDevice, private textures: Textures, private pipes: Awaited<ReturnType<typeof pipelines>>, private marks: ChargeMarks) {
     this.uniforms = buffer(device, 'frame', this.data.byteLength, GPUBufferUsage.UNIFORM)
     this.shadowUniforms = [0, 1, 2].map(i => buffer(device, 'shadow ' + i, 64, GPUBufferUsage.UNIFORM))
     // near the camera, whole scene, surroundings, and the part of the whole scene that never moves
@@ -95,7 +96,7 @@ export class Renderer {
 
   static async create(device: GPUDevice, format: GPUTextureFormat): Promise<Renderer> {
     const textures = await loadTextures(device)
-    const r = new Renderer(device, textures, await pipelines(device, format, textures))
+    const r = new Renderer(device, textures, await pipelines(device, format, textures), new ChargeMarks(device, format))
     await r.setLook({ sky: SKIES[0] })
     return r
   }
@@ -114,6 +115,12 @@ export class Renderer {
     this.shadows = Math.max(...sky.sunColor) > 0.2 // a sun that has set casts none, which saves drawing its maps
     this.skyColor = mul(sky.skyColor, e)
     this.groundColor = mul(GROUND, e)
+    this.surroundingsDirty = true
+  }
+
+  /** Update a small part of the static scenery without rebuilding the scene. */
+  updateVertices(offset: number, vertices: ArrayBuffer) {
+    this.device.queue.writeBuffer(this.vertices!, offset, vertices)
     this.surroundingsDirty = true
   }
 
@@ -389,6 +396,7 @@ export class Renderer {
     }
     glow.end()
     full('finish', pipes.finish, t.groups.finish, target)
+    if (f.charges) this.marks.draw(enc, target, this.uniforms, f.poses, t.depth, f.charges)
 
     if (q) {
       enc.resolveQuerySet(q.set, 0, q.names.length * 2, q.resolve, 0)

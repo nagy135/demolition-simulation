@@ -19,8 +19,28 @@ This installs what is needed and opens the page. It needs [Node.js](https://node
 | Drag the timeline, ← → | scrub, single frames |
 | 1 – 9, N, P | scenes |
 | Camera buttons | named places to watch from; *Film* cuts between them until you take over |
-| D | dust on and off, to see what happens inside the cloud |
+| Walk (Orange House) | use the joystick and drag to look, or use WASD and the arrow keys. Esc or Exit walk returns to the previous camera |
+| Patterns (Orange House) | another way to place and time the charges; the camera or the walk goes on where it is. Links keep the choice, e.g. `#hillside/split` |
+| Charges, C | show where the charges sit until they go off, through the walls. Once all have gone off it returns to the start and pauses |
+| Smoke, D | toggle the smoke |
+| Recorder, R | make a film with a flying camera, see below |
 | M, H, F | sound, hide the controls, full screen |
+
+In Orange House, choose **Walk** at the top to start on the street, or select **Garden** first to start on the lawn. **Patterns**, **Charges** and **Smoke** stay at the bottom right while walking, without their keys. The timeline stays available. You can walk through the gate and the rear door at any point in the recording. The paths follow the original terrain even after the house falls.
+
+### Recording a film
+
+**Recorder** at the top right opens a second bar under the timeline. It has seconds of its own: as many as you set, 10 to begin with. The picture then takes the shape of the film: 1920 × 1080, or 1080 × 1920 in an upright window.
+
+1. Pick a second on the film's line. Then pick a moment on the timeline above, aim the camera and press **Add** (K). At that second the film now shows that moment from that place. The next point may lie earlier in the simulation than the one before: time then runs backwards on the way there. Leave the moment alone and it follows from the speed.
+2. The white line is the speed of the simulation: 1× is real time, 0 stands still, below that it runs backwards. Press it anywhere (or V) to get a point and pull that up or down. The number under each camera point tells which moment it shows. Behind them you see the charges and impacts, drawn out where time runs slowly: that is where slowing down shows, for the camera itself keeps its pace.
+3. A camera point with a pink underline holds its moment. Between two of them the line is only the shape: slow down one part and the rest makes up for it. Switch **Hold** off and the moment follows from the speeds instead.
+4. Drag points to move them in the film, scroll along the line in both directions to see it, and play it with the button in front of it (Space): from the beginning if you have just worked on a point, otherwise from where you are. **Update** gives a point the camera and the moment you see now, **Remove** (Delete) takes a point away, **Reset all** clears every point and speed at once and can be undone right after. Adding another point without moving on puts it after the time a calm flight there takes. Points can also be stored while walking.
+5. **Record** writes the whole length as an MP4 into your downloads.
+
+**Templates** in the same bar holds camera paths that are ready to record, so far one for the Orange House: *Through the explosion* starts on the street, flies in through the window while the charges go off, circles the house into the garden, ends at the rubble in front, runs back in time and shows the fall once more without moving. Choosing it replaces the film with a copy: change whatever you like, choose it again to get the original back, or press **Undo** right after for the film you had. Templates are written in `src/film/templates.ts`, one line for each camera point. Their moments fit the patterns with charges, best of all *Straight down*.
+
+Every picture is drawn for its own moment, 60 for each second, so the film is smooth even where the graphics card is too slow for that. It has the sound as heard from the camera, slowed down or backwards like the picture, unless the sound is off, and the smoke and charges as they are switched. The film of each scene is kept in the browser. Needs a browser with WebCodecs, such as Chrome or Edge.
 
 While a scene is being computed you already see it happen in slow motion; when the bar is full, the film starts over at full speed.
 
@@ -30,9 +50,12 @@ While a scene is being computed you already see it happen in slow motion; when t
 - **Structure.** Before the clock starts, the solver finds the load in every joint of the standing building. Charges remove a few columns; everything after that follows from weight, strength and momentum. Nothing is keyframed (`src/physics`).
 - **Solver.** Rigid bodies with vertex block descent on the GPU, 240 steps per second, tens of thousands of pieces, contacts between corners and faces with friction, so that rubble piles up instead of sinking into itself. Checked on every scene: at the hardest moment fewer than one corner in a thousand sits more than 3 cm inside another piece.
 - **Charges.** In the Orange House every piece of wall next to a charge has been cut into its fragments beforehand. They hide inside it until the charge goes off, then take over its place, weight and motion and are thrown out from the hole, the small ones fastest, together with the windows around them. Nothing is lost: what was wall lies about as rubble (`src/build/shatter.ts`).
+- **Patterns.** The Orange House can come down in seven ways. Six of them use charges: straight down, tipped forward, split in half, folded inwards, in a wave from side to side, or from the top down. They differ only in where the charges sit, when they fire and what was sawn through beforehand; the fall is simulated afresh each time (`charge` in `src/scenes/hillside.ts`).
+- **Car.** The seventh way needs no charges: a car races up a ramp, jumps across the yard and goes through the kitchen window at 58 m/s, a good 200 km/h. It is led along its path until it is in the air; from there on it is some fifty pieces of bodywork that bend and tear, and what happens to the house follows from the hit alone. For this one the walls are blockwork: reinforced concrete, as in the other six, only gets a hole. The engine is the one sound that isn't recorded but calculated (`src/scenes/car.ts`).
 - **Splinters.** Every crack throws small debris that bounces off the pieces and comes to rest on them.
 - **Dust.** The air is simulated and pushed around by the falling pieces. It carries the dust that cracks, charges and impacts release, on a grid twice as fine as its own and only where there is dust. Eddies too small for the grid wind it up further, dense dust clumps and drops, the rest thins out and drifts off with the wind (`wind` in each scene). Every frame is recorded and drawn as it was simulated, by marching rays through it with the sun's shadow in the cloud; nothing is added for the picture, so nothing in it can flicker or pop (`src/dust`). What the cloud reaches stays covered in grey: streets, roofs and cars (`fallout` in each scene).
 - **Picture.** Physically based materials, sun shadows, ambient occlusion and image-based light (`src/render`). Each picture depends only on the moment and the camera, so nothing flickers or needs to settle. Where the graphics card can't keep up, moving pictures get a little coarser; paused ones are always sharp.
+- **Films.** The camera follows one smooth curve through the points. Pictures and sound are worked out moment by moment, compressed by the browser and put into an MP4 file on the spot; nothing is uploaded (`src/film`).
 - **Sound.** Cut from real recordings and played by what the simulation reports: every charge, every heavy landing with its weight and material, concrete, timber and glass giving way, and the roar when much of it happens at once. All of it is delayed and dulled by its distance and answered by the surroundings (`src/ui/sound.ts`, recordings in `src/ui/CREDITS.md`).
 
 No game engine and no runtime dependencies in the simulation; textures, skies and recordings are CC0, see the credits for [pictures](src/render/CREDITS.md) and [sounds](src/ui/CREDITS.md).
@@ -41,7 +64,11 @@ No game engine and no runtime dependencies in the simulation; textures, skies an
 
 The Orange House also has a page of its own, without the explosives: walk around the house and up its garden, cut the hill open to look into the rooms, or switch to evening. `npm run house` writes it to `dist/house.html`, one file that works on any static host and in browsers without WebGPU.
 
-It lives in `house/` and draws the same model as the demolition scene (`src/props/home`, `src/props/hillside.ts`, `src/scenes/hillside.ts`) with [three.js](https://threejs.org), so a change to the house shows up in both. The pictures in `house/textures` and `house/sky` are smaller copies of those in `public`.
+Choose **Walk** beside the evening button to start at eye level. From Overview, walk straight through the open gate and follow the steps up the right side of the house. You can also choose a view like Garden or Landing before starting to walk.
+
+Use **WASD** to move and drag to look around, or use **↑ ↓** to walk and **← →** to turn. On a touchscreen, move with the stick and drag with another finger to look around. **Esc** or **Exit walk** returns to the previous view. For a shortcut to the back patio, take the passage beside the garage, turn left at the mosaic and then right through the open door. Walking follows the outdoor paths. To explore the rooms, use Cutaway or zoom through the walls.
+
+Both pages use `src/ui/walk.ts` and `src/ui/walk.css` for walking. The standalone page lives in `house/` and draws the same model as the demolition scene (`src/props/home`, `src/props/hillside.ts`, `src/scenes/hillside.ts`) with [three.js](https://threejs.org), so a change to the house shows up in both. The pictures in `house/textures` and `house/sky` are smaller copies of those in `public`.
 
 ## Making a scene
 

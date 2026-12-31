@@ -68,7 +68,7 @@ fn primal(@builtin(global_invocation_id) g: vec3u) {
   let S = stat[i];
   var D = dyn[i];
   if (D.x.w <= 0.0 || D.y.w > ASLEEP || (range.z >= LAZY && D.y.w > 0.5)) { return; } // what rests needs fewer sweeps
-  if (S.e.w > 0.0 && f32(range.z) >= BRISK) { return; } // and fragments, which carry little
+  if (S.e.w > 0.0 && S.b.x == S.b.y && f32(range.z) >= BRISK) { return; } // and single fragments, which carry little
   let m = D.x.w;
   A = ident(m * P.invH2);
   B = ident(0.0);
@@ -171,7 +171,7 @@ fn preload(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) w: 
   let S = bondS[i];
   let c = bondC(S, dyn[S.id.x], dyn[S.id.y]);
   let pl = law(S, bondD[i], c.l, c.m);
-  let keep = select(1.0, 0.0, stuffs[S.id.z & 255u].b.x < 0.0);
+  let keep = select(1.0, 0.0, stuffs[S.id.z & 255u].b.x < 0.0 || dyn[S.id.x].x.w < 0.0);
   bondD[i].l = vec4f(pl.f * keep, 0);
   bondD[i].m = vec4f(pl.m * keep, 0);
 }

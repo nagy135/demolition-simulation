@@ -41,7 +41,7 @@ const r = await build({ entryPoints: ['house/main.js'], bundle: true, minify: !p
   plugins: [{ name: 'assets', setup(b) { b.onResolve({ filter: /^virtual:assets$/ }, () => ({ path: 'assets', namespace: 'v' })); b.onLoad({ filter: /.*/, namespace: 'v' }, () => ({ contents: JSON.stringify(assets), loader: 'json' })); } }] });
 const js = r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const font = (w, s) => `@font-face{font-family:Barlow;font-weight:${w};font-display:block;src:url(data:font/woff2;base64,${b64(`node_modules/@fontsource/barlow/files/barlow-${s}-${w}-normal.woff2`)}) format('woff2')}`;
-const html = readFileSync('house/template.html', 'utf8').replace('/*FONTS*/', () => [500, 700].map((w) => font(w, 'latin')).join('\n')).replace('/*SCRIPT*/', () => js);
+const html = readFileSync('house/template.html', 'utf8').replace('/*WALK_CSS*/', () => readFileSync('src/ui/walk.css', 'utf8')).replace('/*FONTS*/', () => [500, 700].map((w) => font(w, 'latin')).join('\n')).replace('/*SCRIPT*/', () => js);
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, html);
 console.log(out, (html.length / 1048576).toFixed(2) + ' MB');

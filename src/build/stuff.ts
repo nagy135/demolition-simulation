@@ -39,7 +39,9 @@ export const STUFF: Stuff[] = [
   { name: 'thin', mat: MAT.CONCRETE, density: 2400, ft: 1.8e6, fs: 2.6e6, fc: 32e6, joint: 1.8e6, yield: 0.5e6, stretch: 0.2, dust: 0.55, soft: 1, kind: 0, tint: [0.8, 0.79, 0.77] }, // shell of a cooling tower: one net of bars
   { name: 'cast', mat: MAT.CONCRETE, density: 2400, ft: 2.6e6, fs: 3.8e6, fc: 30e6, joint: 2.2e6, yield: 0.75e6, stretch: 0.07, dust: 1, soft: 1, kind: 0, tint: [0.8, 0.79, 0.77] }, // thick house walls with a net of bars on each side
   { name: 'timber', mat: MAT.WOOD, density: 600, ft: 16e6, fs: 8e6, fc: 25e6, joint: 1.8e6, yield: 0.7e6, stretch: 0.02, dust: 0.05, soft: 0.8, kind: 2, tint: [0.72, 0.55, 0.38] }, // dry roof beams: they snap
+  { name: 'block', mat: MAT.CONCRETE, density: 1500, ft: 0.4e6, fs: 0.6e6, fc: 9e6, joint: 0.35e6, yield: 0, stretch: 0, dust: 1.3, soft: 0.8, kind: 0, tint: [0.72, 0.69, 0.65] }, // cinder blocks under render
+  { name: 'bodywork', mat: MAT.METAL, density: 450, ft: 2.4e6, fs: 2e6, fc: 6e6, joint: 1e6, yield: 0.55e6, stretch: 0.35, dust: 0, soft: 0.12, kind: 2, tint: [0.8, 0.8, 0.8] }, // a car with all the air in it: it bends a good deal before it tears
 ]
 
-export type StuffName = 'concrete' | 'partition' | 'brick' | 'glass' | 'wood' | 'metal' | 'tile' | 'steel' | 'shell' | 'cloth' | 'window' | 'sheet' | 'masonry' | 'thin' | 'cast' | 'timber'
+export type StuffName = 'concrete' | 'partition' | 'brick' | 'glass' | 'wood' | 'metal' | 'tile' | 'steel' | 'shell' | 'cloth' | 'window' | 'sheet' | 'masonry' | 'thin' | 'cast' | 'timber' | 'block' | 'bodywork'
 export const stuffId = (n: StuffName) => STUFF.findIndex(s => s.name === n)

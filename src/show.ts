@@ -1,5 +1,5 @@
 import type { Order } from './build.worker'
-import { FPS, type DustView, type Flash, type SoundTrack, type Vec3 } from './contracts'
+import { FPS, type Charges, type DustView, type Flash, type SoundTrack, type Vec3 } from './contracts'
 import { DustVolumePainter } from './dust/painter'
 import { DustRecorder } from './dust/recorder'
 import { DustSim } from './dust/sim'
@@ -8,6 +8,7 @@ import { Splinters } from './physics/chips'
 import { silence } from './track'
 import { Ears, Solver, Tape } from './physics/solver'
 import type { Place } from './props'
+import { loaded } from './render/charges'
 import type { Renderer } from './render/renderer'
 import type { Demolition, Model } from './scenes/scene'
 
@@ -32,6 +33,7 @@ export class Show {
   private tape: Tape
   private ears: Ears
   readonly chips: Splinters
+  readonly charges?: Charges
   private sim: DustSim
   private recorder: DustRecorder
   private painter: DustVolumePainter
@@ -40,18 +42,28 @@ export class Show {
   /** kilojoules lost in a frame at the height of the fall, going by weight and height */
   private full: number
   private gone = false
+  private doors?: Place['doors']
 
-  static async load(device: GPUDevice, renderer: Renderer, scene: Demolition, stop: AbortSignal, say: (s: string) => void): Promise<Show | null> {
+  openDoors(renderer: Renderer, on: boolean) {
+    if (this.doors) renderer.updateVertices(this.doors.offset, on ? this.doors.open : this.doors.closed)
+  }
+
+  /** the last surroundings: they stay the same whatever happens to the building */
+  private static around?: { id: string; place: Place }
+
+  static async load(device: GPUDevice, renderer: Renderer, scene: Demolition, pattern: string | undefined, stop: AbortSignal, say: (s: string) => void): Promise<Show | null> {
     say('Putting up the building')
+    const known = Show.around?.id === scene.id ? Show.around.place : undefined
     const [model, place] = await Promise.all([
-      work<Model>({ id: scene.id, part: 'model', quality: 1 }, stop),
-      work<Place>({ id: scene.id, part: 'place', quality: 1 }, stop),
+      work<Model>({ id: scene.id, part: 'model', quality: 1, pattern }, stop),
+      known ?? work<Place>({ id: scene.id, part: 'place', quality: 1 }, stop),
       renderer.setLook(scene.look),
     ])
     if (stop.aborted) return null
+    Show.around = { id: scene.id, place }
     const { built } = model
     let top = 0, side = 0
-    for (let i = 1; i < built.count; i++) {
+    for (let i = 1; i < (model.aside ?? built.count); i++) {
       top = Math.max(top, built.com[i * 4 + 1])
       side = Math.max(side, Math.abs(built.com[i * 4]), Math.abs(built.com[i * 4 + 2]))
     }
@@ -65,6 +77,7 @@ export class Show {
   }
 
   private constructor(private device: GPUDevice, readonly scene: Demolition, model: Model, place: Place) {
+    this.doors = place.doors
     this.frames = Math.round(scene.seconds * FPS)
     const { built } = model
     this.rest = buffer(device, 'rest', built.com)
@@ -76,6 +89,7 @@ export class Show {
     this.recorder = new DustRecorder(device, this.sim, this.frames)
     this.painter = new DustVolumePainter(device, this.recorder.view, scene.dust)
     this.track = { ...silence(this.frames, model.blasts), center: this.ears.track.center, hits: this.ears.track.hits, heavy: 32 }
+    this.charges = loaded(device, built, model.blasts)
     this.raw = { peak: 1 }
     const mass = built.mass.map((m, i) => (built.from[i] ? 0 : m))
     this.tonnes = mass.reduce((a, b) => a + b, 0) / 1000
@@ -162,6 +176,7 @@ export class Show {
 
   destroy() {
     this.gone = true
+    this.charges?.buffer.destroy()
     for (const x of [this.solver, this.tape, this.chips, this.sim, this.recorder, this.painter, this.rest]) x.destroy()
   }
 }

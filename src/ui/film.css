@@ -1,0 +1,412 @@
+/* The film is wide or upright, like the window, and the picture shows exactly what will be in it. */
+.filming #view {
+  inset: 0;
+  margin: auto;
+  width: min(100vw, 100dvh * 16 / 9);
+  height: min(100dvh, 100vw * 9 / 16);
+}
+@media (max-aspect-ratio: 1/1) {
+  .filming #view {
+    width: min(100vw, 100dvh * 9 / 16);
+    height: min(100dvh, 100vw * 16 / 9);
+  }
+}
+.ui #walk[hidden] + #recorder,
+.ui .top > #recorder:first-of-type {
+  margin-left: auto;
+}
+
+/* Three columns, the middle one exactly under the timeline of the simulation. */
+.ui .film {
+  --acts: 29rem;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr) var(--acts);
+  grid-template-rows: auto 3.5rem 5.5rem;
+  pointer-events: auto;
+  background: var(--face);
+  border-radius: 3px;
+}
+.filming .ui .clock {
+  width: 29rem;
+}
+.ui .film button {
+  border-radius: 3px;
+  touch-action: manipulation;
+}
+.ui .film button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ui .film button:disabled:not(.record, .mark) {
+  background: none;
+}
+.ui .film > .icon {
+  grid-column: 1;
+  grid-row: 3;
+  width: 2.25rem;
+  height: 100%;
+}
+.ui .film > .play {
+  grid-row: 2;
+  width: 3.25rem;
+}
+.ui .film .says {
+  grid-area: 1 / 1 / 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.25rem;
+  padding: 0.4rem 1rem 0;
+  font: 500 0.875rem/1.3 'Avenir Next', 'Segoe UI', Roboto, sans-serif;
+  color: var(--core);
+}
+.ui .film .says button {
+  height: 2rem;
+  background: var(--edge);
+  font: 700 0.9375rem/1.2 'DIN Alternate', Bahnschrift, 'Roboto Condensed', 'Arial Narrow', sans-serif;
+}
+
+.ui .lanes {
+  grid-area: 2 / 2 / 4 / 3;
+  position: relative;
+  display: grid;
+  grid-template-rows: 3.5rem 5.5rem;
+  margin: 0 0.25rem;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.ui .lane {
+  position: relative;
+  /* a stroke for every second */
+  background: repeating-linear-gradient(90deg, var(--edge) 0 1px, transparent 1px var(--second, 10%)) 0 100% / 100% 0.5rem no-repeat;
+  border-bottom: 1px solid var(--edge);
+}
+.ui .lane canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  opacity: 0.45;
+  pointer-events: none;
+}
+.ui .lane:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+}
+.ui .curve {
+  position: relative;
+  margin: 0.375rem 0;
+}
+.ui .curve svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.ui .curve path {
+  vector-effect: non-scaling-stroke;
+  stroke: none;
+}
+.ui .curve .area {
+  fill: var(--edge);
+  opacity: 0.55;
+}
+.ui .curve .pace {
+  stroke: var(--core);
+  stroke-width: 2.5;
+}
+.ui .curve .idle {
+  stroke: var(--edge);
+  stroke-width: 2.5;
+}
+.ui .guide {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--edge);
+  pointer-events: none;
+}
+.ui .guide span {
+  position: absolute;
+  right: 100%;
+  margin-right: 0.35rem;
+  transform: translateY(-50%);
+  font-size: 0.75rem;
+  color: var(--dim);
+}
+.ui .lanes .head {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  pointer-events: none;
+}
+.ui .lanes .head span {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+  padding: 0 0.25rem;
+  background: var(--mark);
+  color: #1c2126;
+  border-radius: 2px;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.ui .film .mark {
+  position: absolute;
+  top: 0.25rem;
+  width: 1.75rem;
+  height: 1.625rem;
+  margin-left: -0.875rem;
+  padding: 0;
+  background: var(--core);
+  color: var(--face);
+  box-shadow: 0 0 0 2px var(--face);
+  cursor: grab;
+  touch-action: none;
+}
+/* the moment of the simulation, underlined where it is held */
+.ui .film .mark span {
+  position: absolute;
+  top: calc(100% + 0.2rem);
+  padding: 0 0.1rem;
+  background: var(--face);
+  font-size: 0.8125rem;
+  line-height: 1.15;
+  color: var(--dim);
+  pointer-events: none;
+}
+.ui .film .mark.holds span {
+  color: var(--core);
+  box-shadow: 0 2px 0 var(--mark);
+}
+/* a finger needs more than the eye */
+.ui .film .mark::after {
+  content: '';
+  position: absolute;
+  inset: -0.25rem -0.4rem -1.2rem;
+}
+.ui .film .mark[aria-pressed='true'] {
+  background: var(--mark);
+  z-index: 1;
+}
+.ui .film .mark:disabled {
+  opacity: 1;
+  background: var(--dim);
+}
+.ui .film .anchor,
+.ui .ghost {
+  position: absolute;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin: -0.4375rem 0 0 -0.4375rem;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--face);
+  box-shadow: inset 0 0 0 2.5px var(--core);
+  cursor: move;
+  touch-action: none;
+}
+.ui .ghost {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.ui .film .anchor::after {
+  content: '';
+  position: absolute;
+  inset: -0.75rem;
+}
+.ui .film .anchor:is(:hover, [aria-pressed='true']) {
+  background: var(--mark);
+  z-index: 1;
+}
+.ui .film .anchor:disabled {
+  opacity: 1;
+}
+.ui .film .anchor span {
+  position: absolute;
+  bottom: calc(100% + 0.2rem);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 0.2rem;
+  background: var(--face);
+  border-radius: 2px;
+  font-size: 0.8125rem;
+  line-height: 1.15;
+  pointer-events: none;
+}
+.ui .film .anchor.low span {
+  bottom: auto;
+  top: calc(100% + 0.2rem);
+}
+/* the first and the last have the edge of the bar beside them, and at first the head on top */
+.ui .film .anchor:first-of-type span {
+  left: 0.8rem;
+  transform: none;
+}
+.ui .film .anchor:last-of-type span {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.ui .film :is(.run, .acts) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  padding: 0 0.5rem;
+}
+.ui .film > .run {
+  grid-area: 2 / 3;
+  position: relative;
+}
+.ui .film .templates {
+  gap: 0.375rem;
+  padding: 0 0.6rem;
+}
+/* it lies on other bars of the same colour */
+.ui .film .menu {
+  z-index: 2;
+  box-shadow: 0 0 0 1px var(--edge), 0 0.5rem 1.5rem rgb(0 0 0 / 0.45);
+}
+.ui .film .templates[aria-expanded='true'] {
+  background: var(--core);
+  color: var(--face);
+}
+.ui .film > .acts {
+  grid-area: 3 / 3;
+}
+.filming .ui .film .clock {
+  width: auto;
+  min-width: 0;
+  margin-left: auto;
+  padding: 0;
+}
+.ui .long {
+  display: flex;
+  align-items: center;
+  margin-right: 0.25rem;
+}
+.ui .long button {
+  width: 2rem;
+  font-size: 1.25rem;
+}
+.ui .long input {
+  all: unset;
+  width: 2.5rem;
+  height: 2rem;
+  margin-right: 0.25rem;
+  text-align: center;
+  font: inherit;
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+  background: var(--edge);
+  border-radius: 3px;
+  user-select: text;
+  -webkit-user-select: text;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.ui .long input::-webkit-inner-spin-button {
+  display: none;
+}
+.ui .long input:focus {
+  outline: 2px solid var(--mark);
+}
+.ui .acts button {
+  gap: 0.375rem;
+  padding: 0 0.6rem;
+}
+.ui .acts button[aria-pressed='true'] {
+  background: var(--core);
+  color: var(--face);
+}
+.ui .film .record {
+  min-width: 8.75rem;
+  background: var(--mark);
+  color: #1c2126;
+  font-variant-numeric: tabular-nums;
+}
+.ui .film .record:not(:disabled):hover {
+  background: #ff7ea4;
+}
+.ui .film .record:disabled {
+  background: var(--edge);
+  color: var(--core);
+}
+
+@media (max-width: 1100px) {
+  .ui .film {
+    --acts: 20.5rem;
+  }
+  .filming .ui .clock {
+    width: 20.5rem;
+  }
+  .filming .ui .film .clock,
+  .ui .film .templates > span,
+  .ui .acts button > span {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .ui #recorder {
+    width: 2.75rem;
+    padding: 0;
+  }
+  .ui #recorder > span {
+    display: none;
+  }
+  .ui .film {
+    grid-template-columns: 3.25rem minmax(0, 1fr);
+    grid-template-rows: auto 3.5rem 5.5rem auto auto;
+  }
+  .filming .ui .clock {
+    width: auto;
+  }
+  .ui .lanes {
+    margin-right: 0.875rem;
+  }
+  .ui .film > .acts {
+    grid-area: 4 / 1 / 5 / -1;
+    justify-content: stretch;
+  }
+  .ui .film > .run {
+    grid-area: 5 / 1 / 6 / -1;
+    padding-bottom: 0.375rem;
+  }
+  .ui .acts button {
+    flex: 1;
+    height: 2.75rem;
+  }
+  .ui .acts button > span {
+    display: inline;
+  }
+  .ui .long button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .ui .film .record {
+    flex: 1;
+    height: 2.75rem;
+  }
+}
+@media (max-width: 380px) {
+  .ui .acts svg {
+    display: none;
+  }
+  .ui .acts button {
+    padding: 0 0.25rem;
+  }
+  .ui .long button {
+    width: 2.25rem;
+  }
+  .ui .film .record {
+    min-width: 0;
+    padding: 0 0.4rem;
+  }
+}
