@@ -37,7 +37,7 @@ export class Flat {
   private along = 0
   constructor(
     readonly b?: Mason,
-    readonly level = LEVEL
+    readonly level = LEVEL,
   ) {
     // Under the roof only walls and floors carry anything, not the tiles and laths beside them.
     const loose = level === ATTIC ? (['tile', 'pantile', 'timber', 'wood', 'sheet', 'window', 'cloth'] as const).map(stuffId) : []
@@ -84,7 +84,7 @@ export class Flat {
       z + this.along,
       front + this.along,
       stuff,
-      b.next()
+      b.next(),
     )
     // The box encloses hollow furniture. Keep the centre of mass and scale its inertia with the fill fraction.
     const body = b.pieces[id],
@@ -138,7 +138,7 @@ export function blade(g: Geo, p: Paint, a: Vec3, b: Vec3, c: Vec3, w: number, n 
     n + 1,
     points,
     () => thin(p),
-    () => 0.94
+    () => 0.94,
   )
 }
 
@@ -187,7 +187,7 @@ export function tap(g: Geo, h: number, reach: number, r = 0.013) {
       [r * 1.6, h * 0.32],
       [r, h * 0.36],
     ],
-    20
+    20,
   )
   const bend: Vec3[] = [
     [0, h * 0.3, 0],
@@ -240,7 +240,7 @@ export function sack(g: Geo, p: Paint, rings: [number, number, number, number, n
     m + 1,
     points,
     () => p,
-    (i, j) => 0.86 + 0.14 * Math.sin(((i % n) / n) * folds * 6.283 + Math.sin(j * 0.55)) * Math.min(1, fold * 12)
+    (i, j) => 0.86 + 0.14 * Math.sin(((i % n) / n) * folds * 6.283 + Math.sin(j * 0.55)) * Math.min(1, fold * 12),
   )
 }
 
@@ -282,7 +282,7 @@ export function coat(g: Geo, color: number, h: number, w: number, o: { quilt?: b
     shade(dark, 0.55),
     body.filter((_, j) => j % (o.quilt ? 4 : 2) === 0).map(([, y, , , d]): Vec3 => [0.004, y, z + d * 1.01 + 0.001]),
     0.0035,
-    6
+    6,
   )
   const arm = Math.min(0.6, h * 0.86)
   for (const s of [-1, 1]) {
@@ -305,7 +305,7 @@ export function coat(g: Geo, color: number, h: number, w: number, o: { quilt?: b
       ],
       0,
       5,
-      20
+      20,
     )
     // slanted pocket
     g.tube(shade(dark, 0.6), [s * w * 0.46, -h * 0.72, z + 0.079], [s * w * 0.62, -h * 0.57, z + 0.073], 0.004, 0.004, 6)
@@ -323,7 +323,7 @@ export function coat(g: Geo, color: number, h: number, w: number, o: { quilt?: b
         [0, 0.045, z - 0.04, 0.002, 0.002],
       ],
       0.07,
-      9
+      9,
     )
   else {
     sack(
@@ -336,7 +336,7 @@ export function coat(g: Geo, color: number, h: number, w: number, o: { quilt?: b
         [0, 0.002, z - 0.004, 0.06, 0.044],
         [0, -0.05, z - 0.004, 0.056, 0.04],
       ],
-      0.02
+      0.02,
     )
     g.tube(shade(dark, 0.3), [0, -0.05, z - 0.004], [0, -0.048, z - 0.004], 0.05, 0.05, 16)
   }
@@ -349,7 +349,7 @@ export function coat(g: Geo, color: number, h: number, w: number, o: { quilt?: b
       [0, 0.02, 0.004],
     ],
     0.004,
-    8
+    8,
   )
 }
 
@@ -371,7 +371,7 @@ export function heap(g: Geo, color: number, w: number, h: number, d: number, see
     n + 1,
     points,
     () => silk(color),
-    (i, j) => 0.72 + 0.28 * wave((i / n) * 2 - 1, (j / n) * 2 - 1)
+    (i, j) => 0.72 + 0.28 * wave((i / n) * 2 - 1, (j / n) * 2 - 1),
   )
 }
 
@@ -388,7 +388,7 @@ export function mug(g: Geo, p: Paint, x: number, y: number, z: number, h = 0.092
       [r * 0.88, y + h * 0.75],
       [0, y + h * 0.72],
     ],
-    22
+    22,
   )
   const c = Math.cos(yaw),
     s = Math.sin(yaw),
@@ -414,7 +414,7 @@ export function leaf(g: Geo, p: Paint, w: number, h: number, edge = p, sides = [
         [w - 0.19, 1.049, s * 0.063],
       ],
       0.0095,
-      12
+      12,
     )
     g.tube(black, [w - 0.065, 0.935, s * 0.027], [w - 0.065, 0.935, s * 0.0276], 0.009, 0.009, 12)
   }
@@ -444,7 +444,7 @@ export function plant(g: Geo, x: number, y: number, z: number, size = 1, bloom =
           [0.065, 0.108],
         ],
         24,
-        0.68
+        0.68,
       )
       g.tube(plain(0x3a2b20), [0, 0.105, 0], [0, 0.112, 0], 0.066, 0.066, 20)
       const n = lush ? 40 : 22
@@ -463,7 +463,7 @@ export function plant(g: Geo, x: number, y: number, z: number, size = 1, bloom =
           [c * r * 0.4, h * 0.94, s * r * 0.4],
           [c * r * 0.9, h + 0.05, s * r * 0.9],
           [c * (r + 0.05), h - 0.012 + 0.03 * t, s * (r + 0.05)],
-          0.02 + 0.01 * rand()
+          0.02 + 0.01 * rand(),
         )
       }
       if (bloom)
@@ -475,7 +475,7 @@ export function plant(g: Geo, x: number, y: number, z: number, size = 1, bloom =
           blossom(g, plain([0xe88a2a, 0xdd573c, 0xf0b43c][i % 3]), top, 0.03 + 0.007 * rand())
         }
     },
-    size
+    size,
   )
 }
 
@@ -515,7 +515,7 @@ export function grip(g: Geo, p: Paint, a: number, b: number, y: number, z: numbe
       const u = (i % n) / (n - 1)
       return [a + (b - a) * u, i < n ? y - d * Math.sin(u * Math.PI) ** 0.6 : y, z + (i < n ? 0.006 : 0)]
     }),
-    () => thin(p)
+    () => thin(p),
   )
 }
 
@@ -549,28 +549,42 @@ export function radiator(g: Geo, x: number, z: number, yaw: number, width: numbe
   })
 }
 
-export function stone(g: Geo, x: number, z: number, yaw: number, w: number, h: number, light = false) {
-  const r = rng(139),
+const quarry = {
+  dark: [0xc79c78, 0xa98067, 0xd6b38f, 0x97796a, 0xb98a68, 0xdcc3a2, 0xa8705a],
+  light: [0xf3e7d2, 0xe6dccb, 0xd9d3c6, 0xf0e2c4],
+  warm: [0xd2a676, 0xdab488, 0xc89a6c, 0xd0a47c, 0xbd8a6c, 0xdcba8e, 0xc69874, 0xaa7864],
+}
+/** A face of split stone. Openings are given like those of a wall: from the left, from the floor, to the right, to the top. */
+export function stone(g: Geo, x: number, z: number, yaw: number, w: number, h: number, kind: keyof typeof quarry = 'dark', holes: Rect[] = [], seed = 139) {
+  const r = rng(seed),
     n = Math.round(h / 0.062),
-    tones = light ? [0xf3e7d2, 0xe6dccb, 0xd9d3c6, 0xf0e2c4] : [0xc79c78, 0xa98067, 0xd6b38f, 0x97796a, 0xb98a68, 0xdcc3a2, 0xa8705a]
+    tones = quarry[kind]
   g.at(x, 0, z, yaw, () => {
-    g.box(plain(0x6b5a4f), 0.034, 0, -0.04, w - 0.034, h, 0)
+    if (!holes.length) g.box(plain(0x6b5a4f), 0.034, 0, -0.04, w - 0.034, h, 0)
     for (let j = 0; j < n; j++) {
+      const low = (j * h) / n,
+        high = ((j + 1) * h) / n,
+        open = holes.filter(([, y, , t]) => y < (low + high) / 2 && t > (low + high) / 2)
       let a = 0
       while (a < w) {
-        const b = Math.min(w, a + 0.09 + r() * 0.24)
+        const inside = open.find(([l, , e]) => a >= l - 0.001 && a < e - 0.001)
+        if (inside) {
+          a = inside[2]
+          continue
+        }
+        const b = Math.min(w, a + 0.09 + r() * 0.24, ...open.filter(([l]) => l > a).map(([l]) => l))
         g.rnd = Math.floor(r() * 255)
         if (b - a > 0.004)
           g.box(
             shade(stoneware(tones[Math.floor(r() * tones.length)]), 0.8 + r() * 0.26),
             a + 0.0012,
-            (j * h) / n + 0.0012,
+            low + 0.0012,
             -0.002,
             b - 0.0012,
-            ((j + 1) * h) / n - 0.0012,
+            high - 0.0012,
             0.008 + 0.028 * r(),
             F.ALL,
-            0.83
+            0.83,
           )
         a = b
       }
@@ -601,12 +615,12 @@ export function bottle(g: Geo, x: number, y: number, z: number, color: number, s
           [0, 0.19],
         ],
         18,
-        0.75
+        0.75,
       )
       g.tube(chalk, [0, 0.037, 0], [0, 0.099, 0], 0.0346, 0.0346, 18)
       g.tube(black, [0, 0.18, 0], [0, 0.202, 0], 0.0155, 0.0155, 14)
     },
-    s
+    s,
   )
 }
 
@@ -616,7 +630,7 @@ export function flooring(
   f: Flat,
   areas: { x0: number; x1: number; z0: number; z1: number; h: number; w: number; d: number; board: boolean; color: Paint }[],
   rim: (x: number, z: number) => number,
-  seed = 241
+  seed = 241,
 ) {
   const r = rng(seed)
   const contact = (x: number, z: number) => {
@@ -657,7 +671,7 @@ export function flooring(
             (u, v) => {
               const [x, , z] = points[v * (nx + 1) + u]
               return contact(x, z)
-            }
+            },
           )
         })
       }

@@ -79,7 +79,6 @@ function partitions(f: Flat) {
     [-0.5, HEARTH - 0.46, half, 1.24],
     [-3.035, -6.461, half],
     [2.922, -6.384, -half],
-    [-0.71, -2.031, half],
   ]) {
     f.trim(x, y, z, g =>
       g.at(x, y, z, yaw, () => {
