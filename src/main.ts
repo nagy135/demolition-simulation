@@ -16,7 +16,7 @@ import { FilmBar, GAP } from './ui/film'
 import { Orbit } from './ui/orbit'
 import { Sound } from './ui/sound'
 import { UI } from './ui/ui'
-import { apartmentStart, garden, rear, secondFloorStart, street, walker, workshop } from './ui/walk'
+import { apartmentStart, garden, groundFloorStart, rear, secondFloorStart, street, walker, workshop } from './ui/walk'
 import './ui/walk.css'
 
 const canvas = document.createElement('canvas')
@@ -84,6 +84,7 @@ const walk = walker(canvas, () => {
   switch (ui.currentView) {
     case 'Garden': return garden
     case 'Back door': return rear
+    case 'Ground floor': return groundFloorStart
     case 'First floor': return apartmentStart
     case 'Second floor': return secondFloorStart
     case 'Workshop': return workshop

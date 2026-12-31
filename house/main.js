@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Orbit } from '../src/ui/orbit.ts';
 import { ground } from '../src/props/home/plan.ts';
 import { DOORS } from '../src/props/home/front.ts';
-import { apartmentStart, garden, rear, secondFloorStart, street, walker, workshop } from '../src/ui/walk.ts';
+import { apartmentStart, garden, groundFloorStart, rear, secondFloorStart, street, walker, workshop } from '../src/ui/walk.ts';
 import { Engine } from './engine.js';
 import { LAMPS } from './lamps.js';
 import { BOXES, Openness, birds as flock, block, build } from './model.ts';
@@ -15,7 +15,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // anchor = where the pin stands; view = [target, azimuth, elevation, distance]
 const PLACES = {
   1: { name: 'Clayhouse', lvl: 'street level', text: 'The long clay-coloured building beside the parking, with the garage door, brick band and one-way sloping roof. Behind it, reached through the white door by the mosaic, is a pottery with its kiln.', pin: [-8.6, 3.5, 4], view: [[-8.6, 1.7, 4.6], 38, 19, 25] },
-  2: { name: 'House', lvl: 'underground + 3 floors', text: 'One underground section, two normal floors and a third in the roof. Choose Back door and Walk to enter from the garden, or First floor to start in the living room. The stairs there lead on up to the rooms under the roof.', pin: [-2.6, 12.1, -2.6], view: [[0, 5.9, -3.5], 34, 17, 34] },
+  2: { name: 'House', lvl: 'underground + 3 floors', text: 'One underground section, two normal floors and a third in the roof. The brown door on its right side stands open: choose Ground floor and Walk to start behind it. Choose Back door and Walk to enter from the garden, or First floor to start in the living room. The stairs there lead on up to the rooms under the roof.', pin: [-2.6, 12.1, -2.6], view: [[0, 5.9, -3.5], 34, 17, 34] },
   3: { name: 'Shop', lvl: '≈ 8 m above the street', text: 'The little red shed for tools and stuff, on a paved pad at the end of the garden wall.', pin: [-6.2, 10.8, -17.2], view: [[-5.6, 8.8, -16.8], 40, 26, 13] },
   4: { name: 'First floor above the garden', lvl: '≈ 9 m above the street', text: 'One floor up from the grass, reached by the pebbled garden stairs. Yew, laurel and red berries grow below the cages.', pin: [0.6, 9.5, -19.8], view: [[1.4, 9.4, -19.6], 24, 36, 13] },
   5: { name: 'Bird cages', lvl: '≈ 11 m above the street', text: 'Another floor up. Separate parrot aviaries jut out of the front of the Birdhouse, with bamboo growing up between them.', pin: [3.2, 13.8, -22.4], view: [[0.6, 12.4, -22.6], 26, 15, 15] },
@@ -29,6 +29,7 @@ const VIEWS = {
   workshop: [[-8.75, 2.3, 2.6], 166.7, 14, 4.6, 62, 0, 'walk'],
   garden: [[0.8, 8.8, -19], 25, 39, 34, 34, 1.1],
   uphill: [[3.6, 10.5, -20.5], 14, -10, 8.2, 62, 0, 'walk'],
+  ground: [[1.5, 4.9, -5.85], 84.5, 9.5, 3.16, 72, 0, 'walk', 91],
   apartment: [[2.56, 7.88, -.95], 196.1, 10.3, 2.93, 72, 0, 'walk', 91],
   second: [[-0.6, 10.75, -5.2], 201.5, 12.9, 3.14, 72, 0, 'walk', 91],
   rear: [[2.3, 8.3, -10], 141, 5, 8.6, 60, 0, 'walk'],
@@ -235,7 +236,7 @@ function start(engine) {
   const uphill = [6.35, -15.3, 0, 0.32];
   const starts = {
     steps: terrace, entry: [7.46, -4.74, 1.44, -0.07], turns: [7.78, -6.3, -0.1, 0.27],
-    workshop, garden, uphill, rear, apartment: apartmentStart, second: secondFloorStart,
+    workshop, garden, uphill, rear, ground: groundFloorStart, apartment: apartmentStart, second: secondFloorStart,
     1: [-4.6, 9.3, 0.74, 0.1], 3: [-3.6, -14.3, 0.77, 0.13], 4: uphill,
     5: [1.9, -20.48, 0, 0.55], 6: [6.4, -25.7, 1.1, 0.12], 7: [6.53, -36.1, 1.06, 0.16],
   };

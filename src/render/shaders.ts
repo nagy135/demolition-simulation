@@ -300,11 +300,11 @@ fn ggx(n: vec3f, v: vec3f, l: vec3f, a2: f32, f0: vec3f) -> vec3f {
 
 /** How far inside the rooms of the standing house a place is; y: which of the two grids holds it. As in house/shaders.js. */
 fn roomAt(p: vec3f) -> vec2f {
-  let a = p - vec3f(-5.03, 6.72, -11.2); let b = vec3f(5.03, 12.9, -.2) - p;
+  let a = p - vec3f(-5.03, 3.72, -11.2); let b = vec3f(5.03, 12.9, -.2) - p;
   if (a.x > 0.0 && a.y > 0.0 && a.z > 0.0 && b.x > 0.0 && b.z > 0.0) {
     var d = min(min(a.x, a.z), min(b.x, b.z));
     d = min(d, 9.95 + min(3.38 - .7333 * (p.z + 4.5), 3.505 + .32 * (p.z + 4.5)) - p.y);
-    if (p.z < -8.8) { d = min(d, max(p.z + 8.86, p.x - ${(ANNEX + 0.15).toFixed(3)})); }
+    if (p.z < -8.8) { d = min(min(d, p.y - 6.72), max(p.z + 8.86, p.x - ${(ANNEX + 0.15).toFixed(3)})); }
     return vec2f(saturate(d * 14.0), 0);
   }
   let e = p - vec3f(-10.29, .9, -3.17); let g = vec3f(-7.09, 0, 7.97) - p;

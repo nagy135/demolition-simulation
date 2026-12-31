@@ -42,10 +42,11 @@ async function main() {
   mkdirSync('public/light', { recursive: true });
   // the sky, how far it is turned, and what else shines. The page turns its sun to 30 degrees; the demolition leaves its evening sky as it is
   const turnTo = (id, want) => { const [x, , z] = skies.find((s) => s.id === id).sun; return Math.atan2(x, z) - (want * Math.PI) / 180; };
+  const faint = (f) => LAMPS.filter((l) => l.day).map((l) => ({ ...l, power: l.power * f }));
   const lights = [
-    { name: 'day', sky: 'kloofendal_48d_partly_cloudy_puresky', turn: turnTo('kloofendal_48d_partly_cloudy_puresky', 30), sun: 1, glow: 0.35, lamps: [] },
+    { name: 'day', sky: 'kloofendal_48d_partly_cloudy_puresky', turn: turnTo('kloofendal_48d_partly_cloudy_puresky', 30), sun: 1, glow: 0.35, lamps: faint(0.035) },
     { name: 'evening', sky: 'belfast_sunset_puresky', turn: -1.33, sun: 0, glow: 0, lamps: LAMPS },
-    { name: 'dusk', sky: 'belfast_sunset_puresky', turn: 0, sun: 1, glow: 0.8, lamps: [] },
+    { name: 'dusk', sky: 'belfast_sunset_puresky', turn: 0, sun: 1, glow: 0.8, lamps: faint(0.09) },
   ];
   // which neighbours to the right, above and in front can be seen from a point
   const sees = shared(total, Uint8Array); for (const w of pool) w.postMessage({ sees }); await run({ look: true });

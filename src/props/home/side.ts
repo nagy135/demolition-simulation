@@ -130,8 +130,8 @@ export function side(p: Plot) {
     for (const [a, b, d, e] of [[5.4, -4.14, 6.52, -4.08], [5.4, -3.72, 6.52, -3.66], [5.4, -4.08, 5.46, -3.72], [6.46, -4.08, 6.52, -3.72]]) g.box(c, a, y + 0.27, b, d, y + 0.33, e)
     g.box(C.bed, 5.46, y, -4.08, 6.46, y + 0.27, -3.72, F.PY); g.solid(5.4, y, -4.14, 6.52, y + 0.33, -3.66)
     p.stems(5.95, y + 0.25, -3.9, 0.6, 0.4, 12, 0x7c5c48); p.bush(5.85, y + 0.5, -3.9, 0.36, 0.2, 0.18, { n: 90, size: 0.12, colours: [0x4c7048, 0x5c7c50, 0x3c5c3c] }); p.rocks(5, () => [p.span(5.55, 6.3), y + 0.28, p.span(-4, -3.8)], 0.05, 0.08, [C.whiteRock])
-    const pot = paint(MAT.METAL, 0x5c4034); g.lathe(pot, 5.72, -6.1, [[0.15, y], [0.21, y + 0.78], [0.225, y + 0.8], [0.225, y + 0.84], [0.195, y + 0.84], [0.19, y + 0.7]], 20, 0.7); g.solid(5.5, y, -6.3, 5.94, y + 0.84, -5.88)
-    chair(p, 6.25, y, -6.45, 0.2); chair(p, 6.35, y, -5.72, -1.3)
+    const pot = paint(MAT.METAL, 0x5c4034); g.lathe(pot, 5.62, -4.86, [[0.15, y], [0.21, y + 0.78], [0.225, y + 0.8], [0.225, y + 0.84], [0.195, y + 0.84], [0.19, y + 0.7]], 20, 0.7); g.solid(5.4, y, -5.08, 5.84, y + 0.84, -4.64)
+    chair(p, 5.75, y, -6.7, 0.35); chair(p, 6.55, y, -6.72, -0.15)
   }
   // ---- wall at its end: steel door, varnished boards, a cap of pale stone; a store behind it
   const z = -7.05, xb = 7.13, top = ENTRY + 2.36

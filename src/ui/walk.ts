@@ -2,6 +2,8 @@ import type { Camera } from '../contracts'
 import { clamp } from '../math'
 import { firstFloor } from '../props/home/flat'
 import { ATTIC, LEVEL, stair } from '../props/home/flat/kit'
+import { groundFloor } from '../props/home/ground'
+import { ENTRANCE, FRONT, REAR, SIDE } from '../props/home/ground/plan'
 import { secondFloor } from '../props/home/upstairs'
 import { STORE, headroom, storeDoor } from '../props/home/upstairs/plan'
 import { GATE } from '../props/home/front'
@@ -26,7 +28,7 @@ function pottery(x: number, z: number) {
   return z < 7 && x > x0 + 0.58 && x < -9.18 ? up : null
 }
 
-const furniture = firstFloor(), above = secondFloor()
+const below = groundFloor(), furniture = firstFloor(), above = secondFloor()
 const clear = (blocks: readonly (readonly number[])[], x: number, z: number, clearance: number) => blocks.every(([a, b, c, d]) => {
   const dx = Math.max(a - x, 0, x - c), dz = Math.max(b - z, 0, z - d)
   return dx * dx + dz * dz >= clearance * clearance
@@ -34,6 +36,13 @@ const clear = (blocks: readonly (readonly number[])[], x: number, z: number, cle
 /** Halfway up the stairs the plan of the first floor gives way to the one under the roof. */
 const HALFWAY = (LEVEL + ATTIC) / 2
 const steps = (x: number, z: number) => z < stair.back + 0.49 ? null : ramp(x, stair.foot + 0.1, stair.top, LEVEL, ATTIC)
+
+/** In at the side entrance, past its open leaf, and through the rooms of the ground floor. */
+const doorstep = (z: number) => z > ENTRANCE[0] + 0.24 && z < ENTRANCE[1] - 0.2
+function groundRooms(x: number, z: number) {
+  if (x > SIDE - 0.23) return doorstep(z) ? ENTRY : null
+  return x > 0.23 - SIDE && z > REAR + 0.23 && z < FRONT - 0.23 && clear(below, x, z, 0.175) ? ENTRY : null
+}
 
 /** From the top of the stairs through the rooms under the roof, as far as the slopes leave room for a head. */
 function attic(x: number, z: number) {
@@ -60,9 +69,9 @@ function apartment(x: number, z: number) {
 
 // Walkable strips in the house plan, inset for shoulders. Unlike the orbit camera's
 // ground clearance these follow the paving, including the stairs under the gate roof.
-// `from` is the height of whoever asks: it tells the two storeys apart.
+// `from` is the height of whoever asks: it tells the storeys apart.
 export function floor(x: number, z: number, from = 0) {
-  if (x > -5.3 && x < 5.3 && z >= -11.61 && z < 0) return from > HALFWAY ? attic(x, z) : apartment(x, z)
+  if (x > -5.3 && x < 5.3 && z >= -11.61 && z < 0) return from > HALFWAY ? attic(x, z) : from > ENTRY - 0.5 && from < (ENTRY + LEVEL) / 2 ? groundRooms(x, z) : apartment(x, z)
   if (z >= 9.7 && z <= 16.3 && Math.abs(x) < 15) return 0
   if (z >= 8.95 && z < 9.7 && x > -10 && x < 8.1) return 0
   if (z >= 3 && z < 8.95) {
@@ -79,7 +88,7 @@ export function floor(x: number, z: number, from = 0) {
   if (z >= -0.2 && z < 3 && x > 5.98 && x < 7.38) return TERRACE
   if (z < -0.2 && z > -10.6 && x < right(z) - 0.23) {
     if (z > -3.72 && x > right(z) - 1.03) return ramp(z, -0.2, -3.5, TERRACE, ENTRY)
-    if (z <= -3.72 && z > -6.8 && (x > 6.85 || (x > 5.62 && z < -4.4 && z > -5.2))) return ENTRY
+    if (z <= -3.72 && z > -6.8 && (x > 6.85 || (x > 6.1 && z < -4.4 && z > -6.2) || doorstep(z))) return ENTRY
     if (z <= -6.8 && x > right(z) - 0.92) return ramp(z, -7, -10.4, ENTRY, LANDING)
   }
   // Turn left on the landing, then up either side of the court planter.
@@ -114,6 +123,7 @@ export const street: Start = [6.16, 15.9, -0.065, 0.2]
 export const garden: Start = [5.65, -16.3, 2.43, 0.15]
 export const rear: Start = [1.98, -12.29, Math.PI + 0.47, -0.07]
 export const apartmentStart: Start = [1.68, -3.72, Math.PI + 0.28, -0.18]
+export const groundFloorStart: Start = [4.66, -5.64, Math.PI / 2 + 0.03, -0.1, ENTRY]
 export const secondFloorStart: Start = [-1.72, -6.95, Math.PI + 0.75, -0.14, ATTIC]
 export const workshop: Start = [-7.76, -1.6, 3.4, -0.12]
 

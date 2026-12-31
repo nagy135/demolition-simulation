@@ -7,6 +7,8 @@ import type { Surface } from '../mesh'
 import { ATTIC as F2, LEVEL as F1, stair } from '../props/home/flat/kit'
 import { firstFloor } from '../props/home/flat'
 import { secondFloor } from '../props/home/upstairs'
+import { groundFloor } from '../props/home/ground'
+import { ENTRANCE, PIER, SPINE } from '../props/home/ground/plan'
 import { POSTS, STORE, WING, storeDoor, windows } from '../props/home/upstairs/plan'
 import { GATE } from '../props/home/front'
 import { ANNEX, CORNER, COURT, ENTRY, NICHE, POTTERY, TERRACE, ground as earth } from '../props/home/plan'
@@ -76,11 +78,13 @@ const OPEN: Record<Side, Opening[]> = {
   front: [2.88, 7.72].flatMap(c => [[8, 16], [27, 35]].map((v): Opening => ({ u: [c - 1.1, c + 1.1], v: v as P2, sashes: 4, bars: 2 }))),
   east: [
     { u: [0.95, 2.45], v: [27, 36], sashes: 3, bars: 2 }, { u: [5.14, 6.745], v: [26, 35], sashes: 2, bars: 2 }, { u: [8.02, 8.47], v: [28, 34], sashes: 1, bars: 2 },
-    { u: [5.6, 6.6], v: [0, 14], sashes: 0, bars: 0, door: true }, { u: [6.98, 7.26], v: [5, 12], sashes: 1, bars: 0 },
+    // the side entrance stands open: its leaf comes with the rooms
+    { u: [-ENTRANCE[1], -ENTRANCE[0]], v: [0, 14], sashes: 0, bars: 0, door: true }, { u: [6.62, 6.9], v: [8, 13], sashes: 1, bars: 0 },
   ],
-  west: [{ u: [6.35, 7.25], v: [29, 35], sashes: 2, bars: 1 }],
+  west: [{ u: [6.35, 7.25], v: [29, 35], sashes: 2, bars: 1 }, { u: [2.1, 3], v: [9, 13], sashes: 2, bars: 0 }],
   back: [
-    { u: [6.5, 8.29], v: [27, 35], sashes: 3, bars: 2 }, { u: [9.07, 9.53], v: [26, 36], sashes: 1, bars: 2 }, { u: [6.6, 7.3], v: [9, 15], sashes: 1, bars: 1 }, { u: [8.75, 9.05], v: [6, 11], sashes: 1, bars: 0 },
+    { u: [6.5, 8.29], v: [27, 35], sashes: 3, bars: 2 }, { u: [9.07, 9.53], v: [26, 36], sashes: 1, bars: 2 }, { u: [6.15, 7.4], v: [6, 15], sashes: 2, bars: 2 }, { u: [4.25, 5.05], v: [6, 15], sashes: 2, bars: 2 },
+    { u: [9.2, 9.42], v: [8, 14], sashes: 0, bars: 0 }, // glass bricks, see bath.ts
     { u: [2.4, 4.1], v: [20, 34], sashes: 0, bars: 0 },
     { u: [HX - EXT_IN[1], HX - EXT_IN[0]], v: [(F2 - G) / COURSE, 43], sashes: 0, bars: 0 }, // the floor under the roof runs on into the wing
   ],
@@ -88,15 +92,17 @@ const OPEN: Record<Side, Opening[]> = {
 
 /** Colours of the rooms: storey, front or back, left or right of the middle wall. */
 const PAPER: Vec3[][][] = [
-  [[[0.95, 0.9, 0.76], [0.9, 0.78, 0.62]], [[0.86, 0.92, 0.9], [0.93, 0.91, 0.86]]],
+  [[[0.97, 0.955, 0.925], [0.97, 0.955, 0.925]], [[0.97, 0.955, 0.925], [0.97, 0.955, 0.925]]],
   [[[0.76, 0.88, 0.84], [0.99, 0.975, 0.945]], [[0.98, 0.94, 0.89], [0.99, 0.975, 0.945]]],
 ]
+const BLUE: Vec3 = [0.72, 0.8, 0.87] // the walls on the street, ground floor
 const PARTING = [-4.6, -5.2] // walls across, left and right
 /** where they and the wall in the middle meet the outer walls, along each */
 const SEAM: Record<Side, number> = { front: HX + (MID[0] + MID[1]) / 2, back: HX - (MID[0] + MID[1]) / 2, west: D + PARTING[0], east: -PARTING[1] }
 function paper(c: Vec3): Surface {
   if (c[1] < G - 0.05) return plaster([0.86, 0.85, 0.82])
   if (c[1] > F2 - 0.1) return painting([0.97, 0.955, 0.92])
+  if (c[1] < F1 - 0.1 && c[2] > -0.4) return painting(BLUE)
   const right = c[0] > (MID[0] + MID[1]) / 2 ? 1 : 0
   return painting(PAPER[c[1] > F1 - 0.1 ? 1 : 0][c[2] > PARTING[right] ? 0 : 1][right])
 }
@@ -187,9 +193,10 @@ function shell(b: Site) {
       marks: name === 'east' ? { u: NOOK.map(z => -z - from), v: [ENTRY + 2.36 - G] } : name === 'west' ? { u: [D - 3.2 - from], v: [4.42 - G] } : undefined,
       holes: OPEN[name].map(({ u: [a, e], v: [r0, r1] }): Rect => [a - from, r0 * COURSE, e - from, r1 * COURSE]),
       seams: { u: [SEAM[name] - from], v: [F1 - 0.1 - G, F2 - 0.1 - G] },
-      reveal: u => render(!side && (u < 0.01 || u > len - 0.01) ? ORANGE : BROWN),
+      // the side entrance is bricked up to its frame
+      reveal: (u, v) => (name === 'east' && v < 14 * COURSE + 0.01 && u > -ENTRANCE[1] - from - 0.01 && u < 0.01 - ENTRANCE[0] - from ? CLINKER : render(!side && (u < 0.01 || u > len - 0.01) ? ORANGE : BROWN)),
     })
-    for (const o of OPEN[name]) if (name !== 'back' || o.sashes) opening(b, wall, o.u[0], o.v[0] * COURSE, o.u[1], o.v[1] * COURSE, o)
+    for (const o of OPEN[name]) if (name !== 'back' || o.sashes) opening(b, wall, o.u[0], o.v[0] * COURSE, o.u[1], o.v[1] * COURSE, o, o.door ? 0 : undefined)
   }
 }
 
@@ -231,15 +238,7 @@ function opening(b: Mason, wall: Wall, u0: number, v0: number, u1: number, v1: n
     }
     return
   }
-  if (o.door) {
-    const h = v1 - f - base
-    for (let i = 0; i < 3; i++) {
-      const id = part(u0 + f, base + (h * i) / 3, u1 - f, base + (h * (i + 1)) / 3, painted(mul(FRAME, 0.9)), -0.27, -0.225)
-      const m = mad(mad(mad(wall.O, wall.A, (u0 + u1) / 2), Y, base + (h * (i + 0.5)) / 3), wall.W, -0.222)
-      b.mesh.box(sub(m, b.pieces[id].com), [(u1 - u0) / 2 - f - 0.12, h / 6 - 0.08, 0.01], painted(mul(FRAME, 1.1)), id, [wall.A, Y, wall.W])
-    }
-    return
-  }
+  if (o.door) return
   const w = (u1 - u0 - 2 * f) / o.sashes, h = v1 - f - base
   for (let i = 0; i < o.sashes; i++) {
     const c = mad(mad(mad(wall.O, wall.A, u0 + f + (i + 0.5) * w), Y, base + h / 2), wall.W, -0.24)
@@ -278,7 +277,7 @@ function cellar(b: Site) {
 
 function floors(b: Site) {
   const x = HX - T
-  for (const [y, tint] of [[G, [0.86, 0.66, 0.46]], [F1, [0.93, 0.76, 0.56]], [F2, [0.95, 0.85, 0.7]]] as [number, Vec3][])
+  for (const [y, tint] of [[G, [0.6, 0.56, 0.52]], [F1, [0.93, 0.76, 0.56]], [F2, [0.95, 0.85, 0.7]]] as [number, Vec3][])
     b.slabs.push(...b.cast({ at: [-x, y - SLAB / 2, -T], u: X, v: [0, 0, -1], size: [2 * x, D - 2 * T, SLAB], holes: y === F2 ? [[stair.top + x, -T - stair.front, stair.foot + x, -T - stair.back]] : [], stuff: 'cast', grain: () => 0.72, rebar: true, detail: 0.2, front: { mat: MAT.WOOD, tint }, back: { mat: MAT.WALL, tint: [0.95, 0.94, 0.91] }, edge: { mat: MAT.CONCRETE, tint: [0.9, 0.88, 0.84] } }))
 
   for (const y of [CELLAR, G, F1]) {
@@ -290,6 +289,15 @@ function floors(b: Site) {
       })
       continue
     }
+    if (y === G) {
+      // of the ground floor only what carries: between the rooms on the street, and between kitchen and television
+      for (const [x0, x1, from, to, [a, e, high]] of [[PIER.x0, PIER.x1, PIER.z0, -T, PIER.door], [SPINE.x0, SPINE.x1, z0, SPINE.z1, SPINE.door]] as const)
+        b.wall({ O: [x0, y, from], A: Z, W: [-1, 0, 0] }, {
+          size: [to - from, top - y], t: x1 - x0, load: [[0.12, 1.9]], holes: [[a - from, 0, e - from, high]],
+          out: () => painting(PAPER[0][0][0]), inside: () => painting(PAPER[0][0][1]), reveal: () => plaster(WHITE),
+        })
+      continue
+    }
     // the wall in the middle carries the floors
     b.wall({ O: [MID[0], y, z0], A: Z, W: [-1, 0, 0] }, {
       size: [D - 2 * T, top - y], t: MID[1] - MID[0], load: [[0.12, 1.9]], holes: [[3.05, 0, 4.25, h * 11]],
@@ -299,9 +307,6 @@ function floors(b: Site) {
     for (const [i, [a, e]] of [[-x, MID[0]], [MID[1], x]].entries()) {
       const z = PARTING[i], at = i ? 0.9 : e - a - 1.75
       b.cast({ at: [a, y, z], u: X, v: Y, size: [e - a, top - y, 0.1], stuff: 'partition', grain: () => 0.36, detail: 0.2, holes: [[at, 0, at + 0.86, 2.08]], front: { tint: paper([a + 1, y + 0.5, z + 0.2]).tint }, back: { tint: paper([a + 1, y + 0.5, z - 0.2]).tint } })
-      if (y === CELLAR) continue
-      const g = b.next()
-      for (let k = 0; k < 3; k++) b.box(a + at + 0.03, a + at + 0.83, y + 0.005 + k * 0.69, y + 0.695 + k * 0.69, z - 0.02, z + 0.02, 'wood', painted(WHITE), g)
     }
   }
 }
@@ -651,18 +656,8 @@ function bush(b: Mason) {
 }
 
 function rooms(b: Mason) {
-  const oak: Vec3 = [0.85, 0.66, 0.46], dark: Vec3 = [0.5, 0.36, 0.27], pine: Vec3 = [1, 0.88, 0.7]
-  const { cupboard, table, chair, sofa } = joinery(b)
-  // living room behind the left windows, kitchen behind the right ones
-  sofa(-4.6, -2.4, G, -4.4, -3.5, [0.6, 0.36, 0.28])
-  table(-4.1, -2.9, G, 0.45, -3, -2.4, oak)
-  cupboard(-4.92, -4.5, G, 1.9, -2.2, -0.7, 'x', dark, 3)
-  cupboard(-1.4, -0.98, G, 0.6, -3.2, -1.6, '-x', oak, 2)
-  cupboard(1.5, 4.7, G, 0.86, -0.98, -0.38, '-z', [0.93, 0.9, 0.8], 5, MAT.METAL)
-  b.long(1.5, 4.7, G + LIFTED + 0.86, G + LIFTED + 0.9, -1.02, -0.38, 'wood', { tint: dark })
-  table(1.6, 3.2, G, 0.75, -3.6, -2.7, pine)
-  for (const x of [2, 2.8]) { chair(x, -2.42, G, 0, 1, pine); chair(x, -3.88, G, 0, -1, pine) }
-  cupboard(4.4, 4.92, G, 1.9, -4.9, -3.9, '-x', WHITE, 2, MAT.METAL)
+  const pine: Vec3 = [1, 0.88, 0.7]
+  const { cupboard } = joinery(b)
   // old things in the cellar
   cupboard(-4.9, -4.45, CELLAR, 1.9, -3.6, -1, 'x', pine, 0, MAT.WOOD, 4)
 }
@@ -782,7 +777,10 @@ function charge(b: Site, pattern: string): Blast[] {
       if (t < NEVER) hole(mad(mad(mad(w.O, w.A, u), Y, y), w.W, -T / 2), w.W, t, size, fine)
     }
   }
-  const across = (y: number, t: number, high = (_z: number) => 9) => { for (let u = 0.3; u < 8.2; u += 0.62) if (u < 2.9 || u > 4.4) for (const v of [0.4, 0.95, 1.5]) if (v < high(T - D + u)) hole([(MID[0] + MID[1]) / 2, y + v, T - D + u], X, t + (8.3 - u) * 0.022, 1, 0.3) }
+  const across = (y: number, t: number, high = (_z: number) => 9) => { for (let u = 0.3; u < 8.2; u += 0.62) {
+    const z = T - D + u, rear = z < SPINE.z1, door = y !== G ? [-5.75, -4.25] : rear ? SPINE.door : PIER.door, x = (y === G && rear ? SPINE.x0 + SPINE.x1 : MID[0] + MID[1]) / 2
+    if (z < door[0] || z > door[1]) for (const v of [0.4, 0.95, 1.5]) if (v < high(z)) hole([x, y + v, z], X, t + (8.3 - u) * 0.022, 1, 0.3)
+  } }
   /** loads each of these pieces in its middle, or where `at` says */
   const raze = (ids: number[], out: Vec3 | ((c: Vec3) => Vec3), when: (c: Vec3) => number, size: number, fine = 0.24, at = (c: Vec3) => c) => {
     const marks: Vec3[] = []
@@ -1027,6 +1025,7 @@ function assemble(b: Site) {
   corner(b)
   firstFloor(b)
   secondFloor(b)
+  groundFloor(b)
 }
 
 function build(pattern = 'drop'): Model {
@@ -1063,8 +1062,9 @@ export const hillsideScene: Demolition = {
     Above: { eye: [19, 21, 23], target: [0, 3.6, -2.5], fov: 0.62 },
     Garden: { eye: [8.1, 13.6, -25], target: [1.4, 7.2, -8], fov: 0.92 },
     Meadow: { eye: [7.4, 3.5, 45.5], target: [-1.6, 3.9, 20], fov: 0.86 },
-    Kitchen: { eye: [-0.45, 5.35, -4.75], target: [2.5, 4.9, 0], fov: 1.1 },
-    'Living room': { eye: [-1.35, 4.75, -4.2], target: [-3.6, 4.1, 0], fov: 1.1 },
+    Kitchen: { eye: [-0.62, 5.42, -5.35], target: [-2.6, 4.75, -7.6], fov: 1.2 },
+    'Living room': { eye: [3.05, 5.42, -5.2], target: [0.9, 4.7, -7.6], fov: 1.2 },
+    'Ground floor': { eye: [4.6, 5.42, -5.55], target: [0, 4.85, -5.9], fov: 1.15 },
     'Back door': { eye: [2.39, 8.53, -13.1], target: [2.6, 7.64, -10.5], fov: 1.18 },
     'First floor': { eye: [1.68, 8.42, -3.72], target: [2.48, 7.88, -0.95], fov: 1.25 },
     'Second floor': { eye: [-1.72, 11.45, -8.05], target: [-0.6, 10.75, -5.2], fov: 1.25 },

@@ -1,9 +1,12 @@
-// Lamps that go on in the evening. Those in rooms come first; light.mjs lets them light the rooms, with shadows.
-const warm = [1, .62, .30], room = [1, .70, .42];
+// Lamps that go on in the evening. Those in rooms come first; light.mjs lets them light the rooms, with shadows; those marked `day` burn faintly by day too, where little daylight comes in.
+const warm = [1, .62, .30], room = [1, .70, .42], white = [1, .9, .8];
 export const LAMPS = [
-  // rooms: front left and right on both floors, the wing at the back, the cellar stairs
-  { at: [-3, 6.0, -2.4], reach: 5.6, color: room, power: 16 }, { at: [2.6, 6.0, -2.4], reach: 5.6, color: room, power: 16 }, { at: [-3, 9.2, -2.4], reach: 4.5, color: room, power: 2.8 }, { at: [2.6, 9.2, -2.4], reach: 4.5, color: room, power: 2.8 },
-  { at: [2.6, 8.9, -9.8], reach: 4.3, color: room, power: 2.5 }, { at: [-2.4, 6.2, -7.2], reach: 4.6, color: room, power: 9 },
+  // ground floor: the two rooms on the street, television, kitchen, bath, vestibule, lavatory
+  { at: [-2.75, 5.72, -2.25], day: 1, reach: 5, color: room, power: 2.6 }, { at: [2.1, 5.72, -2.55], day: 1, reach: 5, color: room, power: 2.8 }, { at: [1.8, 6.4, -6.5], day: 1, reach: 4.4, color: room, power: 2.2 },
+  { at: [-1.7, 6.35, -6.6], day: 1, reach: 4, color: white, power: 2 }, { at: [-4.1, 6.35, -6.3], day: 1, reach: 3.6, color: room, power: 1.7 }, { at: [4.25, 6.2, -6.1], day: 1, reach: 3.4, color: white, power: 1.4 }, { at: [4.15, 6.4, -8.2], day: 1, reach: 2.6, color: room, power: 0.8 },
+  // first floor: front left and right, the wing at the back, bath, kitchen
+  { at: [-3, 9.2, -2.4], reach: 4.5, color: room, power: 2.8 }, { at: [2.6, 9.2, -2.4], reach: 4.5, color: room, power: 2.8 },
+  { at: [2.6, 8.9, -9.8], reach: 4.3, color: room, power: 2.5 },
   { at: [-1.76, 9.18, -6.31], reach: 3.8, color: room, power: 2 }, { at: [3.97, 9.22, -5.91], reach: 3.7, color: room, power: 1.8 },
   { at: [.65, 8.62, -6.57], reach: 3.2, color: room, power: 1.1 }, { at: [-4.02, 9.18, -6.26], reach: 3.6, color: room, power: 1.8 },
   // under the roof: hall, guest room, bedroom, kitchen, craft room, store

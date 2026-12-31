@@ -91,11 +91,11 @@ uniform sampler2D glassMap; uniform mat4 glassMatrix; uniform vec4 glassAt; unif
 
 /** Which of the grids holds a place, and how far inside the building it is. */
 float roomAt(vec3 p, out int r) {
-  r = 0; vec3 a = p - vec3(-5.03, 6.72, -11.2), b = vec3(5.03, 12.9, -.2) - p; float d;
+  r = 0; vec3 a = p - vec3(-5.03, 3.72, -11.2), b = vec3(5.03, 12.9, -.2) - p; float d;
   if (a.x > 0.0 && a.y > 0.0 && a.z > 0.0 && b.x > 0.0 && b.z > 0.0) {
     d = min(min(a.x, a.z), min(b.x, b.z));
     float roof = 9.83 + min(3.38 - .7333 * (p.z + 4.5), 3.505 + .32 * (p.z + 4.5)) + .12; d = min(d, roof - p.y);
-    if (p.z < -8.8) d = min(d, max(p.z + 8.86, p.x - ${f(ANNEX + 0.15)}));
+    if (p.z < -8.8) d = min(min(d, p.y - 6.72), max(p.z + 8.86, p.x - ${f(ANNEX + 0.15)}));
     return saturate(d * 14.0);
   }
   r = 1; a = p - vec3(-10.29, .9, -3.17); b = vec3(-7.09, 0, 7.97) - p; d = min(min(min(a.x, a.y), min(b.x, b.z)), min(a.z, 3.655 + (p.x + 10.32) * .2569 - p.y));

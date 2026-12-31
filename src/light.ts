@@ -7,8 +7,8 @@ export const CELL = 0.2
 export interface Room { lo: [number, number, number]; n: [number, number, number]; /** first layer in the picture */ from: number }
 const grid = (lo: [number, number, number], hi: [number, number, number]) => ({ lo, n: hi.map((v, i) => Math.round((v - lo[i]) / CELL) + 1) as [number, number, number] })
 const boxes = [
-  // the two floors with the wing behind them; the long building beside the parking
-  grid([-5.1, 6.65, -11.3], [5.3, 12.85, 0.1]),
+  // the three floors with the wing behind the upper two; the long building beside the parking
+  grid([-5.1, 3.65, -11.3], [5.3, 12.85, 0.1]),
   grid([-10.35, 0.95, -3.3], [-7.15, 4.55, 7.9]),
 ]
 /** Their grids lie one behind the other in one picture. */
@@ -17,8 +17,16 @@ export const SIZE: [number, number, number] = [Math.max(...ROOMS.map(r => r.n[0]
 
 /** Panes: across which axis, where, from and to along the other horizontal axis and upwards, and the room they light: x0, z0, x1, z1. */
 export interface Pane { axis: 0 | 2; at: number; a: number; e: number; y0: number; y1: number; room: [number, number, number, number]; floor: number }
-const F1 = 6.78, F2 = 9.83
+const G = 3.78, F1 = 6.78, F2 = 9.83
 export const PANES: Pane[] = [
+  // ground floor: the two rooms on the street, kitchen, television, bath, vestibule and its open door
+  { axis: 2, at: -0.16, a: -3.42, e: -1.42, y0: 5.04, y1: 6.12, room: [-4.95, -4.46, -0.96, 0], floor: G },
+  { axis: 2, at: -0.16, a: 1.42, e: 3.42, y0: 5.04, y1: 6.12, room: [-0.72, -4.64, 4.95, 0], floor: G },
+  { axis: 2, at: -8.84, a: -2.04, e: -0.91, y0: 4.74, y1: 5.97, room: [-3.2, -8.65, -0.17, -4.76], floor: G },
+  { axis: 2, at: -8.84, a: 0.31, e: 0.99, y0: 4.74, y1: 5.97, room: [0.03, -8.65, 3.43, -4.76], floor: G },
+  { axis: 0, at: -5.14, a: -6.84, e: -6.06, y0: 5.19, y1: 5.67, room: [-4.95, -8.65, -3.32, -4.76], floor: G },
+  { axis: 0, at: 5.14, a: -6.84, e: -6.68, y0: 5.04, y1: 5.67, room: [3.55, -7.71, 4.95, -4.76], floor: G },
+  { axis: 0, at: 5.14, a: -6.09, e: -5.21, y0: 3.8, y1: 5.82, room: [3.55, -7.71, 4.95, -4.76], floor: G },
   // first floor: bedroom, lounge, utility, kitchen, bath, back door
   { axis: 2, at: -0.16, a: -3.42, e: -1.42, y0: 7.9, y1: 8.98, room: [-4.95, -4, -0.9, 0], floor: F1 },
   { axis: 0, at: -5.14, a: -2.6, e: -1.8, y0: 8.2, y1: 8.98, room: [-4.95, -4, -0.9, 0], floor: F1 },
@@ -42,6 +50,7 @@ export const PANES: Pane[] = [
  *  they can be seen: x0, z0, x1, z1. */
 export interface Mirror { at: number; side: 1 | -1; a: number; e: number; y0: number; y1: number; from: [number, number, number, number] }
 export const MIRRORS: Mirror[] = [
+  { at: 3.562, side: 1, a: -7.005, e: -6.675, y0: G + 0.804, y1: G + 1.964, from: [3.55, -7.71, 4.95, -4.76] }, // vestibule
   { at: -4.895, side: 1, a: -7.473, e: -6.649, y0: F1 + 1.187, y1: F1 + 2.092, from: [-4.95, -8.65, -0.9, -3.4] }, // bathroom
   { at: 3.752, side: -1, a: -11.02, e: -9.04, y0: F1 + 0.52, y1: F1 + 1.88, from: [1.35, -12.5, 3.75, -6] }, // wardrobe
 ]

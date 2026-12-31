@@ -8,7 +8,7 @@ import { EVEN, FINISH, FULL_VERTEX, OCCLUDE, SHRINK, SPILL, DEPTH_FRAGMENT, DEPT
 
 const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const EXPOSURE = 2.1;
-export const LAMPS = 28;
+export const LAMPS = 32;
 
 async function layers(list, color, aniso, n) {
   const data = new Uint8Array(n * n * 4 * list.length), c = document.createElement('canvas'); c.width = c.height = n;
