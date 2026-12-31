@@ -3,7 +3,7 @@ import { F, MAT, noise, paint, shade, type Paint } from '../geo'
 import { leaf, tuft } from '../nature'
 import { C, across, leafy, woody, mix, type P2, type Plot } from './kit'
 import { shingles } from './rear'
-import { FIRST, LAWN, PAD, STEPS, TIER } from './plan'
+import { FAN, FIRST, LAWN, LEFT, PAD, STEPS, TIER } from './plan'
 
 // The garden behind the house: lawn with its cedar, shop, summer house, the steps in one straight line up the slope and
 // the first terrace on both sides of them.
@@ -53,16 +53,15 @@ export function lawn(p: Plot) {
   // where the grass ends: beds, slabs, planters
   const bed = (x: number, z: number) => { const c = -15.55 - 0.18 * Math.sin(x * 0.9), w = 0.78 * Math.sqrt(Math.max(0, 1 - ((x + 0.3) / 3.1) ** 2)); return Math.abs(z - c) < w }
   const h = (x: number, z: number) => LAWN + 0.012 * Math.sin(x * 1.7) + 0.02 * noise(x, z, 4), worn = (x: number, z: number) => noise(x * 0.55, z * 0.55, 31) + 0.5 * noise(x * 1.5, z * 1.5, 32)
-  p.field(-8.42, -16.92, 9, -13.36, (x, z) => (bed(x, z) ? LAWN - 0.05 : h(x, z)), (x, z) => (worn(x, z) > 0.42 ? paint(MAT.DIRT, 0xa89878) : C.lawn), 0.3)
-  g.quad(C.lawn, -10.3, LAWN - 0.01, -13.3, -8.4, LAWN - 0.01, -13.3, -8.4, LAWN - 0.01, -18.4, -10.3, LAWN - 0.01, -18.4)
+  p.field(LEFT + 0.08, -16.92, 9, -13.36, (x, z) => (bed(x, z) ? LAWN - 0.05 : h(x, z)), (x, z) => (x > -7 && worn(x, z) > 0.42 ? paint(MAT.DIRT, 0xa89878) : C.lawn), 0.3)
   const slab = (x: number, z: number) => (z < -16.38 && x > -2.6) || (x > 2.9 + 0.5 * Math.sin(z * 2.3) && z < -14.9 && x < 8.8)
-  const free = (x: number, z: number) => !bed(x, z) && !slab(x, z) && !(x < -6 && z < -13.95) && !(x < -2.2 && z < -15.3) && !(x < -5 && z > -13.7) && !(x > 8.6)
-  for (let i = 0; i < p.many(26000); i++) { const x = p.span(-8.3, 8.6), z = p.span(-16.8, -13.4); if (!free(x, z)) continue; const w = worn(x, z); if (w > 0.35 && r() < 0.8) continue; tuft(g, r, x, z, p.span(0.025, 0.075) * (w > 0 ? 0.8 : 1.15), h(x, z), p.pick(w > 0.1 ? [0xf4dcac, 0xe8d09c, 0xf0d8b4] : [0xdcd09c, 0xccc490, 0xecdcac, 0xc4c08c]), 5) }
+  const free = (x: number, z: number) => !bed(x, z) && !slab(x, z) && !(x < -6.6 && z < -14.4) && !(x < -2.2 && z < -15.3) && !(x < -5 && x > -8.5 && z > -13.95) && !(x > 8.6)
+  for (let i = 0; i < p.many(26000); i++) { const x = p.span(-9.7, 8.6), z = p.span(-16.8, -13.4); if (!free(x, z)) continue; const w = worn(x, z); if (w > 0.35 && r() < 0.8) continue; tuft(g, r, x, z, p.span(0.025, 0.075) * (w > 0 ? 0.8 : 1.15), h(x, z), p.pick(w > 0.1 ? [0xf4dcac, 0xe8d09c, 0xf0d8b4] : [0xdcd09c, 0xccc490, 0xecdcac, 0xc4c08c]), 5) }
   p.litter(130, () => [p.span(-8, 8), LAWN + 0.02, p.span(-16.3, -13.5)], 0.05)
   // slabs: a strip along the wall, a terrace at the foot of the steps
   p.slabs(-2.7, -16.9, 2.9, -16.4, LAWN + 0.014, 0.5, 0.5, C.slab); p.slabs(2.9, -16.9, 8.75, -14.9, LAWN + 0.014, 0.5, 0.5, C.slab); p.slabs(6.4, -14.9, 8.75, -14.4, LAWN + 0.014, 0.5, 0.5, C.slab, { free: x => x > 7.4 }); p.slabs(6.5, -14.35, 7.5, -13.85, LAWN + 0.014, 0.5, 0.5, C.slab, { free: () => true }); p.slabs(7.5, -13.95, 9.0, -13.45, LAWN + 0.02, 0.5, 0.5, C.slab, { free: () => true })
   for (const [x, z, a] of [[5.55, -14.05, 0.4], [5.1, -14.2, 2.2], [5.45, -14.5, 3.6], [4.75, -14.55, 1.0], [5.85, -14.6, 0.2], [5.25, -14.85, 2.6], [4.3, -14.3, 1.9]]) crescent(p, x, LAWN + 0.012, z, a)
-  for (const [x, z, s] of [[-7.3, -13.95, 0.2], [-6.6, -14.25, 0.2], [-5.6, -14.4, 0.21], [1.95, -13.95, 0.21], [1.7, -14.5, 0.2], [1.95, -15.05, 0.19], [2.35, -15.5, 0.19], [2.75, -15.95, 0.2], [0.6, -13.95, 0.22], [-0.4, -14.3, 0.21]]) treeDisc(p, x, LAWN, z, s)
+  for (const [x, z, s] of [[-6.7, -13.85, 0.2], [-5.9, -14.2, 0.2], [-5.0, -14.45, 0.21], [1.95, -13.95, 0.21], [1.7, -14.5, 0.2], [1.95, -15.05, 0.19], [2.35, -15.5, 0.19], [2.75, -15.95, 0.2], [0.6, -13.95, 0.22], [-0.4, -14.3, 0.21]]) treeDisc(p, x, LAWN, z, s)
   p.slabs(-8.4, -13.95, -7.2, -13.35, LAWN + 0.02, 0.6, 0.6, C.slab, { free: () => true })
 
   // ---- bed of the cedar, a ring of pale stones
@@ -74,21 +73,27 @@ export function lawn(p: Plot) {
   p.stump(-0.8, LAWN, -15.5, 0.85, 0.42, 0xa89c94); p.stump(-0.35, LAWN, -15.25, 0.35, 0.36, 0xb0a49c); p.bush(1.05, LAWN + 0.4, -15.55, 0.58, 0.4, 0.5, { n: 3600, size: 0.055, colours: [0x54683c, 0x647848, 0x748450], core: 0x343f24 })
   p.bush(-0.65, LAWN + 0.16, -14.95, 0.24, 0.16, 0.16, { n: 180, size: 0.08, colours: [0xc4c858, 0xb0bc50] }); p.rocks(5, () => [p.span(0.2, 0.6), LAWN + 0.05, p.span(-15.1, -14.9)], 0.1, 0.17, [C.whiteRock]); p.stems(1.95, LAWN, -15.5, 0.6, 0.12, 10, 0x6c8048); for (const [x, y, c] of [[1.9, 0.62, 0xe8c030], [2.02, 0.54, 0xd04030]]) p.ball(paint(MAT.PLASTER, c), x, LAWN + y, -15.45, 0.04, 8)
 
-  // ---- left: planter of dark sleepers with a fig, wall of the neighbours
-  const ring: P2[] = [[-8.44, -13.95], [-7.4, -13.8], [-6.3, -14.15], [-5.7, -14.8], [-5.7, -15.2], [-8.44, -15.2]], dark = paint(MAT.WOOD, 0x5c4438)
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) p.beam(dark, [ring[i][0], LAWN + 0.08 + j * 0.155, ring[i][1]], [ring[i + 1][0], LAWN + 0.08 + j * 0.155, ring[i + 1][1]], j === 2 ? 0.13 : 0.08, 0.15)
-  p.mass(ring.map((q): P2 => [q[0] * 0.995, q[1] * 1.002]), LAWN - 0.1, LAWN + 0.36, dark, C.litter); g.solid(-8.4, 0, -15.2, -6, LAWN + 0.45, -14.1)
-  bare(p, -7.0, LAWN + 0.3, -14.75, 3.6, { wood: 0xe8e0d8, trunk: 0.05, limbs: 6, spread: 0.85, depth: 4, up: 0.3 }); p.rocks(6, () => [p.span(-8.1, -6.2), LAWN + 0.38, p.span(-14.7, -14.3)], 0.08, 0.15); p.stems(-7.9, LAWN + 0.35, -14.6, 0.7, 0.5, 20, 0x8c6858)
-  for (const [x, y, z] of [[-6.4, 1.25, -14.3], [-6.33, 1.05, -14.25]]) p.g.lathe(paint(MAT.PLASTER, 0xd82c30), x, z, [[0.075, LAWN + y], [0.05, LAWN + y + 0.03], [0.02, LAWN + y + 0.17], [0, LAWN + y + 0.18]], 10)
-  p.pot(C.terracotta, -4.85, LAWN, -14.9, 0.22, 0.38, 1); g.tube(C.terracotta, [-4.85, LAWN, -14.9], [-4.85, LAWN + 0.03, -14.9], 0.2, 0.22, 16)
-  { const plum = paint(MAT.RENDER, 0x8a6660); p.wall([-8.55, -14.6], [-8.55, -18.4], LAWN - 1, LAWN + 1.05, LAWN + 1.05, 0.2, plum); p.cope([[-8.55, LAWN + 1.05, -14.56], [-8.55, LAWN + 1.05, -18.4]], 0.32, 0.06) }
-  { const x = -7.95, z = -13.55; p.stems(x, LAWN, z, 1.3, 0.45, 12, 0x8c5c4c); p.bush(x, LAWN + 0.95, z, 0.45, 0.6, 0.4, { n: 460, size: 0.15, colours: [0x84a058, 0x6c8c4c, 0x98b068, 0xc06050], up: 0.8 }) }
+  // ---- left: planter of dark sleepers with a fig, against the wall of the neighbours
+  const ring: P2[] = [[LEFT + 0.11, -14.5], [-8.6, -14.42], [-7.25, -14.55], [-6.75, -15.2], [LEFT + 0.11, -15.2]], dark = paint(MAT.WOOD, 0x5c4438)
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) p.beam(dark, [ring[i][0], LAWN + 0.08 + j * 0.155, ring[i][1]], [ring[i + 1][0], LAWN + 0.08 + j * 0.155, ring[i + 1][1]], j === 2 ? 0.13 : 0.08, 0.15)
+  p.mass(ring.map((q): P2 => [q[0] * 0.995, q[1] * 1.002]), LAWN - 0.1, LAWN + 0.36, dark, C.litter); g.solid(LEFT, 0, -15.2, -7, LAWN + 0.45, -14.5)
+  bare(p, -8.3, LAWN + 0.3, -14.85, 3.6, { wood: 0xe8e0d8, trunk: 0.05, limbs: 6, spread: 0.85, depth: 4, up: 0.3 }); p.rocks(6, () => [p.span(-9.7, -7.4), LAWN + 0.38, p.span(-15.05, -14.65)], 0.08, 0.15); p.stems(-9.6, LAWN + 0.35, -14.85, 0.7, 0.5, 20, 0x8c6858)
+  for (const [x, y, z] of [[-7.7, 1.25, -14.4], [-7.63, 1.05, -14.35]]) p.g.lathe(paint(MAT.PLASTER, 0xd82c30), x, z, [[0.075, LAWN + y], [0.05, LAWN + y + 0.03], [0.02, LAWN + y + 0.17], [0, LAWN + y + 0.18]], 10)
+  p.pot(C.terracotta, -6.3, LAWN, -14.95, 0.22, 0.38, 1); g.tube(C.terracotta, [-6.3, LAWN, -14.95], [-6.3, LAWN + 0.03, -14.95], 0.2, 0.22, 16)
+  // beyond the wall a fence, a withered climber hanging over both
+  for (const [a, b, h] of [[-18.4, -15.39, PAD], [-21.4, -18.4, FIRST]]) g.box(C.oldConcrete, LEFT - 0.1, LAWN - 1, a, LEFT + 0.1, h + 0.06, b, F.ALL, 0.7); p.fence([LEFT, PAD + 0.06, -15.5], [LEFT, PAD + 0.06, -18.4], 1.8, C.green, { step: 1.45 }); p.fence([LEFT, FIRST + 0.06, -18.45], [LEFT, FIRST + 0.06, -21.35], 1.2, C.green, { step: 1.5 })
+  p.bush(LEFT + 0.22, LAWN + 1.05, -15.0, 0.2, 0.75, 0.5, { n: 420, size: 0.07, colours: [0x9a6248, 0x84503c, 0xb07c5c, 0x6c4434] }); for (let i = 0; i < p.many(26); i++) { const z = p.span(-15.4, -14.6), h = p.span(0.7, 1.7); g.tube(C.twig, [LEFT + 0.14, LAWN + 0.3, z], [LEFT + p.span(0.13, 0.3), LAWN + h, z + p.span(-0.25, 0.25)], 0.005, 0.003, 3, false) }
+  { const x = LEFT + 0.42, z = -13.75; p.stems(x, LAWN, z, 1.3, 0.45, 12, 0x8c5c4c); p.bush(x, LAWN + 0.85, z, 0.3, 0.6, 0.4, { n: 900, size: 0.095, colours: [0x5c8048, 0x4c7040, 0x6c8c50, 0x84a058, 0xa05848], up: 0.8 }) }
   g.lathe(paint(MAT.PLASTER, 0x3c4444), -8.2, -13.2, [[0.1, LAWN + 0.35], [0.17, LAWN + 0.45], [0.18, LAWN + 0.5], [0.14, LAWN + 0.47], [0.02, LAWN + 0.4]], 14)
 
+  // bed along the wall, from the old steps to the planter, edged with half-round palisades
+  p.field(LEFT + 0.09, -14.44, -9.74, -12.92, (x, z) => LAWN + 0.05 + 0.02 * noise(x * 3, z * 3, 6), C.bed, 0.2); p.litter(70, () => [p.span(LEFT + 0.15, -9.8), LAWN + 0.08, p.span(-14.4, -13)], 0.05)
+  for (let z = -13.42; z > -14.44; z -= 0.1) { p.rnd(); const h = LAWN + 0.13 + 0.015 * r(), c = p.vary(C.slab, 0.85, 1.05); g.tube(c, [-9.72, LAWN - 0.1, z], [-9.72, h, z], 0.052, 0.05, 10, true, 0.75) }
   // ---- pad of the shop with its fan of steps
-  g.box(AGG, -8.44, LAWN - 0.4, -18.4, -4.4, PAD - 0.012, -15.2, F.PZ | F.PX, 0.7); g.solid(-8.44, 0, -18.4, -2.9, PAD, -15.9); p.slabs(-8.44, -18.4, -4.4, -15.3, PAD, 0.5, 0.5); p.cope([[-8.44, PAD - 0.05, -15.28], [-4.3, PAD - 0.05, -15.28]], 0.36, 0.08, C.copingDark, 1)
-  for (let i = 0; i < 4; i++) { const y = LAWN + ((i + 1) * (PAD - LAWN)) / 4, e = 0.004 * i /* each stands inside the one below */, A: P2 = [-4.4 + e, -15.42 - i * 0.36], B: P2 = [-1.75 - i * 0.38, FRONT + 0.012 - e], rest: P2[] = [[-2.9 - e, FRONT + 0.01 - e], [-2.9 - e, WALL + e], [-4.4 + e, WALL + e]]; p.rnd(); p.mass([A, B, ...rest], LAWN - 0.1, y - 0.04, C.pinkRiser, C.pinkRiser); p.mass([[A[0], A[1] + 0.02], [B[0] + 0.05, B[1]], ...rest], y - 0.04, y, C.pebble, C.pebble) }
-  shop(p, -7.5, -18.25, -4.95, -15.95, PAD); p.pot(C.white, -4.15, PAD, -17.9, 0.14, 0.26, 1, false); p.beam(C.varnish, [-4.55, PAD, -17.75], [-4.85, PAD + 1.3, -17.85], 0.14, 0.03)
+  const { x0: fx } = FAN
+  g.box(AGG, LEFT + 0.09, LAWN - 0.4, -18.4, fx, PAD - 0.012, -15.2, F.PZ | F.PX, 0.7); g.solid(LEFT, 0, -18.4, fx, PAD, -15.2); g.solid(fx, 0, -18.4, -2.9, PAD, -16.75); p.slabs(LEFT + 0.09, -18.4, fx, -15.3, PAD, 0.5, 0.5); p.cope([[LEFT + 0.12, PAD - 0.05, -15.28], [fx + 0.1, PAD - 0.05, -15.28]], 0.36, 0.08, C.copingDark, 1)
+  for (let i = 0; i < 4; i++) { const y = LAWN + ((i + 1) * (PAD - LAWN)) / 4, e = 0.004 * i /* each stands inside the one below */, A: P2 = [fx + e, FAN.z0 - i * 0.36], B: P2 = [FAN.x1 - i * 0.38, FRONT + 0.012 - e], rest: P2[] = [[-2.9 - e, FRONT + 0.01 - e], [-2.9 - e, WALL + e], [fx + e, WALL + e]]; p.rnd(); p.mass([A, B, ...rest], LAWN - 0.1, y - 0.04, C.pinkRiser, C.pinkRiser); p.mass([[A[0], A[1] + 0.02], [B[0] + 0.05, B[1]], ...rest], y - 0.04, y, C.pebble, C.pebble) }
+  shop(p, -9.2, -18.25, -6.65, -15.95, PAD); p.pot(C.white, -5.85, PAD, -17.9, 0.14, 0.26, 1, false); p.beam(C.varnish, [-6.25, PAD, -17.75], [-6.55, PAD + 1.3, -17.85], 0.14, 0.03)
 }
 
 /** Garden cedar: keep the lower trunk clear beneath the hanging tips. */
@@ -184,7 +189,7 @@ export function tiers(p: Plot) {
   g.solid(-2.9, 0, WALL, x0, TIER, FRONT); g.solid(-10.3, 0, -21.5, x0, FIRST, WALL)
   const left: P2[] = [[-2.86, WALL + 0.06], [-2.86, -17.0], [4.75, -17.0], [5.12, -17.2], [5.3, -17.55], [5.3, WALL + 0.06]]
   low(left, TIER, LAWN - 0.3); p.field(across(left, -1), WALL + 0.06, across(left, 1), -17.0, (x, z) => TIER - 0.09 + 0.03 * noise(x * 2, z * 2, 7), C.bed, 0.3)
-  low([[-8.44, WALL - 0.1], [4.95, WALL - 0.1], [5.3, WALL - 0.4], [5.3, f[0][1] - 0.35]], FIRST + 0.05, LAWN)
+  low([[LEFT + 0.12, WALL - 0.1], [4.95, WALL - 0.1], [5.3, WALL - 0.4], [5.3, f[0][1] - 0.35]], FIRST + 0.05, LAWN)
   p.rocks(p.many(110), () => [p.span(-2.6, 5), TIER - 0.05, p.span(-17.35, -17.12)], 0.035, 0.085, [C.whiteRock, C.whiteRock, C.rock]); p.litter(280, () => [p.span(-2.6, 5.1), TIER - 0.05, p.span(-18.3, -17.1)], 0.05)
   for (const [x, h] of [[-2.1, 0.8], [-0.6, 0.7], [0.5, 0.75], [2.3, 0.55]]) p.stems(x, TIER - 0.1, -17.9, h, 0.45, 26, 0xa87c68); p.hydrangea(-1.3, TIER - 0.1, -17.8, 0.6, 0.4, 16); p.bush(3.3, TIER + 0.1, -17.7, 0.3, 0.16, 0.25, { n: 260, size: 0.05, colours: [0xa8583c, 0x8c6c4c] })
   // right of them, up to the summer house
@@ -207,8 +212,8 @@ export function tiers(p: Plot) {
 export function first(p: Plot) {
   const g = p.g, r = p.r, Y = FIRST, { x0, x1 } = STEPS, z1 = WALL - 0.2, z0 = -21.45
   const y = (x: number, z: number) => Y - 0.02 + 0.03 * noise(x * 1.3, z * 1.3, 11), soil = (x: number, z: number): Paint => (noise(x * 1.2, z * 1.2, 13) > 0.25 ? C.lawn : C.litter)
-  p.field(-8.44, z0, x0 - 0.1, z1, y, soil, 0.35); p.field(x1 + 0.1, z0, 14.2, z1, y, (x, z) => (noise(x, z, 14) > 0.4 ? C.bed : C.litter), 0.35)
-  p.litter(900, () => { const l = r() < 0.55, x = l ? p.span(-8, 5.1) : p.span(7.7, 13.8), z = p.span(z0 + 0.1, z1 - 0.1); return [x, y(x, z), z] }, 0.05); p.rocks(p.many(90), () => { const l = r() < 0.5, x = l ? p.span(-8, 5) : p.span(7.8, 13.6), z = p.span(z0 + 0.2, z1 - 0.2); return [x, y(x, z), z] }, 0.02, 0.06, [C.rock, C.whiteRock])
+  p.field(LEFT + 0.09, z0, x0 - 0.1, z1, y, soil, 0.35); p.field(x1 + 0.1, z0, 14.2, z1, y, (x, z) => (noise(x, z, 14) > 0.4 ? C.bed : C.litter), 0.35)
+  p.litter(900, () => { const l = r() < 0.55, x = l ? p.span(-10, 5.1) : p.span(7.7, 13.8), z = p.span(z0 + 0.1, z1 - 0.1); return [x, y(x, z), z] }, 0.05); p.rocks(p.many(90), () => { const l = r() < 0.5, x = l ? p.span(-8, 5) : p.span(7.8, 13.6), z = p.span(z0 + 0.2, z1 - 0.2); return [x, y(x, z), z] }, 0.02, 0.06, [C.rock, C.whiteRock])
   p.cover(1500, () => { const x = r() < 0.7 ? p.span(-8, 2.5) : p.span(7.8, 13), z = p.span(z0 + 0.1, z1 - 0.1); return noise(x * 1.2, z * 1.2, 13) > 0.15 ? [[x, y(x, z) + 0.01, z], [0, 1, 0]] : null }, 0.04, [0x7c9c50, 0x8cac5c, 0xa0a868])
   // ---- left: path of slabs, yews clipped to balls, cherry laurel along the cages
   for (let x = x0 - 0.45; x > -6.4; x -= 0.46) g.at(x, Y, -20.55 + 0.04 * Math.sin(x * 3), p.span(-0.06, 0.06), () => { const q = p.vary(C.slab, 0.88, 1.03), e = 0.012 * r(); g.box(q, -0.215, -0.03, -0.24, 0.215, 0.03 + e, 0.24, F.NOBOTTOM, 0.7) })

@@ -3,7 +3,7 @@ import { F, MAT, noise, paint, shade } from '../geo'
 import { leaf } from '../nature'
 import { C, across, leafy, mix, smooth, type P2, type Plot } from './kit'
 import { handrail } from './front'
-import { BED, ANNEX, COURT, DAISY, GARAGE, GARAGE_STEPS, HALL, LANDING, LAWN, NICHE, OLD, PATIO, PLANTER, PLOT, TERRACE as T, WORKSHOP, old, slope, veg } from './plan'
+import { BED, ANNEX, COURT, DAISY, GARAGE, GARAGE_STEPS, HALL, LANDING, LAWN, LEFT, NICHE, OLD, PATIO, PLANTER, PLOT, TERRACE as T, WORKSHOP, old, slope, veg } from './plan'
 
 // Left of the house and behind it: old steps along the boundary, the vegetable bed below the lawn, the court with its
 // planter, rock gardens on both sides of it.
@@ -136,9 +136,9 @@ export function left(p: Plot) {
   // ---- old steps, their concrete worn and mossy, between kerbs
   const x0 = OLD.x0, x1 = OLD.x1, worn = paint(MAT.CONCRETE, 0xa89e90), moss = paint(MAT.CONCRETE, 0x90907a), N = 23
   p.flight({ x0, x1, z0: OLD.z0, z1: OLD.z1, y0: OLD.low, y1: LAWN, n: N, riser: worn, tread: worn, tile: 1.2, skirt: 0, nose: 0.01, foot: 2 })
-  g.box(worn, x0, LAWN - 0.6, -14.6, x1, LAWN, OLD.z1 - 0.004, F.PZ | F.PY); g.solid(PLOT.x0, 0, -14.6, x1, LAWN, OLD.z1)
+  g.box(worn, x0, LAWN - 0.6, -13.36, x1, LAWN, OLD.z1 - 0.004, F.PZ | F.PY); g.solid(PLOT.x0, 0, -13.36, x1, LAWN, OLD.z1); p.beam(paint(MAT.WOOD, 0x8c6c58), [x0, LAWN - 0.03, -13.4], [x1 - 0.02, LAWN - 0.03, -13.4], 0.12, 0.13) // a sleeper where the lawn begins
   p.wall([x0 - 0.08, OLD.z0], [x0 - 0.08, OLD.z1], 2, OLD.low + 0.2, LAWN + 0.22, 0.16, worn, moss); p.wall([x1 + 0.09, -9.95], [x1 + 0.09, OLD.z1], 4, old(-9.95) + 0.36, LAWN + 0.3, 0.18, worn, moss)
-  for (const [a, e] of [[x1 + 0.09, -13.5], [x0 - 0.08, -14.6]]) p.wall([a, OLD.z1], [a, e], LAWN - 1, LAWN + (a > -9 ? 0.3 : 0.22), LAWN + (a > -9 ? 0.3 : 0.22), 0.16, worn, moss)
+  for (const [a, e, h] of [[x1 + 0.09, -13.5, 0.3], [x0 - 0.08, -13.36, 0.22]]) p.wall([a, OLD.z1], [a, e], LAWN - 1, LAWN + h, LAWN + h, 0.16, worn, moss)
   const step = (z: number) => OLD.low + Math.ceil((old(z) - OLD.low) / ((LAWN - OLD.low) / N) - 0.02) * ((LAWN - OLD.low) / N)
   p.cover(1100, () => { const z = p.span(-12.9, -6.6), s = r() < 0.4 ? x0 + 0.02 : r() < 0.6 ? x1 - 0.02 : p.span(x0, x1); return [[s + p.span(-0.05, 0.05), step(z) + 0.004, z], [0, 1, 0]] }, 0.026, [0x7c8c44, 0x8c9c50, 0x6c7c3c])
   p.litter(260, () => { const z = p.span(-12.9, -6.5), x = r() < 0.6 ? x1 - 0.4 * r() ** 2 : p.span(x0, x1); return [x, step(z), z] }, 0.05)
@@ -146,11 +146,11 @@ export function left(p: Plot) {
   const rail = (z: number) => old(z) + 0.92; p.beam(C.steel, [x1 - 0.06, rail(-6.7), -6.7], [x1 - 0.06, rail(-11.2), -11.2], 0.05, 0.1); for (const z of [-6.95, -9, -11]) p.beam(paint(MAT.METAL, 0x5c3428), [x1 - 0.06, old(z) - 0.1, z + 0.14], [x1 - 0.06, rail(z) - 0.04, z], 0.035, 0.035); p.beam(paint(MAT.METAL, 0x5c3428), [x1 - 0.06, old(-7) + 0.45, -7], [x1 - 0.06, old(-11) + 0.45, -11], 0.03, 0.03)
   // ---- boundary on the left: strip of moss, fence with ceramic finials, wall with a pale coping
   const strip = (x: number, z: number) => old(z) + 0.12 + 0.04 * noise(x * 3, z * 2, 5)
-  p.field(PLOT.x0, -14.6, x0 - 0.15, OLD.z0, strip, C.lawn, 0.3)
+  p.field(PLOT.x0, -12.94, x0 - 0.15, OLD.z0, strip, C.lawn, 0.3)
   p.cover(900, () => { const x = p.span(-10.3, -9.9), z = p.span(-12.5, -6.7); return [[x, strip(x, z), z], [0, 1, 0]] }, 0.035, [0x7ca04c, 0x8cb058, 0x6c9044])
   p.fence([-10.3, old(-11.6) + 0.15, -11.6], [-10.3, OLD.low + 0.1, -5.2], 1.2, C.green, { step: 1.9, caps: [paint(MAT.PLASTER, 0xe0c8a4), paint(MAT.PLASTER, 0xc89068), paint(MAT.PLASTER, 0xb8c0b0)] }); p.fence([-10.3, y, -5.2], [-10.3, y, E], 1.2, C.green, { step: 1.9, first: 1 })
-  p.wall([-10.32, -11.6], [-10.32, -14.75], 4, LAWN + 0.55, LAWN + 0.8, 0.2, PLUM); p.cope([[-10.32, LAWN + 0.55, -11.56], [-10.32, LAWN + 0.8, -14.8]], 0.32, 0.06)
-  { const x = -10.32, z = -12.4, b = LAWN + 0.67, c = paint(MAT.PLASTER, 0xa8b0c0); g.lathe(c, x, z, [[0.07, b], [0.09, b + 0.06], [0.06, b + 0.16], [0.075, b + 0.24], [0.05, b + 0.31], [0, b + 0.33]], 12); p.ball(c, x, b + 0.36, z, 0.05, 10) }
+  const high = LAWN + 0.95; p.wall([LEFT, -11.6], [LEFT, -15.4], 4, high, high, 0.2, PLUM); p.cope([[LEFT, high, -11.56], [LEFT, high, -15.44]], 0.32, 0.06)
+  { const x = LEFT, z = -12.4, b = high + 0.055, c = paint(MAT.PLASTER, 0xa8b0c0); g.lathe(c, x, z, [[0.07, b], [0.09, b + 0.06], [0.06, b + 0.16], [0.075, b + 0.24], [0.05, b + 0.31], [0, b + 0.33]], 12); p.ball(c, x, b + 0.36, z, 0.05, 10) }
 }
 
 /** Low evergreen spilling over the coping beside the old steps. */

@@ -1,7 +1,7 @@
 import type { Vec3 } from '../../contracts'
 import { F, MAT, noise, paint, shade } from '../geo'
 import { C, mix, smooth, type Plot } from './kit'
-import { BEDS, CAGE, DAISY, FIRST, GARAGE_STEPS, LAWN, PAD, PATIO, TOP, hill, land, right } from './plan'
+import { BEDS, CAGE, DAISY, FIRST, GARAGE_STEPS, LAWN, PATIO, TOP, hill, land, right } from './plan'
 
 /** Left of the boundary: the neighbours' pavilion with curtains above a wall of logs, their red-roofed house, vines. */
 export function west(p: Plot) {
@@ -60,7 +60,7 @@ export function fill(p: Plot) {
   strip(-14.2, 2.5, right0, 14.42, (x, z) => mix(1.86, land(x, z), smooth(2.3, 0.4, z)) + 0.04 * noise(x, z, 3))
   strip(-18.5, -14.2, () => 8.6, 14.42, (x, z) => mix(LAWN - 0.04, land(x, z), smooth(12.4, 14.4, x)))
   strip(-25.4, -18.5, () => 12.5, 14.42, (x, z) => mix(z > -21.5 ? FIRST - 0.04 : 10.83, land(x, z), smooth(12.9, 14.4, x)))
-  strip(-30.9, -14.5, () => -10.42, -8.35, (x, z) => mix(land(x, z), z > -18.4 ? PAD - 0.05 : z > -21.4 ? FIRST - 0.05 : CAGE - 0.1, smooth(-10.3, -9.2, x)))
+  strip(-30.9, -21.4, () => -10.42, -8.35, (x, z) => mix(land(x, z), CAGE - 0.1, smooth(-10.3, -9.2, x)))
   strip(-30.6, -25.35, () => 13.5, 14.42, (x, z) => mix(hill(x, z), land(x, z), smooth(13.4, 14.4, x)) - 0.02)
   const flat = (x0: number, z0: number, x1: number, z1: number, y0: number, y1 = y0, c = C.litter) => g.quad(c, x0, y0, z1, x1, y0, z1, x1, y1, z0, x0, y1, z0, 0.6)
   // Leave the descent to the garage open all the way to the door.

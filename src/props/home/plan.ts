@@ -58,6 +58,11 @@ export function garageSteps(z: number, ramp = false) {
   const down = ramp ? step + 0.5 : Math.floor(step) + 1
   return PATIO + (low - PATIO) * Math.max(0, Math.min(1, down / n))
 }
+/** The boundary on the left: one straight wall from the old steps past the fig to the pad of the shop, a fence from there. */
+export const LEFT = -10.32
+/** Fan of steps up to the pad: x of its left and right end, z of its foot there. */
+export const FAN = { x0: -6.1, z0: -15.42, x1: -1.75, z1: -16.9 }
+export const fan = (x: number) => FAN.z0 + ((FAN.z1 - FAN.z0) * (x - FAN.x0)) / (FAN.x1 - FAN.x0)
 /** The old steps from the lawn down along the left boundary. */
 export const OLD = { x0: -9.7, x1: -8.55, z0: -6.6, z1: -12.9, low: PATIO }
 export const old = (z: number) => (z > OLD.z0 ? OLD.low : z < OLD.z1 ? LAWN : OLD.low + ((LAWN - OLD.low) * (OLD.z0 - z)) / (OLD.z0 - OLD.z1))
@@ -128,9 +133,9 @@ export function ground(x: number, z: number): number {
     if (z > BED.z1) return x < -5.3 ? slope(x, z) : BED.path
     return veg(x, z)
   }
-  if (x < OLD.x1 && z > -14.6) return old(z)
+  if (x < OLD.x1 && z > -13.36) return old(z)
   if (z > -13.3 && x > ANNEX - 1 && x < 6.3) return x > PLANTER.x0 && x < PLANTER.x1 && z < -12.35 ? COURT + 0.8 : z < -12.3 ? COURT + ((LAWN - COURT) * (-12.3 - z)) : COURT
-  if (z > -18.4) return (x < -4.4 && z < -15.2) || (x < -2.9 && z < -16.6) ? PAD : z < -16.9 && x > -2.9 && (x < STEPS.x0 || x > STEPS.x1) ? TIER - 0.14 : z < -16.9 && x > STEPS.x0 && x < STEPS.x1 ? stairs(z) : LAWN
+  if (z > -18.4) return (x < FAN.x0 && z < -15.2) || (x < -2.9 && z < -16.6) ? PAD : z < -16.9 && x > -2.9 && (x < STEPS.x0 || x > STEPS.x1) ? TIER - 0.14 : z < -16.9 && x > STEPS.x0 && x < STEPS.x1 ? stairs(z) : LAWN
   if (z < -35.6 && x < 7.9) { const k = Math.max(smooth(-43, -45, z), smooth(-8.5, -10.4, x)); return (TOP + 1.2 * smooth(-39.6, -44, z)) * (1 - k) + land(x, z) * k }
   if (x > STEPS.x0 && x < STEPS.x1) return stairs(z)
   if (z > -21.5) return x > 13 ? land(x, z) : FIRST

@@ -7,7 +7,7 @@ import { ENTRANCE, FRONT, REAR, SIDE } from '../props/home/ground/plan'
 import { secondFloor } from '../props/home/upstairs'
 import { STORE, headroom, storeDoor } from '../props/home/upstairs/plan'
 import { GATE } from '../props/home/front'
-import { ANNEX, COURT, ENTRY, FIRST, GARAGE, GARAGE_STEPS, HALL, LANDING, LAWN, NICHE, OLD, PATIO, PLANTER, SKEW, STEPS, TERRACE, TOP, WORKSHOP, garageSteps, old, right, stairs } from '../props/home/plan'
+import { ANNEX, COURT, ENTRY, FAN, FIRST, GARAGE, GARAGE_STEPS, HALL, LANDING, LAWN, NICHE, OLD, PATIO, PLANTER, SKEW, STEPS, TERRACE, TOP, WORKSHOP, fan, garageSteps, old, right, stairs } from '../props/home/plan'
 
 const ramp = (z: number, from: number, to: number, low: number, high: number) => low + (high - low) * clamp((z - from) / (to - from), 0, 1)
 
@@ -99,11 +99,14 @@ export function floor(x: number, z: number, from = 0) {
     return ramp(z, -12.36, -13.42, COURT, LAWN)
   }
   // Lawn and old steps descending to the patio behind the garage.
-  if (x > OLD.x0 + 0.2 && x < OLD.x1 - 0.2 && z < OLD.z0 && z > -14.45) return old(z)
+  if (x > OLD.x0 + 0.2 && x < OLD.x1 - 0.2 && z < OLD.z0 && z > -14.3) return old(z)
   if (x > -9.5 && x < -6.65 && z >= OLD.z0 && z < -6) return PATIO
   if (x > GARAGE_STEPS.x0 + 0.22 && x < GARAGE_STEPS.x1 - 0.22 && z >= -6 && z <= HALL.back + 0.25) return garageSteps(z, true)
   if (z <= -13.42 && z > STEPS.f[0][0] && x > -9.5 && x < 8.4) {
-    if (x < -4.5 && (z < -14.9 || z > -13.87)) return null
+    // the planter of the fig, the fan of steps to the shop, the rockery
+    if (x < -6 && z < (x < -7 ? -14.3 : -14.6)) return null
+    if (x < FAN.x1 && z < fan(x) + 0.2) return null
+    if (x < -4.5 && z > -13.87) return null
     if (x > 6.08 && z > -14.25) return null
     if (x > PLANTER.x0 - 0.23 && x < PLANTER.x1 + 0.23 && z > -14.21) return null
     if (Math.hypot(x + 1.85, z + 15.6) < 0.5) return null
