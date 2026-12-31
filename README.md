@@ -24,7 +24,7 @@ This installs what is needed and opens the page. It needs [Node.js](https://node
 | Charges, C | show where the charges sit until they go off, through the walls. Once all have gone off it returns to the start and pauses |
 | Smoke, D | toggle the smoke |
 | Recorder, R | make a film with a flying camera, see below |
-| M, H, F | sound, hide the controls, full screen |
+| M, H, F | sound, hide the controls, full screen; in the recorder F shows the film alone on the full screen |
 
 In Orange House, choose **Walk** at the top to start on the street, or select **Garden** first to start on the lawn. **Patterns**, **Charges** and **Smoke** stay at the bottom right while walking, without their keys. The timeline stays available. From the street you can walk through the gate, up the steps, along the front of the house and down the passage beside the garage to the mosaic. There the white door leads into the pottery workshop, and the open steps lead up to the back patio. Both ways are open at any point in the recording. **Workshop** among the views starts inside. Choose **Back door** then **Walk** to enter the first floor from the garden, or **First floor** then **Walk** to start by the living room fireplace. The stairs lead on up to the rooms under the roof; **Second floor** then **Walk** starts at the top of them. The paths follow the original terrain even after the house falls.
 

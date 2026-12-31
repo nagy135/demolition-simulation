@@ -114,6 +114,12 @@ export class UI {
   private scrubbing = false
   private resume = false
   private clean = false
+  private full = this.button('icon', 'Full screen (F)', () => this.fullscreen(), ICON.full)
+  /** the recorder's own: nothing but the picture of its film */
+  private zooms = this.button('zoom', 'Film in full screen (F)', () => this.zoom(!this.zoomed), ICON.full + '<span>Full screen</span>')
+  private zoomed = false
+  /** the window filled the screen before the film did */
+  private wide = false
   private idle = 0
   private recording = false
 
@@ -139,19 +145,21 @@ export class UI {
     this.sound = this.button('icon', 'Sound (M)', () => this.mute())
     this.sound.setAttribute('aria-label', 'Sound')
     const hide = this.button('icon', 'Hide the controls (H)', () => this.hide(true), ICON.hide)
-    const full = this.button('icon', 'Full screen (F)', () => this.fullscreen(), ICON.full)
-    full.hidden = !document.fullscreenEnabled
+    this.full.hidden = !document.fullscreenEnabled
     document.addEventListener('fullscreenchange', () => {
-      full.innerHTML = document.fullscreenElement ? ICON.unfull : ICON.full
-      label(full, document.fullscreenElement ? 'Leave full screen (F)' : 'Full screen (F)')
+      this.full.innerHTML = document.fullscreenElement ? ICON.unfull : ICON.full
+      this.nameFull()
+      // the browser takes the Escape key for itself
+      if (!document.fullscreenElement) this.zoom(false)
     })
+    film?.box.append(this.zooms)
     this.dust = this.button('icon dust', 'Smoke (D)', () => this.actions.dust(!this.at.dust), ICON.dust)
     this.charges = this.button('icon charges', 'Show charges (C)', () => this.actions.charges(!this.at.charges), ICON.charges)
     this.patterns = this.button('icon patterns', 'Patterns: ways to bring it down', () => this.menu.toggle(), ICON.patterns)
     this.menu = new Menu(this.patterns, 'Patterns', 'patterns', id => this.actions.pattern(id))
     const shows = el('div', 'shows', { role: 'group', 'aria-label': 'Show' }, this.menu.box, this.patterns, this.charges, this.dust)
     this.patterns.hidden = true
-    const tools = el('div', 'tools', {}, this.sound, hide, full)
+    const tools = el('div', 'tools', {}, this.sound, hide, this.full)
 
     this.play = this.button('icon play', '', () => this.toggle())
     this.line.append(this.trace, el('div', 'rail'), this.ready, this.played, this.note, this.head)
@@ -179,6 +187,7 @@ export class UI {
   /** While a film is being written there is nothing to do but wait for it, or stop it. */
   setRecording(on: boolean) {
     this.menu.unfold(false)
+    this.zoom(false)
     this.hide(false)
     for (const e of [this.box.querySelector('.top')!, ...this.box.querySelector('.deck')!.children]) if (e !== this.film?.box) (e as HTMLElement).inert = on
     this.recording = on
@@ -271,6 +280,7 @@ export class UI {
     if (this.play.title !== face) {
       this.play.innerHTML = playing ? ICON.pause : ICON.play
       label(this.play, face)
+      this.nameFull()
     }
     if (n.speed !== o.speed) SPEEDS.forEach(([x], i) => this.speeds[i].setAttribute('aria-pressed', String(Math.abs(x - n.speed) < 1e-3)))
     if (n.sound !== o.sound || !this.sound.firstChild) {
@@ -292,6 +302,7 @@ export class UI {
 
   fail(message: string) {
     this.box.classList.add('failed')
+    this.zoom(false)
     this.hide(false)
     this.box.querySelector('.fail')?.remove()
     const reload = this.button('', '', () => location.reload())
@@ -354,12 +365,33 @@ export class UI {
   private rest() {
     clearTimeout(this.idle)
     document.documentElement.classList.remove('ui-still')
-    if (this.clean) this.idle = window.setTimeout(() => document.documentElement.classList.add('ui-still'), 1200)
+    if (this.clean || this.zoomed) this.idle = window.setTimeout(() => document.documentElement.classList.add('ui-still'), 1200)
   }
 
   private fullscreen() {
     if (document.fullscreenElement) document.exitFullscreen()
     else document.documentElement.requestFullscreen?.().catch(() => {})
+  }
+
+  /** With the recorder open the key belongs to its film. */
+  private nameFull() {
+    label(this.full, (document.fullscreenElement ? 'Leave full screen' : 'Full screen') + (this.film?.on ? ' with the controls' : ' (F)'))
+  }
+
+  /** The film alone on the whole screen: a click or the space bar plays it, Escape or F leads back. */
+  private zoom(on: boolean) {
+    if (on === this.zoomed || (on && !this.film?.on)) return
+    this.zoomed = on
+    document.body.classList.toggle('zoomed', on)
+    this.zooms.innerHTML = (on ? ICON.unfull : ICON.full) + '<span>Full screen</span>'
+    label(this.zooms, on ? 'Back to the recorder (F)' : 'Film in full screen (F)')
+    this.zooms.blur()
+    this.rest()
+    if (on) {
+      this.wide = !!document.fullscreenElement
+      // where the browser has no full screen the film still fills the window
+      if (!this.wide) document.documentElement.requestFullscreen?.().then(() => { if (!this.zoomed) void document.exitFullscreen() }, () => {})
+    } else if (!this.wide && document.fullscreenElement) void document.exitFullscreen()
   }
 
   private listen() {
@@ -394,7 +426,7 @@ export class UI {
     const outside = (e: Event) => !this.box.contains(e.target as Node) && !document.body.classList.contains('walking')
     window.addEventListener('pointerdown', e => (from = outside(e) ? [e.clientX, e.clientY] : null), true)
     window.addEventListener('pointermove', e => {
-      if (this.clean) this.rest()
+      if (this.clean || this.zoomed) this.rest()
       if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 4) {
         from = null
         this.markView(null)
@@ -404,6 +436,7 @@ export class UI {
       if (from && this.clean) this.hide(false)
       from = null
     }, true)
+    window.addEventListener('click', e => { if (this.zoomed && outside(e)) this.film!.toggle() })
     window.addEventListener('wheel', e => outside(e) && this.markView(null), { capture: true, passive: true })
   }
 
@@ -412,6 +445,15 @@ export class UI {
     const t = e.target as HTMLElement
     if (t.closest?.('input, textarea, select, [contenteditable]')) return
     const button = !!t.closest?.('button')
+    if (this.zoomed) { // what else the keys do could not be seen
+      const k = e.key.toLowerCase()
+      if (e.repeat || !['f', 'escape', ' ', 'm'].includes(k)) return
+      if (k === ' ') this.film!.toggle()
+      else if (k === 'm') this.mute()
+      else this.zoom(false)
+      e.preventDefault()
+      return
+    }
     const frame = Math.round(this.at.time * FPS)
     const step = (n: number) => {
       if (this.at.playing) this.run(false)
@@ -440,7 +482,7 @@ export class UI {
     else if (k === 'm') this.mute()
     else if (k === 'd') this.actions.dust(!this.at.dust)
     else if (k === 'c') { if (!this.charges.hidden) this.actions.charges(!this.at.charges) }
-    else if (k === 'f') this.fullscreen()
+    else if (k === 'f') { if (this.film?.on) this.zoom(true); else this.fullscreen() }
     else if (k === 'r' && this.film) this.film.open(!this.film.on)
     else if (this.film?.key(k)) {}
     else return
