@@ -434,8 +434,8 @@ function sinkRun(f: Flat, top: Paint, cream: Paint) {
       z0 = -8.32,
       z1 = -7.985
     for (const z of [z0, z1 - 0.018]) g.box(wenge, x0, 1.58, z, x1, 2.37, z + 0.018)
-    for (const y of [1.58, 1.965, 2.352]) g.box(wenge, x0, y, z0, x1, y + 0.018, z1)
-    g.box(shade(wenge, 0.6), x0, 1.58, z0, x0 + 0.01, 2.37, z1)
+    for (const y of [1.581, 1.965, 2.351]) g.box(wenge, x0 + 0.001, y, z0 + 0.001, x1 - 0.001, y + 0.018, z1 - 0.001)
+    g.box(shade(wenge, 0.6), x0 + 0.0015, 1.581, z0 + 0.002, x0 + 0.01, 2.369, z1 - 0.002)
     for (let i = 0, z = z0 + 0.024; i < 9; i++) {
       const w = 0.018 + ((i * 7) % 5) * 0.004,
         h = 0.2 + ((i * 5) % 7) * 0.012
@@ -614,7 +614,7 @@ function dining(f: Flat) {
       g.box(bar, a, y, -7.488, b, y + 0.032, -7.441)
     // the door to the space below the stairs
     for (const x of [-0.875, 0.0]) g.box(wenge, x - 0.03, 0, -7.49, x + 0.03, 2.1, -7.446)
-    g.box(wenge, -0.905, 2.04, -7.49, 0.03, 2.1, -7.446)
+    g.box(wenge, -0.906, 2.04, -7.49, 0.031, 2.101, -7.445)
     g.at(-0.028, 0, -7.462, Math.PI, () => leaf(g, wenge, 0.815, 2.035, wenge, [-1]))
     picture(g)
     // the lamp hangs in two black frames, an ornament of cones below each

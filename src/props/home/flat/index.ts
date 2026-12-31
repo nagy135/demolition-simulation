@@ -2,6 +2,7 @@ import { X, Y, Z, type Mason, type Rect } from '../../../build/mason'
 import { type Vec3 } from '../../../contracts'
 import { F, MAT, paint } from '../../geo'
 import { ATTIC, Flat, HEIGHT, flooring, LEVEL, stair, chalk, glow, half, ivory, oak, plain, steel, stoneware, walnut, wenge, wood } from './kit'
+import { ANNEX } from '../plan'
 import { entrance } from './entrance'
 import { kitchen, bathroom } from './kitchen'
 import { bedroom, lounge } from './living'
@@ -55,8 +56,8 @@ function partitions(f: Flat) {
       else f.block(at - 0.06, start, at + 0.06, end)
       const mid = (start + end) / 2
       f.trim(across ? mid : at, 0.05, across ? at : mid, g => {
-        if (across) g.box(wenge, start, 0, at - 0.074, end, 0.07, at + 0.074)
-        else g.box(wenge, at - 0.074, 0, start, at + 0.074, 0.07, end)
+        if (across) g.box(wenge, start - 0.001, 0, at - 0.074, end + 0.001, 0.07, at + 0.074)
+        else g.box(wenge, at - 0.074, 0, start - 0.001, at + 0.074, 0.07, end + 0.001)
       })
     }
     for (const [l, y, r] of holes) {
@@ -95,7 +96,7 @@ function partitions(f: Flat) {
       g.at(x, 0, z, yaw, () => {
         const d = x === -0.84 ? 0.14 : z < -8 ? 0.06 : 0.08
         for (const u of [-w / 2, w / 2]) g.box(wenge, u - 0.036, 0, -d, u + 0.036, 2.16, d)
-        g.box(wenge, -w / 2, 2.065, -d, w / 2, 2.155, d)
+        g.box(wenge, -w / 2 - 0.037, 2.065, -d - 0.001, w / 2 + 0.037, 2.162, d + 0.001)
         if (z > -8) g.box(steel, -w / 2, 0, -0.02, w / 2, 0.004, 0.02)
       })
     )
@@ -116,7 +117,7 @@ function finishes(f: Flat) {
       area(-0.84, 4.95, -4, -0.35, -0.005, 1.24, 0.154, true, 0x996c50),
       area(-4.95, -3.1, -8.65, -4, -0.005, 0.33, 0.33, false, 0xf3ddbd),
       area(-3.1, 4.95, -8.65, -4, -0.005, 0.62, 0.62, false, 0xf0f0eb),
-      area(0.2, 5.05, -11.05, -8.65, -0.005, 0.62, 0.62, false, 0xf0f0eb),
+      area(ANNEX + 0.25, 5.05, -11.05, -8.65, -0.005, 0.62, 0.62, false, 0xf0f0eb),
     ],
     (x, z) => Math.min(4.95 - Math.abs(x), -0.35 - z, z + 11.05)
   )
@@ -127,7 +128,7 @@ function finishes(f: Flat) {
     [-4.02, -5.06],
     [-4.02, -7.3],
     [4, -6],
-    [1.51, -10.03],
+    [2.55, -10.03],
     [-2.63, -2.28],
   ]) {
     f.trim(x, 2.8, z, g => {

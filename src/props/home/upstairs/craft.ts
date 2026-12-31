@@ -209,7 +209,7 @@ export function craft(f: Flat) {
   on(f, 3.86, 1.72, BACK, 0, g => {
     clock(g, 0.16, plain(0xddd3c0), wenge)
     for (let i = 0; i < 10; i++)
-      dab(g, plain([0x9b7f63, 0xb4a78c, 0x6d7f6a][i % 3]), Math.cos(i * 2.4) * 0.05, Math.sin(i * 2.4) * 0.05, 0.02, 0.014, i, 0.0203)
+      dab(g, plain([0x9b7f63, 0xb4a78c, 0x6d7f6a][i % 3]), Math.cos(i * 2.4) * 0.05, Math.sin(i * 2.4) * 0.05, 0.02, 0.014, i, 0.0203 + i * 0.0001)
   })
   corner(f)
   desk(f)

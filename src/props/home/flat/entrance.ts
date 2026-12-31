@@ -30,6 +30,7 @@ import {
   walnut,
   wenge,
 } from './kit'
+import { ANNEX } from '../plan'
 
 export function entrance(f: Flat) {
   vestibule(f)
@@ -49,7 +50,7 @@ export function entrance(f: Flat) {
     g.box(wenge, 2.91, 0, -8.54, 2.99, 2.12, -7.63)
     g.tube(steel, [2.83, 1, -7.77], [2.93, 1, -7.77], 0.018)
     g.tube(steel, [2.83, 1, -7.77], [2.83, 1, -7.9], 0.014)
-    g.box(chalk, 2.93, 0.03, -7.06, 3.05, 2.64, -6.45)
+    g.box(chalk, 2.932, 0.03, -7.06, 3.048, 2.64, -6.45)
     for (let i = 0; i < 13; i++)
       for (let j = 0; j < 3; j++) {
         const y = 0.065 + 0.196 * i,
@@ -57,16 +58,15 @@ export function entrance(f: Flat) {
         g.soft(enamel((i + j) % 3 ? 0xc4e2e4 : 0xa2c8ce), 2.921, y, z, 3.057, y + 0.187, z + 0.178, 0.014, 0.63)
         g.box(glass, 2.913, y + 0.013, z + 0.013, 3.065, y + 0.166, z + 0.165)
       }
-    g.box(wenge, 2.18, 0, -5.43, 3.02, 2.05, -5.39)
-    g.tube(steel, [2.26, 0.98, -5.49], [2.26, 0.98, -5.32], 0.018)
-    g.tube(steel, [2.26, 0.98, -5.49], [2.4, 0.98, -5.49], 0.013)
+    // it opens into the utility room, so that nothing stands between the back door and the living room
+    g.at(3.055, 0, -5.42, 0, () => leaf(g, wenge, 0.86, 2.05))
   })
-  f.block(2.16, -5.45, 3.05, -5.37)
+  f.block(3.05, -5.45, 3.93, -5.39)
   // Monitor cabinet, stone pier, dog's bed
   f.trim(2.97, 1, -4.95, g => {
     g.box(oak, 2.71, 0.26, -5.29, 2.94, 1.04, -4.51)
-    for (const z of [-5.29, -4.55]) g.box(oak, 2.71, 0.99, z, 2.94, 2.22, z + 0.04)
-    for (const y of [1.32, 1.62, 2.19]) g.box(oak, 2.71, y, -5.29, 2.94, y + 0.035, -4.51)
+    for (const z of [-5.29, -4.55]) g.box(oak, 2.7095, 1.0405, z, 2.9405, 2.22, z + 0.04)
+    for (const y of [1.32, 1.62, 2.184]) g.box(oak, 2.711, y, -5.289, 2.939, y + 0.035, -4.511)
     g.box(black, 2.712, 1.655, -5.26, 2.93, 2.18, -4.54)
     for (let i = 0; i < 4; i++) {
       const z = -5.23 + (i % 2) * 0.34,
@@ -91,11 +91,12 @@ export function entrance(f: Flat) {
 }
 
 function vestibule(f: Flat) {
-  const N = -9.003 // face of the wall towards the hall
+  const N = -9.003, // face of the wall towards the hall
+    IN = ANNEX + 0.25 // face of the wall beside the entry
   // Brick doorway straight ahead of the one to the hall. Narrow fixed light and a wider glazed door that stands open.
   f.trim(2.55, 0.95, -11.1, g => {
     g.at(1.32, -0.055, 0, 0, () => {
-      const frame = paint(MAT.GRAIN_Y, 0x7a4026)
+      const frame = paint(MAT.GRAIN_Y, 0x4a2b1f)
       g.box(steel, 0.58, 0, -11.15, 1.88, 0.03, -11.03)
       g.box(frame, 0.58, 2.18, -11.14, 1.88, 2.25, -11.04)
       for (const x of [0.61, 1.5, 1.85]) g.box(frame, x - 0.03, 0.03, -11.14, x + 0.03, 2.2, -11.04)
@@ -145,7 +146,7 @@ function vestibule(f: Flat) {
     for (const z of [-11.04, -9.045]) g.box(oak, 3.72, 0, z, 3.82, 2.53, z + 0.025)
     for (let i = 0; i < 3; i++) {
       const z = -11.015 + i * 0.657
-      g.box(oak, 3.76, 0.025, z, 3.8, 2.46, z + 0.655)
+      g.box(oak, 3.76, 0.026, z + 0.001, 3.8, 2.459, z + 0.654)
       g.box(metal(0xf2f6f6), 3.752, 0.52, z + 0.02, 3.77, 1.88, z + 0.635)
       for (const y of [0.51, 1.87]) g.box(steel, 3.75, y, z + 0.02, 3.77, y + 0.014, z + 0.635)
       for (const a of [z, z + 0.635]) g.box(steel, 3.742, 0.025, a, 3.775, 2.46, a + 0.02)
@@ -274,7 +275,7 @@ function vestibule(f: Flat) {
     ball(g, glow, 3.54, 1.065, -11.034, 0.008)
   })
   // Radiator and two oak boxes with what was thrown into them
-  f.trim(0.24, 0.87, -9.69, g => {
+  f.trim(IN + 0.04, 0.87, -9.69, g => g.at(IN - 0.2, 0, 0, 0, () => {
     radiator(g, 0.34, -9.72, half, 1)
     for (const y of [1.14, 1.75]) {
       const [a, b, h, t] = [-10.07, -9.42, 0.46, 0.022]
@@ -294,25 +295,25 @@ function vestibule(f: Flat) {
     // brush on the lower box
     g.soft(enamel(0x2a86c0), 0.34, 1.6, -9.98, 0.37, 1.62, -9.83, 0.008)
     g.soft(black, 0.325, 1.6, -9.83, 0.385, 1.635, -9.71, 0.012)
-  })
+  }))
   // the door to the hall stands open into the room, clear of the radiator
+  const SWING = 1.32
   f.trim(1.96, 1, -9.05, g => {
-    g.at(1.965, 0, -9.035, Math.PI - 0.72, () => leaf(g, cherry, 0.87, 2.055, wenge))
+    g.at(1.965, 0, -9.035, Math.PI - SWING, () => leaf(g, cherry, 0.87, 2.055, wenge))
     // Plaster around the opening through what used to be the outer wall.
-    g.box(chalk, 0.2, 0, -9.017, 1.2, 2.81, -9)
     g.box(chalk, 2.9, 0, -9.017, 5.05, 2.81, -9)
-    g.box(chalk, 1.2, 2.1, -9.017, 2.9, 2.81, -9)
+    g.box(chalk, IN, 2.1, -9.017, 2.9, 2.81, -9)
     g.box(chalk, 1.2, 0, -9.016, 1.9615, 2.095, -8.55)
     for (const [a, b] of [
-      [0.2, 1.925],
+      [IN, 1.925],
       [2.935, 3.7],
     ])
       g.box(chalk, a, 0, -9.027, b, 0.07, -9.015)
   })
   for (let i = 0; i < 5; i++) {
     const t = 0.1 + i * 0.18,
-      x = 1.965 - t * Math.cos(0.72),
-      z = -9.035 - t * Math.sin(0.72)
+      x = 1.965 - t * Math.cos(SWING),
+      z = -9.035 - t * Math.sin(SWING)
     f.block(x - 0.08, z - 0.08, x + 0.08, z + 0.08)
   }
   f.block(1.2, -9.05, 1.96, -8.54)
@@ -328,8 +329,8 @@ function vestibule(f: Flat) {
         g.tube(tones[(i * 3) % 6], [x, 0.005, z], [x + s * 0.045, 0.003, z + 0.008 * Math.sin(i * 2.7)], 0.0025, 0.0018, 5)
       }
     for (const [x, z] of [
-      [0.83, -10.0],
-      [1.02, -9.86],
+      [IN + 0.36, -10.4],
+      [IN + 0.33, -10.62],
     ]) {
       g.lathe(
         enamel(0x1d8fa8),

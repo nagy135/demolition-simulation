@@ -199,7 +199,7 @@ export function bedroom(f: Flat) {
       const x = x0 + 0.03 + r() * 0.4,
         y = y0 + 0.07 + r() * 0.24,
         s = 0.007 + r() * 0.012
-      g.tube(plain(i % 7 ? [0xf0c62a, 0xe9b51e, 0xf6dc62][i % 3] : 0x7fb0b4), [x, y, -3.9145], [x, y, -3.912], s, s * 0.6, 8)
+      g.tube(plain(i % 7 ? [0xf0c62a, 0xe9b51e, 0xf6dc62][i % 3] : 0x7fb0b4), [x, y, -3.9145], [x, y, -3.912 + i * 0.0001], s, s * 0.6, 8)
     }
   })
   f.item(-1.388, -2.846, -0.994, -1.954, 1.04, g => {

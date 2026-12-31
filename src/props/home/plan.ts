@@ -62,8 +62,12 @@ export function garageSteps(z: number, ramp = false) {
 export const OLD = { x0: -9.7, x1: -8.55, z0: -6.6, z1: -12.9, low: PATIO }
 export const old = (z: number) => (z > OLD.z0 ? OLD.low : z < OLD.z1 ? LAWN : OLD.low + ((LAWN - OLD.low) * (OLD.z0 - z)) / (OLD.z0 - OLD.z1))
 
+/** Left corner of the rear wing. The back door stands half a metre beside it; bed, court and planter follow it. */
+export const ANNEX = 1.1
+/** The planter in the court, beside the way from the back door up to the lawn. */
+export const PLANTER = { x0: 3.55, x1: 5.2 }
 /** Vegetable bed behind the house, held by a parapet along the path at the wall. */
-export const BED = { x0: -8.4, x1: -0.06, z0: -11.56, z1: -9.85, path: 4.25 }
+export const BED = { x0: -8.4, x1: ANNEX - 0.01, z0: -11.56, z1: -9.85, path: 4.25 }
 export const veg = (x: number, z: number) => {
   const t = (x - BED.x0) / (BED.x1 - BED.x0), k = Math.min(1, Math.max(0, (z - BED.z0) / (BED.z1 - BED.z0)))
   const top = 6.62 + 0.5 * t, foot = 5.72 + 0.75 * smooth(0, 1, t)
@@ -102,7 +106,7 @@ export function ground(x: number, z: number): number {
   if (z > 3.0 || (z > 2.4 && (x < 5.63 || x > RIGHT + 0.24))) return x > 8.2 && z < 2.6 ? 1.72 : 0
   if (Math.abs(x) < 5.3 && z < 0 && z > -9) return 0
   if (x < GARAGE.x1 && z >= 0) return 0 // the lower floor of the workshop lies below the terrace
-  if (x > -0.06 && x < 5.3 && z <= -9 && z > -11.3) return COURT
+  if (x > BED.x1 && x < 5.3 && z <= -9 && z > -11.3) return COURT
   if (x >= GARAGE_STEPS.x0 && x <= GARAGE_STEPS.x1 && z >= GARAGE_STEPS.top && z <= GARAGE.z0) return garageSteps(z)
   if (x < -5.3 && z > DAISY && z < 0) {
     if (z <= GARAGE.z0) return PATIO
@@ -125,7 +129,7 @@ export function ground(x: number, z: number): number {
     return veg(x, z)
   }
   if (x < OLD.x1 && z > -14.6) return old(z)
-  if (z > -13.3 && x > -1.05 && x < 6.3) return x > 2.6 && x < 4.9 && z < -12.35 ? COURT + 0.8 : z < -12.3 ? COURT + ((LAWN - COURT) * (-12.3 - z)) : COURT
+  if (z > -13.3 && x > ANNEX - 1 && x < 6.3) return x > PLANTER.x0 && x < PLANTER.x1 && z < -12.35 ? COURT + 0.8 : z < -12.3 ? COURT + ((LAWN - COURT) * (-12.3 - z)) : COURT
   if (z > -18.4) return (x < -4.4 && z < -15.2) || (x < -2.9 && z < -16.6) ? PAD : z < -16.9 && x > -2.9 && (x < STEPS.x0 || x > STEPS.x1) ? TIER - 0.14 : z < -16.9 && x > STEPS.x0 && x < STEPS.x1 ? stairs(z) : LAWN
   if (z < -35.6 && x < 7.9) { const k = Math.max(smooth(-43, -45, z), smooth(-8.5, -10.4, x)); return (TOP + 1.2 * smooth(-39.6, -44, z)) * (1 - k) + land(x, z) * k }
   if (x > STEPS.x0 && x < STEPS.x1) return stairs(z)

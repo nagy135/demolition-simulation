@@ -27,7 +27,7 @@ export const PANES: Pane[] = [
   { axis: 0, at: 5.14, a: -6.66, e: -5.22, y0: 7.76, y1: 8.98, room: [3, -7.45, 4.95, -4], floor: F1 },
   { axis: 2, at: -8.84, a: -2.92, e: -1.27, y0: 7.9, y1: 8.96, room: [-3.1, -8.65, 1.96, -4], floor: F1 },
   { axis: 2, at: -8.84, a: -4.2, e: -3.8, y0: 7.76, y1: 9.1, room: [-4.95, -8.65, -3.1, -4], floor: F1 },
-  { axis: 2, at: -11.09, a: 2.0, e: 3.1, y0: 6.8, y1: 8.9, room: [0.2, -11.05, 5.05, -4], floor: F1 },
+  { axis: 2, at: -11.09, a: 2.0, e: 3.1, y0: 6.8, y1: 8.9, room: [1.35, -11.05, 5.05, -4], floor: F1 },
   // under the roof
   { axis: 2, at: -8.6, a: -4.0, e: -2.8, y0: F2 + 1, y1: F2 + 1.9, room: [-4.65, -8.35, -2.26, -4.2], floor: F2 },
   { axis: 2, at: -8.6, a: -2.04, e: -1.54, y0: F2 + 1, y1: F2 + 1.9, room: [-2.14, -8.35, 0.86, -3.8], floor: F2 },
@@ -43,7 +43,7 @@ export const PANES: Pane[] = [
 export interface Mirror { at: number; side: 1 | -1; a: number; e: number; y0: number; y1: number; from: [number, number, number, number] }
 export const MIRRORS: Mirror[] = [
   { at: -4.895, side: 1, a: -7.473, e: -6.649, y0: F1 + 1.187, y1: F1 + 2.092, from: [-4.95, -8.65, -0.9, -3.4] }, // bathroom
-  { at: 3.752, side: -1, a: -11.02, e: -9.04, y0: F1 + 0.52, y1: F1 + 1.88, from: [0.2, -12.5, 3.75, -6] }, // wardrobe
+  { at: 3.752, side: -1, a: -11.02, e: -9.04, y0: F1 + 0.52, y1: F1 + 1.88, from: [1.35, -12.5, 3.75, -6] }, // wardrobe
 ]
 
 /** Sorts a file of public/light into the picture that holds both grids: colours first, then the ways, four bytes a point. */

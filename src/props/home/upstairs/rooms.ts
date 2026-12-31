@@ -1,3 +1,4 @@
+import { LIFTED } from '../../../build/mason'
 import { stair } from '../flat/kit'
 import { BACK, KNEE, SIDE, windows } from './plan'
 import {
@@ -143,10 +144,10 @@ function patchwork(g: Geo) {
 }
 
 export function guest(f: Flat) {
-  // the second window of this gable is closed from inside
-  f.trim(-4.65, 1.2, -6, g =>
-    g.box(wash(0xf7f4eb), -4.655, windows.blind[1] - 0.03, windows.blind[0] - 0.03, -4.63, windows.blind[3] + 0.03, windows.blind[2] + 0.03)
-  )
+  // The second window of this gable is closed from inside: boards fill the opening flush with the plaster, wear its
+  // paint and lap over the joint by the thickness of a coat.
+  const [near, sill, far, head] = windows.blind
+  f.trim(-4.65, 1.2, -6, g => g.box(wash(0xf7f4eb), -SIDE - 0.006, sill - LIFTED - 0.004, near - 0.004, -SIDE + 0.0004, head - LIFTED + 0.004, far + 0.004, F.PX))
   const [a, low, e] = windows.guest,
     mid = (a + e) / 2
   f.trim(mid, 1, BACK, g =>
@@ -289,7 +290,7 @@ export function guest(f: Flat) {
     g.box(chalk, -0.28, 0.022, 0.05, -0.08, 0.036, 0.18)
     g.at(
       -0.36,
-      0.202,
+      0.297,
       0.09,
       0,
       () =>
@@ -303,7 +304,7 @@ export function guest(f: Flat) {
     )
     g.at(
       0.34,
-      0.202,
+      0.302,
       0.09,
       0,
       () =>

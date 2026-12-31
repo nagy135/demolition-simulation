@@ -9,7 +9,7 @@ import { firstFloor } from '../props/home/flat'
 import { secondFloor } from '../props/home/upstairs'
 import { POSTS, STORE, WING, storeDoor, windows } from '../props/home/upstairs/plan'
 import { GATE } from '../props/home/front'
-import { CORNER, COURT, ENTRY, NICHE, POTTERY, TERRACE, ground as earth } from '../props/home/plan'
+import { ANNEX, CORNER, COURT, ENTRY, NICHE, POTTERY, TERRACE, ground as earth } from '../props/home/plan'
 import { thuja } from '../props/nature'
 import { drive, motor, stunt } from './car'
 import type { Demolition, Model } from './scene'
@@ -69,7 +69,7 @@ const WALLS: Record<'front' | 'back' | 'west' | 'east', Wall> = {
 }
 type Side = keyof typeof WALLS
 
-const EXT_IN: P2 = [STORE.x0, HX - T - 0.3]
+const EXT_IN: P2 = [STORE.x0 - 0.012, HX - T - 0.3]
 /** Openings: along the wall in metres, courses from .. to, sashes, bars across each. */
 interface Opening { u: P2; v: P2; sashes: number; bars: number; door?: boolean }
 const OPEN: Record<Side, Opening[]> = {
@@ -307,7 +307,7 @@ function floors(b: Site) {
 }
 
 /** Two storeys of concrete behind the house; the slab under them stays. */
-const EXT = { x0: -0.05, x1: HX, z: -11.3, y: COURT - COURSE, t: 0.25 }
+const EXT = { x0: ANNEX, x1: HX, z: -11.3, y: COURT - COURSE, t: 0.25 }
 const BRICKS = 3.35 // height of the bricks on its rear wall
 const FLAT = F2 + 0.13 - EXT.y // height of its walls around the flat roof
 function extension(b: Site) {
@@ -315,7 +315,7 @@ function extension(b: Site) {
   b.panel({ at: [x0, F1 - 0.06, -D - 0.002], u: X, v: [0, 0, -1], size: [x1 - x0, -D - z - 0.002, 0.12], stuff: 'concrete', grain: 0.9, detail: 0.3, fixed: () => true, front: { mat: MAT.PAVING, tint: [0.9, 0.85, 0.78] }, back: {} })
   const look = { t, load: [[0.12, 0.9]] as P2[], inside: () => painting([0.97, 0.96, 0.92]), out: () => render(ORANGE), reveal: (u: number) => render(u > 1.98 && u < 3.52 ? BROWN : ORANGE) }
   const door: Rect = [2.1, COURSE, 3.4, 16 * COURSE], w = -D - z, high = 23 * COURSE, back: Wall = { O: [x1, y, z], A: [-1, 0, 0], W: [0, 0, -1] }
-  b.wall(back, { ...look, size: [x1 - x0, 30 * COURSE], holes: [door, [-1, high, T, 9], [x1 - WING, FLAT, 9, 9]], out: c => (c[1] < y + BRICKS && c[0] > 0.5 ? CLINKER : render(ORANGE)), marks: { u: [x1 - 0.5], v: [BRICKS] } }) // the attic wall stands in the corner above
+  b.wall(back, { ...look, size: [x1 - x0, 30 * COURSE], holes: [door, [-1, high, T, 9], [x1 - WING, FLAT, 9, 9]], out: c => (c[1] < y + BRICKS && c[0] > x0 + 0.32 ? CLINKER : render(ORANGE)), marks: { u: [x1 - x0 - 0.32], v: [BRICKS] } }) // the attic wall stands in the corner above
   // The open glazed leaf and fixed sidelight are built with the vestibule.
   b.wall({ O: [x1, y, -D], A: [0, 0, -1], W: X }, { ...look, size: [w - t, high] })
   // up to the rafters

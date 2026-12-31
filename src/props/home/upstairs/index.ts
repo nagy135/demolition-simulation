@@ -78,8 +78,8 @@ function shell(f: Flat) {
       if (across) f.block(a, at - t / 2, end, at + t / 2)
       else f.block(at - t / 2, a, at + t / 2, end)
       f.trim(across ? mid : at, 0.03, across ? at : mid, g => {
-        if (across) g.box(wood(0xb48c62), a, 0, at - d, end, 0.055, at + d)
-        else g.box(wood(0xb48c62), at - d, 0, a, at + d, 0.055, end)
+        if (across) g.box(wood(0xb48c62), a - 0.001, 0, at - d, end + 0.001, 0.055, at + d)
+        else g.box(wood(0xb48c62), at - d, 0, a - 0.001, at + d, 0.055, end + 0.001)
       })
     }
     for (const [a, , e] of holes) {
@@ -95,8 +95,8 @@ function shell(f: Flat) {
     const [left, right] = x < 0 ? [0xfaf7f1, 0xf7edd4] : [0xf7edd4, 0xfaf7f1],
       top = headroom(z) - 0.004
     f.trim(x, 1, z, g => {
-      g.box(wash(left), x - 0.0615, 0, z - 0.09, x, top, z + 0.09)
-      g.box(wash(right), x, 0, z - 0.09, x + 0.0615, top, z + 0.09)
+      g.box(wash(left), x - 0.0604, 0, z - 0.09, x, top, z + 0.09)
+      g.box(wash(right), x, 0, z - 0.09, x + 0.0604, top, z + 0.09)
     })
   }
   if (!b) return

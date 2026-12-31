@@ -5,7 +5,7 @@ import { ATTIC, LEVEL, stair } from '../props/home/flat/kit'
 import { secondFloor } from '../props/home/upstairs'
 import { STORE, headroom, storeDoor } from '../props/home/upstairs/plan'
 import { GATE } from '../props/home/front'
-import { COURT, ENTRY, FIRST, GARAGE, GARAGE_STEPS, HALL, LANDING, LAWN, NICHE, OLD, PATIO, SKEW, STEPS, TERRACE, TOP, WORKSHOP, garageSteps, old, right, stairs } from '../props/home/plan'
+import { ANNEX, COURT, ENTRY, FIRST, GARAGE, GARAGE_STEPS, HALL, LANDING, LAWN, NICHE, OLD, PATIO, PLANTER, SKEW, STEPS, TERRACE, TOP, WORKSHOP, garageSteps, old, right, stairs } from '../props/home/plan'
 
 const ramp = (z: number, from: number, to: number, low: number, high: number) => low + (high - low) * clamp((z - from) / (to - from), 0, 1)
 
@@ -48,7 +48,7 @@ function attic(x: number, z: number) {
 function apartment(x: number, z: number) {
   if (z < -10.87) return x > 2.18 && x < 2.62 ? ramp(z, -11.3, -11.1, COURT, LEVEL) : null
   if (z < -9.18) {
-    if (x < 0.71 || x > 3.78) return null
+    if (x < ANNEX + 0.76 || x > 3.78) return null
   } else if (z < -8.47) {
     if (x < 2.035 || x > 2.68) return null
   } else if (Math.abs(x) > 4.7 || z > -0.72 || (x > 3 && z < -7.46)) return null
@@ -84,9 +84,9 @@ export function floor(x: number, z: number, from = 0) {
   }
   // Turn left on the landing, then up either side of the court planter.
   if (z <= -10.6 && z > -11.42 && x > 5.77 && x < right(z) - 0.23) return ramp(x, 7.46, 6.2, LANDING, COURT)
-  if (z <= -11.38 && z > -13.42 && x > -0.7 && x < 6.08) {
+  if (z <= -11.38 && z > -13.42 && x > ANNEX - 0.65 && x < 6.08) {
     if (z > -11.61 && x < 5.57) return null
-    if (z < -12.02 && x > 2.37 && x < 5.13) return null
+    if (z < -12.02 && x > PLANTER.x0 - 0.23 && x < PLANTER.x1 + 0.23) return null
     return ramp(z, -12.36, -13.42, COURT, LAWN)
   }
   // Lawn and old steps descending to the patio behind the garage.
@@ -96,7 +96,7 @@ export function floor(x: number, z: number, from = 0) {
   if (z <= -13.42 && z > STEPS.f[0][0] && x > -9.5 && x < 8.4) {
     if (x < -4.5 && (z < -14.9 || z > -13.87)) return null
     if (x > 6.08 && z > -14.25) return null
-    if (x > 2.37 && x < 5.13 && z > -14.21) return null
+    if (x > PLANTER.x0 - 0.23 && x < PLANTER.x1 + 0.23 && z > -14.21) return null
     if (Math.hypot(x + 1.85, z + 15.6) < 0.5) return null
     return LAWN
   }

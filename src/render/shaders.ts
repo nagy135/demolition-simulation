@@ -1,5 +1,6 @@
 import { FLAG, MAT } from '../contracts'
 import { CELL, ROOMS, SIZE } from '../light'
+import { ANNEX } from '../props/home/plan'
 
 const constants = Object.entries(MAT).map(([k, v]) => `const ${k} = ${v}u;`).join('\n')
 
@@ -302,7 +303,7 @@ fn roomAt(p: vec3f) -> vec2f {
   if (a.x > 0.0 && a.y > 0.0 && a.z > 0.0 && b.x > 0.0 && b.z > 0.0) {
     var d = min(min(a.x, a.z), min(b.x, b.z));
     d = min(d, 9.95 + min(3.38 - .7333 * (p.z + 4.5), 3.505 + .32 * (p.z + 4.5)) - p.y);
-    if (p.z < -8.8) { d = min(d, max(p.z + 8.86, p.x - select(.1, 2.3, p.y > 9.75))); }
+    if (p.z < -8.8) { d = min(d, max(p.z + 8.86, p.x - select(${(ANNEX + 0.15).toFixed(3)}, 2.3, p.y > 9.75))); }
     return vec2f(saturate(d * 14.0), 0);
   }
   let e = p - vec3f(-10.29, .9, -3.17); let g = vec3f(-7.09, 0, 7.97) - p;

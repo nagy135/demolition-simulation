@@ -1,4 +1,5 @@
 import type { Vec3 } from '../../../contracts'
+import { LIFTED } from '../../../build/mason'
 import { rng } from '../../../math'
 import { F, MAT, paint, shade, type Geo, type Paint } from '../../geo'
 import { Flat, ball, black, chalk, enamel, glass, glow, half, honey, ivory, metal, plain, silk, steel, wenge, wood } from '../flat/kit'
@@ -110,7 +111,8 @@ export function grip(g: Geo, u: number, y: number) {
   g.tube(brass, [u, y, -0.022], [u, y - 0.11, -0.02], 0.008, 0.006)
 }
 
-export function spot(f: Flat, x: number, y: number, z: number) {
+export function spot(f: Flat, x: number, ceiling: number, z: number) {
+  const y = ceiling - LIFTED // what is drawn stands on the floor, the ceiling does not
   f.trim(x, y, z, g => {
     g.tube(steel, [x, y - 0.01, z], [x, y + 0.002, z], 0.047, 0.05, 16)
     g.tube(glow, [x, y - 0.012, z], [x, y - 0.0095, z], 0.03, 0.032, 14)
@@ -142,20 +144,35 @@ export const switches = (g: Geo, n: number, frame: Paint = chalk) => {
   }
 }
 
+const CANVAS = 0.022
+/** What lies on the picture being painted. Paint that overlaps earlier paint goes on top of it, however alike their depths
+ *  are: at the same depth the two would flicker. */
+let coats: { x0: number; y0: number; x1: number; y1: number; level: number }[] | null = null
+const COAT = 0.00015
+function coat(ps: Vec3[]) {
+  if (!coats) return
+  const xs = ps.map(p => p[0]),
+    ys = ps.map(p => p[1]),
+    [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+  let level = 0
+  for (const c of coats) if (c.level >= level && c.x0 < x1 && c.x1 > x0 && c.y0 < y1 && c.y1 > y0) level = c.level + 1
+  coats.push({ x0, y0, x1, y1, level })
+  for (const p of ps) p[2] = CANVAS + (level + 1) * COAT
+}
+
 /** A flat blot of paint, turned by `t`. */
 export function dab(g: Geo, p: Paint, x: number, y: number, rx: number, ry: number, t: number, z: number, n = 7) {
   const c = Math.cos(t),
     s = Math.sin(t)
-  g.poly(
-    p,
-    Array.from({ length: n }, (_, i): Vec3 => {
-      const a = (i * 2 * Math.PI) / n,
-        k = 0.86 + 0.14 * Math.sin(i * 5.3 + x * 40),
-        u = Math.cos(a) * rx * k,
-        v = Math.sin(a) * ry * k
-      return [x + u * c - v * s, y + u * s + v * c, z]
-    })
-  )
+  const ps = Array.from({ length: n }, (_, i): Vec3 => {
+    const a = (i * 2 * Math.PI) / n,
+      k = 0.86 + 0.14 * Math.sin(i * 5.3 + x * 40),
+      u = Math.cos(a) * rx * k,
+      v = Math.sin(a) * ry * k
+    return [x + u * c - v * s, y + u * s + v * c, z]
+  })
+  coat(ps)
+  g.poly(p, ps)
 }
 /** A line of paint of changing width. */
 export function stroke(g: Geo, p: Paint, ps: [number, number][], w: number, z: number, w1 = w * 0.4) {
@@ -166,12 +183,19 @@ export function stroke(g: Geo, p: Paint, ps: [number, number][], w: number, z: n
       ny = (b[0] - a[0]) / l
     const r = (k: number) => (w + ((w1 - w) * k) / (ps.length - 1)) / 2,
       [q, e] = [r(i), r(i + 1)]
-    g.quad(p, a[0] - nx * q, a[1] - ny * q, z, b[0] - nx * e, b[1] - ny * e, z, b[0] + nx * e, b[1] + ny * e, z, a[0] + nx * q, a[1] + ny * q, z)
+    const edge: Vec3[] = [
+      [a[0] - nx * q, a[1] - ny * q, z],
+      [b[0] - nx * e, b[1] - ny * e, z],
+      [b[0] + nx * e, b[1] + ny * e, z],
+      [a[0] + nx * q, a[1] + ny * q, z],
+    ]
+    coat(edge)
+    g.quad(p, ...edge[0], ...edge[1], ...edge[2], ...edge[3])
   }
 }
 /** Picture around the origin: canvas or a frame, then what `draw` adds from depth z on. */
 export function picture(g: Geo, w: number, h: number, ground: Paint, draw: (z: number) => void, frame?: Paint, border = 0.02) {
-  const d = 0.022
+  const d = CANVAS
   if (frame) {
     for (const s of [-1, 1]) {
       g.box(frame, s > 0 ? w / 2 : -w / 2 - border, -h / 2 - border, 0, s > 0 ? w / 2 + border : -w / 2, h / 2 + border, d + 0.009)
@@ -179,7 +203,9 @@ export function picture(g: Geo, w: number, h: number, ground: Paint, draw: (z: n
     }
   }
   g.box(ground, -w / 2, -h / 2, 0, w / 2, h / 2, d)
+  coats = []
   draw(d + 0.0012)
+  coats = null
 }
 
 export function meadow(g: Geo, w: number, h: number) {
@@ -286,53 +312,56 @@ export function orangeFlowers(g: Geo, w: number, h: number) {
     0.014
   )
 }
+/** Dark blue leaves that rise from a point to a broad tuft, ochre streaks on the left, pale narcissi on the right. */
 export function whiteFlowers(g: Geo, w: number, h: number) {
   const r = rng(17)
-  picture(g, w, h, plain(0xc9c2b6), z => {
-    for (let i = 0; i < 26; i++)
-      dab(
-        g,
-        plain([0xddd8ce, 0xb4a894, 0xcdb67c, 0xa9a49b][i % 4]),
-        (r() - 0.5) * w * 0.74,
-        (r() - 0.5) * h * 0.74,
-        0.035 + r() * 0.045,
-        0.07 + r() * 0.07,
-        (r() - 0.5) * 0.4,
-        z
-      )
-    for (let i = 0; i < 7; i++) {
-      const x = -0.05 + i * 0.022
-      stroke(
-        g,
-        plain(i % 2 ? 0x2e3a42 : 0x45545a),
-        [
-          [x * 0.6 + 0.01, -h * 0.44],
-          [x * 1.2, -h * 0.1],
-          [x * 1.5 - 0.02, h * (0.24 + 0.1 * Math.sin(i * 2))],
-        ],
-        0.05,
-        z + 0.002 + i * 0.0003,
-        0.006
-      )
+  picture(g, w, h, plain(0xc6c2bf), z => {
+    // the ground: long upright strokes in greys, each barely different from its neighbours
+    for (let i = 0; i < 120; i++) {
+      const x = (r() - 0.5) * w * 0.94,
+        y = (r() - 0.5) * h * 0.72,
+        l = h * (0.05 + r() * 0.08),
+        b = (r() - 0.5) * 0.012
+      stroke(g, shade(plain([0xcdc9c6, 0xbdb8b5, 0xc9c3bd, 0xd4d1cd, 0xb7b1b0][i % 5]), 0.97 + r() * 0.06), [[x, y - l], [x + b, y], [x, y + l]], 0.012 + r() * 0.02, z, 0.004)
     }
-    for (const [x, y] of [
-      [0.13, 0.1],
-      [0.17, 0.01],
-      [0.1, -0.03],
-      [0.14, -0.12],
+    for (let i = 0; i < 13; i++) {
+      const x = -w * (0.2 + 0.13 * r()),
+        y = -h * 0.42 + h * 0.62 * r(),
+        l = h * (0.08 + r() * 0.12)
+      stroke(g, plain([0xc4b48a, 0xcabb95, 0xbca672][i % 3]), [[x - 0.004, y], [x, y + l * 0.5], [x + 0.005, y + l]], 0.012, z, 0.003)
+    }
+    // leaves: narrow at the foot, widest in the middle, some tips longer than the others
+    const leaf = (x0: number, x1: number, top: number, wide: number, c: number) => {
+      const n = 9,
+        at = (t: number): [number, number] => [x0 + (x1 - x0) * t ** 0.8, -h * 0.45 + (top + h * 0.45) * t]
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [i / n, (i + 1) / n],
+          half = (t: number) => wide * Math.sin(Math.PI * Math.min(1, 0.1 + 0.9 * t)) ** 0.8 + 0.001
+        stroke(g, shade(plain(c), 0.95 + 0.1 * r()), [at(a), at(b)], half(a) * 2, z, half(b) * 2)
+      }
+    }
+    leaf(0.01, -0.035, h * 0.36, 0.022, 0x33434a)
+    leaf(0.012, 0.075, h * 0.27, 0.026, 0x3a4b52)
+    leaf(0.01, 0.02, h * 0.3, 0.034, 0x2b3a41)
+    leaf(0.006, -0.05, h * 0.12, 0.022, 0x3f5259)
+    leaf(0.016, 0.085, h * 0.05, 0.02, 0x31424a)
+    leaf(0.01, 0.045, h * 0.2, 0.02, 0x253238)
+    for (let i = 0; i < 16; i++) {
+      const x = -0.035 + r() * 0.1,
+        y = -h * 0.3 + r() * h * 0.42
+      stroke(g, plain([0x546970, 0x1f2b31, 0x60767b][i % 3]), [[x * 0.7, y], [x, y + h * 0.09]], 0.004, z, 0.0015)
+    }
+    for (const [x, y, s] of [
+      [0.115, 0.06, 1],
+      [0.145, 0.025, 0.95],
+      [0.12, -0.075, 0.9],
     ]) {
-      for (let i = 0; i < 6; i++)
-        dab(
-          g,
-          plain(i % 2 ? 0xf5edd2 : 0xeadcae),
-          x + Math.cos(i * 1.05) * 0.026,
-          y + Math.sin(i * 1.05) * 0.024,
-          0.024,
-          0.015,
-          i * 1.05,
-          z + 0.006 + i * 0.0002
-        )
-      dab(g, plain(0xd6a43b), x, y, 0.01, 0.01, 0, z + 0.008)
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.047 + x * 9
+        dab(g, plain([0xf3e9cb, 0xe9d9a8, 0xf7f1dc][i % 3]), x + Math.cos(a) * 0.021 * s, y + Math.sin(a) * 0.021 * s, 0.02 * s, 0.014 * s, a, z, 12)
+      }
+      dab(g, plain(0xe4c878), x, y, 0.011 * s, 0.01 * s, 0, z, 12)
+      dab(g, plain(0xcfa54a), x + 0.002, y - 0.002, 0.005 * s, 0.005 * s, 0, z, 10)
     }
   })
 }
@@ -788,7 +817,7 @@ export function clock(g: Geo, r: number, face: Paint, marks: Paint, rim?: number
   g.tube(face, [0, 0, 0], [0, 0, 0.02], r, r, 28)
   if (rim)
     for (let i = 0; i < 24; i++)
-      g.at(0, 0, 0, 0, () => g.box(enamel(rim[i % rim.length]), -0.021, r * 0.8, 0.004, 0.021, r * (1.07 + 0.05 * (i % 2)), 0.026), 1, (i * Math.PI) / 12)
+      g.at(0, 0, 0, 0, () => g.box(enamel(rim[i % rim.length]), -0.021, r * 0.8, 0.004, 0.021, r * (1.07 + 0.05 * (i % 2)), 0.026 + 0.0006 * (i % 2)), 1, (i * Math.PI) / 12)
   for (let i = 0; i < 12; i++) g.at(0, 0, 0, 0, () => g.box(marks, -0.005, r * 0.58, 0.02, 0.005, r * 0.74, 0.022), 1, (i * Math.PI) / 6)
   g.at(0, 0, 0, 0, () => g.box(black, -0.005, -0.01, 0.022, 0.005, r * 0.46, 0.025), 1, -1.1)
   g.at(0, 0, 0, 0, () => g.box(black, -0.004, -0.01, 0.025, 0.004, r * 0.62, 0.027), 1, 0.4)
