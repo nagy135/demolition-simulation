@@ -40,7 +40,7 @@ export function crawler(g: Geo, z: number, L: number, R: number, w: number, fram
     g.tube(DARK, [x, R, z - outer - 0.03], [x, R, z + outer + 0.03], R * 0.35, R * 0.35, 14)
   }
   const m = Math.round(straight / (R * 0.85))
-  for (let i = 0; i < m; i++) g.tube(DARK, [-a + ((i + 0.5) * straight) / m, 0.24, z - outer], [-a + ((i + 0.5) * straight) / m, 0.24, z + outer], 0.13, 0.13, 10)
+  for (let i = 0; i < m; i++) g.tube(DARK, [-a + ((i + 0.5) * straight) / m, 0.24, z - outer + 0.008], [-a + ((i + 0.5) * straight) / m, 0.24, z + outer - 0.008], 0.13, 0.13, 10)
 }
 
 export function excavator(g: Geo, colour = 0xe0a21c, turn = 0.5, arm: 'rest' | 'raised' = 'rest') {
@@ -53,7 +53,7 @@ export function excavator(g: Geo, colour = 0xe0a21c, turn = 0.5, arm: 'rest' | '
     g.soft(p, -1.75, 0.22, -1.32, -0.3, 1.35, 1.32, 0.09) // engine housing
     g.at(-2.05, 0.1, 0, 0, () => {
       const o: [number, number][] = [[-0.65, 0.15], [-0.4, 0], [0.3, 0], [0.3, 1.2], [-0.45, 1.2], [-0.7, 0.95]]
-      plate(g, shade(p, 0.72), o, -1.3, 1.3)
+      plate(g, shade(p, 0.72), o, -1.308, 1.308)
     })
     g.box(d, -1.5, 1.35, -0.6, -0.7, 1.42, 0.6); g.tube(DARK, [-0.8, 1.35, -0.95], [-0.8, 1.95, -0.95], 0.06, 0.06, 10)
     for (let i = 0; i < 6; i++) g.box(DARK, -1.55 + i * 0.12, 0.6, 1.32, -1.49 + i * 0.12, 1.15, 1.328, F.PZ)

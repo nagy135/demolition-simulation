@@ -5,6 +5,7 @@ const constants = Object.entries(MAT).map(([k, v]) => `const ${k} = ${v}u;`).joi
 const frame = /* wgsl */ `
 ${constants}
 const PI = 3.14159265;
+const THIN = ${FLAG.THIN}u; const BROKEN = ${FLAG.BROKEN}u;
 struct Pose { pos: vec3f, coat: f32, q: vec4f }
 struct Frame {
   viewProj: mat4x4f,
@@ -26,6 +27,16 @@ struct Frame {
 }
 fn qrot(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
 fn qinv(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(-q.xyz, v); return v + q.w * t + cross(-q.xyz, t); }
+/** Surfaces that lie in one plane would take turns from pixel to pixel. Each is drawn a little in front of where it is,
+ *  0.1 to 0.6 mm by its look (less within 10 m), so that always the same one is seen. Only the depth moves: no gaps
+ *  open at the edges. The inside of a crack stays where it is, or it would show as a hairline. */
+fn ahead(eye: vec3f, w: vec3f, n: vec3f, look: vec4u) -> f32 {
+  if ((look.y & (THIN | BROKEN)) != 0u) { return 1.0; }
+  let to = eye - w;
+  let d = (1e-4 + 5e-4 * fract(f32(look.w) / 256.0 + f32(look.x) * 0.618)) * min(0.1 * length(to), 1.0); let h = dot(normalize(n), to);
+  let far = max(abs(h), max(0.03 * length(to), 4e-3));
+  return 1.0 / (1.0 - sign(h) * d / far);
+}
 fn hash1(n: u32) -> f32 { var x = n * 747796405u + 2891336453u; x = ((x >> ((x >> 28u) + 4u)) ^ x) * 277803737u; return f32((x >> 22u) ^ x) / 4294967296.0; }
 fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
 `
@@ -96,10 +107,11 @@ struct V {
 
 @vertex fn vs(@location(0) p: vec3f, @location(1) body: u32, @location(2) n: vec4f, @location(3) s: vec4u, @location(4) tint: vec4f) -> V {
   var o: V;
-  var w = p;
-  if (body != 0u) { let P = poses[body]; w = P.pos + qrot(P.q, p); }
+  var w = p; var m = n.xyz;
+  if (body != 0u) { let P = poses[body]; w = P.pos + qrot(P.q, p); m = qrot(P.q, m); }
   o.world = w;
   o.clip = F.viewProj * vec4f(w, 1);
+  o.clip.z *= ahead(F.eye, w, m, s);
   o.n = n.xyz * max(f32(s.z) / 255.0, 0.02);
   o.tint = tint.rgb;
   o.body = body;
@@ -431,7 +443,9 @@ fn light(i: Hit) -> vec4f {
     metal *= 1.0 - k;
   }
 
-  let n = qrot(q, normalize(rn + bump));
+  var n = qrot(q, normalize(rn + bump));
+  // relief seen at a flat angle must not turn away from the eye, or it mirrors the sky from pixel to pixel
+  if (dot(ng, v) > 0.0) { n = normalize(n + v * max(0.12 - dot(n, v), 0.0)); }
   let a2 = saturate(pow(max(rough, 0.03), 4.0) + min(dist * 0.0002, 0.05) * f32(!i.clear));
   let r2 = pow(a2, 0.25);
   let f0 = mix(vec3f(select(0.04, 0.015, m == FOLIAGE)), albedo, metal);

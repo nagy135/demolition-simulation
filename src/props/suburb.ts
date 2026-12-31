@@ -152,7 +152,7 @@ export function suburb(opts: { clear: { x: number; z: number }; seed?: number })
     // side and back boundaries
     const back = -depth
     g.at(-W / 2, 0, -setback - 1, Math.PI / 2, () => (r() < 0.6 ? boards(g, r, depth - setback - 1, 1.75, d < 52, pick(r, [0xd6d4cc, 0xbfc3c4, 0xeee2d0])) : hedge(g, r, depth - setback - 1, span(r, 1.5, 2.1), 0.8, d < 42)))
-    g.at(-W / 2, 0, back, 0, () => boards(g, r, W, 1.7, false))
+    g.at(-W / 2, 0, back + 0.06, 0, () => boards(g, r, W, 1.7, false)) // the garden behind has its own
     if (L < 2) {
       if (r() < 0.6) g.at(span(r, -W / 2 + 2.5, W / 2 - 2.5), 0, back + 2.2, pick(r, [0, Math.PI]), () => { // shed
         const c = shade(TIMBER, span(r, 0.7, 1)); g.box(c, -1.3, 0, -1, 1.3, 2, 1, F.SIDES, 0.6)

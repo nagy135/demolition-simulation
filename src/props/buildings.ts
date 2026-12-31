@@ -400,7 +400,7 @@ export function pitched(g: Geo, r: Rand, w: number, d: number, H: number, angle:
       if (s * q > 0) g.quad(st.trim, ...a, ...b, ...c, ...e, 0.5); else g.quad(st.trim, ...b, ...a, ...e, ...c, 0.5)
     }
   }
-  if (lod < 2) g.tube(shade(tile, 0.92), [-x - gx + hx, top + t + 0.01, 0], [x + gx - hx, top + t + 0.01, 0], 0.1, 0.1, 8)
+  if (lod < 2) g.tube(shade(tile, 0.92), [-x - gx + hx - 0.012, top + t + 0.01, 0], [x + gx - hx + 0.012, top + t + 0.01, 0], 0.1, 0.1, 8)
   if (chimneys) { const cx = span(r, -x + hx + 1, x - hx - 1), cz = pick(r, [-0.9, 0.9, 0.2]); chimney(g, r, cx, top - Math.abs(cz) * k - 0.4, cz, top + span(r, 0.7, 1.1), r() < 0.5 ? 1 : 2) }
   return top + t
 }
@@ -483,7 +483,7 @@ export function house(g: Geo, r: Rand, o: { w: number; d: number; storeys: numbe
         for (const s of [-1, 1]) g.box(p, x + s * 0.85 - 0.06, 0, 1.2, x + s * 0.85 + 0.06, 2.45, 1.32, F.SIDES, 0.6)
         g.quad(tile, x - 1.15, 2.42, 1.5, x + 1.15, 2.42, 1.5, x + 1.15, 2.82, 0.01, x - 1.15, 2.82, 0.01); g.quad(p, x + 1.15, 2.36, 1.5, x - 1.15, 2.36, 1.5, x - 1.15, 2.7, 0.01, x + 1.15, 2.7, 0.01, 0.6)
         g.box(p, x - 1.15, 2.3, 1.44, x + 1.15, 2.42, 1.5)
-      } else g.box(paint(MAT.METAL, 0x6d7275), x - 0.85, 2.52, 0.004, x + 0.85, 2.58, 0.95)
+      } else g.box(paint(MAT.METAL, 0x6d7275), x - 0.85, 2.52, 0.004, x + 0.85, 2.588, 0.95)
     }
   }
   g.at(-w / 2, 0, d / 2, 0, () => wall(w, (st.seed >> 4) % Math.max(2, Math.round(w / 3.1)), false))

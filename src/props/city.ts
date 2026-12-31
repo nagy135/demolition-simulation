@@ -112,7 +112,7 @@ export function city(opts: { clear: { x: number; z: number }; seed?: number }): 
     const site = x0 < 0 && x1 > 0 && z0 < 0 && z1 > 0
     if (site) {
       kerbed(g, r, x0, z0, x1, z1, RING, 0)
-      siteGround(g, r, cx, cz)
+      g.at(0, 0.004, 0, 0, () => siteGround(g, r, cx, cz)) // covers the footings
       continue
     }
     if (edge) { patch(g, LAWN, x0, z0, x1, z1, 0.004 - 0.01, 45, 2, 0.12); continue }

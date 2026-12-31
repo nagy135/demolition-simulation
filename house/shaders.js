@@ -73,6 +73,12 @@ void main() {
   vWorld = w.xyz; vN = mat3(modelMatrix) * normal; vTint = tint; vAo = max(surface.z, 0.02);
   vMat = ivec2(surface.xy * 255.0 + 0.5); vRand = surface.w;
   gl_Position = projectionMatrix * viewMatrix * w;
+  // Of surfaces in one plane always the same one is seen, and of two back to back the one that faces the eye: each is
+  // drawn 0.1 to 0.6 mm in front of where it is, less within 10 m. The demolition's shaders do the same.
+  if ((vMat.y & 3) == 0) {
+    vec3 to = cameraPosition - w.xyz; float h = dot(normalize(vN), to), d = (1e-4 + 5e-4 * fract(vRand * 255.0 / 256.0 + float(vMat.x) * 0.618)) * min(0.1 * length(to), 1.0);
+    gl_Position.z += projectionMatrix[3][2] * (1.0 / (1.0 - sign(h) * d / max(abs(h), max(0.03 * length(to), 4e-3))) - 1.0);
+  }
 }`;
 
 export const FRAGMENT = (means) => /* glsl */ `
@@ -275,6 +281,8 @@ void main() {
   }
 
   vec3 n = normalize(rn + bump);
+  // relief seen at a flat angle must not turn away from the eye, or it mirrors the sky from pixel to pixel
+  if (dot(rn, v) > 0.0) n = normalize(n + v * max(0.12 - dot(n, v), 0.0));
   float a2 = saturate(pow(max(rough, 0.03), 4.0) + (m == GLASS ? 0.0 : min(dist * 0.0002, 0.05))), r2 = pow(a2, 0.25);
   vec3 f0 = mix(vec3(m == FOLIAGE ? 0.015 : 0.04), albedo, metal), diffuse = albedo * (1.0 - metal);
   float nl = dot(n, sunDir), sun = 0.0, side = dot(rn, sunDir);

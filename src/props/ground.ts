@@ -79,7 +79,7 @@ export interface Road { c: number; w: number }
 
 /** Marks and wear on a street that runs along local x, centre z = 0. */
 export function streetDetail(g: Geo, r: Rand, L: number, w: number, fine: number, o: { centre?: boolean; bays?: [number, number][]; lanes?: number } = {}) {
-  const y = 0.006, line = (x0: number, z0: number, x1: number, z1: number) => g.quad(shade(LINE, 0.72 + 0.25 * r()), x0, y, z1, x1, y, z1, x1, y, z0, x0, y, z0)
+  const y = 0.0065, line = (x0: number, z0: number, x1: number, z1: number) => g.quad(shade(LINE, 0.72 + 0.25 * r()), x0, y, z1, x1, y, z1, x1, y, z0, x0, y, z0)
   g.rnd = Math.floor(r() * 256)
   if (o.lanes === 4) {
     for (const s of [-0.12, 0.12]) line(1, s - 0.06, L - 1, s + 0.06)
@@ -88,27 +88,31 @@ export function streetDetail(g: Geo, r: Rand, L: number, w: number, fine: number
   if (fine > 0) return
   for (const [a, b] of o.bays ?? []) for (let x = a; x <= b; x += 5.6) for (const s of [-1, 1]) line(x - 0.05, s > 0 ? w / 2 - 2.05 : -w / 2 + 0.3, x + 0.05, s > 0 ? w / 2 - 0.3 : -w / 2 + 2.05)
   // repairs, sealed cracks, gutters
+  const done: number[][] = []
   for (let i = 0; i < L / 14; i++) {
     const x = r() * (L - 5), z = span(r, -w / 2 + 0.5, w / 2 - 2.5), a = span(r, 1, 5), b = span(r, 0.8, 2)
     if (z < 0.3 && z + b > -0.3) continue
     g.rnd = Math.floor(r() * 256)
-    patch(g, shade(ASPHALT, span(r, 0.62, 0.85)), x, z, x + a, z + b, 0.005, 1.5, i, 0.05)
+    const tone = span(r, 0.62, 0.85)
+    if (done.some(q => x < q[2] && x + a > q[0] && z < q[3] && z + b > q[1])) continue
+    done.push([x, z, x + a, z + b])
+    patch(g, shade(ASPHALT, tone), x, z, x + a, z + b, 0.004, 1.5, i, 0.05)
   }
   const tar = paint(MAT.RUBBER, 0xe0dedc)
   for (let i = 0; i < L / 9; i++) {
     let x = r() * (L - 8), z = span(r, -w / 2 + 0.5, w / 2 - 0.5), a = r() < 0.5 ? span(r, -0.2, 0.2) : span(r, 1.2, 1.9)
     for (let k = 0; k < 7; k++) {
       const s = span(r, 0.5, 1.3), X = x + Math.cos(a) * s, Z = Math.max(-w / 2 + 0.3, Math.min(w / 2 - 0.3, z + Math.sin(a) * s)), l = Math.hypot(X - x, Z - z) || 1, px = (-(Z - z) / l) * 0.022, pz = ((X - x) / l) * 0.022
-      g.quad(tar, x + px, 0.0072, z + pz, X + px, 0.0072, Z + pz, X - px, 0.0072, Z - pz, x - px, 0.0072, z - pz)
+      g.quad(tar, x + px, 0.009, z + pz, X + px, 0.009, Z + pz, X - px, 0.009, Z - pz, x - px, 0.009, z - pz)
       x = X; z = Z; a += span(r, -0.5, 0.5)
     }
   }
   for (let x = 8; x < L; x += 26) { drain(g, x, w / 2 - 0.2); drain(g, Math.min(L - 1, x + 9), -w / 2 + 0.2) }
-  for (let x = 14; x < L; x += 41) manhole(g, x, span(r, -w * 0.3, w * 0.3), 0.001)
+  for (let x = 14; x < L; x += 41) manhole(g, x, span(r, -w * 0.3, w * 0.3), 0.0065)
 }
 
 export function zebra(g: Geo, x: number, z0: number, z1: number, w = 3.2) {
-  for (let z = z0 + 0.3; z + 0.5 < z1; z += 1) g.quad(shade(LINE, 0.82), x - w / 2, 0.0065, z + 0.5, x + w / 2, 0.0065, z + 0.5, x + w / 2, 0.0065, z, x - w / 2, 0.0065, z)
+  for (let z = z0 + 0.3; z + 0.5 < z1; z += 1) g.quad(shade(LINE, 0.82), x - w / 2, 0.014, z + 0.5, x + w / 2, 0.014, z + 0.5, x + w / 2, 0.014, z, x - w / 2, 0.014, z)
 }
 
 /** Cleared ground of the demolition site: flat, dirty, with wheel tracks. */

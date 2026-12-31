@@ -176,12 +176,14 @@ export function industry(opts: { clear: { x: number; z: number }; seed?: number 
   g.at(-E, 0.004, zr, 0, () => streetDetail(g, r, 2 * E, RW, 1)); g.at(-60, 0.004, zr, 0, () => streetDetail(g, r, 170, RW, 0, { centre: false }))
   for (let x = -200; x <= 220; x += 38) { lampPost(g, x, zr + RW / 2 + 0.7, Math.PI / 2, 8.5, 0); }
   // wheel tracks, wet patches and spills on the gravel
+  let height = 0.007
   const mark = (pts: [number, number][], w: number, tone: number) => {
+    const y = height += 0.0003 // where two cross, the later one is on top
     for (const s of [-0.95, 0.95]) for (let i = 0; i + 1 < pts.length; i++) {
       const p = shade(GRAVEL, 1 + (tone - 1) * Math.min(1, (i + 0.6) / 4, (pts.length - 1.4 - i) / 4)) // fades at both ends
       const [a, b] = [pts[i], pts[i + 1]], c = pts[Math.min(pts.length - 1, i + 2)], o = pts[Math.max(0, i - 1)]
       const n1 = Math.hypot(b[0] - o[0], b[1] - o[1]) || 1, n2 = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, u: [number, number] = [-(b[1] - o[1]) / n1, (b[0] - o[0]) / n1], v: [number, number] = [-(c[1] - a[1]) / n2, (c[0] - a[0]) / n2]
-      const q = (P: [number, number], n: [number, number], e: number): Vec3 => [P[0] + n[0] * (s + e), 0.007, P[1] + n[1] * (s + e)]
+      const q = (P: [number, number], n: [number, number], e: number): Vec3 => [P[0] + n[0] * (s + e), y, P[1] + n[1] * (s + e)]
       g.poly(p, [q(a, u, w), q(b, v, w), q(b, v, -w), q(a, u, -w)])
     }
   }
@@ -192,7 +194,7 @@ export function industry(opts: { clear: { x: number; z: number }; seed?: number 
   for (let i = 0; i < 26; i++) {
     const x = span(r, X0 - 60, X1), z = r() < 0.7 ? span(r, lane.z + 5, zr - RW / 2 - 12) : span(r, zt + 7, -lane.z - 6), R = span(r, 0.3, 1.5), sd = i * 7
     if (x > 17 && x < 31 && z > 0) continue
-    g.poly(shade(paint(MAT.ASPHALT, 0xffffff), span(r, 0.75, 1)), Array.from({ length: 24 }, (_, k): Vec3 => { const a = (-k / 24) * 6.2832, q = R * (1 + 0.45 * noise(Math.cos(a) * 1.5, Math.sin(a) * 1.5, sd)); return [x + Math.cos(a) * q * 1.4, 0.011 + i * 0.0002, z + Math.sin(a) * q] }))
+    g.poly(shade(paint(MAT.ASPHALT, 0xffffff), span(r, 0.75, 1)), Array.from({ length: 24 }, (_, k): Vec3 => { const a = (-k / 24) * 6.2832, q = R * (1 + 0.45 * noise(Math.cos(a) * 1.5, Math.sin(a) * 1.5, sd)); return [x + Math.cos(a) * q * 1.4, 0.014 + i * 0.0003, z + Math.sin(a) * q] }))
   }
   // drive from the road to the yard
   patch(g, ASPHALT, 20, lane.z - 0, 28, zr - RW / 2, 0.012, 2.5, 3, 0.16)
@@ -215,7 +217,7 @@ export function industry(opts: { clear: { x: number; z: number }; seed?: number 
   stack(g, 30, zt - 40, 72, 3.2)
   for (let i = 0; i < 4; i++) tank(g, r, -cx - 60 - i * 9.5, -8, 3.4, 12, { roof: 'cone', legs: 5, fine: i < 3 })
   gallery(g, r, [-cx - 58, 6.2, 6], [-cx - 58, 6.2, zb + 14], { w: 1.8, h: 1.4, clad: null, legs: [0.05, 0.5, 0.95] })
-  gallery(g, r, [-cx - 90, 6.2, 6], [-cx - 34, 6.2, 6], { w: 1.8, h: 1.4, clad: null, legs: [0.1, 0.42, 0.74] })
+  gallery(g, r, [-cx - 90, 6.17, 6], [-cx - 34, 6.17, 6], { w: 1.8, h: 1.4, clad: null, legs: [0.1, 0.42, 0.74] })
   // stockpiles right of the lane's end and in front
   stockpile(g, r, 148, -18, 17, 14, 9, paint(MAT.PLASTER, 0xb5a888)); stockpile(g, r, 152, 16, 14, 13, 7.5, paint(MAT.DIRT, 0xb8c8e0)); stockpile(g, r, 186, -2, 18, 15, 10, paint(MAT.DIRT, 0xb8a58c), false)
   gallery(g, r, [120, 1.2, 34], [150, 11, 17], { w: 1.2, h: 0.9, clad: null, legs: [0.55, 0.9] })
