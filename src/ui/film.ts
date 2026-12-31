@@ -469,8 +469,8 @@ export class FilmBar {
     const t = this.templates.find(x => x.id === id)
     // a copy: the template stays as it is, whatever is done to the film
     if (!t || this.busy !== undefined) return
-    const other = t.pattern && this.act.pattern(t.pattern)
-    this.replace(structuredClone(t.film), `“${t.name}” is loaded. ${other ? `It is made for “${other}”, which is being simulated now.` : 'Play it, change what you like, or record it as it is.'}`)
+    const other = this.act.pattern(t.pattern)
+    this.replace(structuredClone(t.film), `“${t.name}” is loaded. ${other ? 'The building is being simulated this way now, then it is ready to play.' : 'Play it, change what you like, or record it as it is.'}`)
   }
 
   private undo() {

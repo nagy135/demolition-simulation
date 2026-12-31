@@ -336,6 +336,8 @@
 /* it lies on other bars of the same colour */
 .ui .film .menu {
   z-index: 2;
+  /* what is left above the bar: it stands on a button inside it */
+  max-height: calc(100dvh - var(--film, 12rem));
   box-shadow: 0 0 0 1px var(--edge), 0 0.5rem 1.5rem rgb(0 0 0 / 0.45);
 }
 .ui .film .templates[aria-expanded='true'] {
