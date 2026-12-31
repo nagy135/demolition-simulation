@@ -151,7 +151,7 @@ export const TEMPLATES: Record<string, Template[]> = {
         gaze(66, [-1.5, 12, 23], [-0.2, 5.6, -3], 0.74, 11.5),
       ], {
         charges: switches(false, 1.4, 4), // until the first ones go off
-        smoke: switches(true, 11), // gone before time turns round
+        smoke: switches(true, 10.2), // gone before time turns round
       }),
     },
     {
