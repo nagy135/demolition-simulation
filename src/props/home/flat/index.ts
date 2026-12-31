@@ -14,12 +14,17 @@ const white: Vec3 = [0.99, 0.975, 0.945],
   sand: Vec3 = [0.98, 0.9, 0.79]
 // x or z along the length of the wall, then the limits of each opening in the same coordinates, and how far up it reaches.
 type Wall = [axis: 'x' | 'z', at: number, start: number, end: number, holes: Rect[], front?: Vec3, back?: Vec3, low?: number, high?: number]
+/** The wall behind the fireplace. It stands nearer to the kitchen than the one of the bedroom, where the washing machine needs its place. */
+export const HEARTH = -4.5
+const EDGE = -4.308 // where the boards of the lounge meet the tiles
 /** Under the upper end of the stairs the kitchen reaches this far, below a ceiling of its own. */
 export const niche = { x: -0.95, high: 2.44 }
 const door = (a: number, b: number): Rect => [a, 0, b, 2.14]
 const walls: Wall[] = [
   ['x', -4, -4.95, -0.96, [door(-3.92, -3)], mint, sand],
-  ['x', -4, -0.72, 4.95, [[0.95, 0, 2.3, 2.54]]],
+  ['x', HEARTH, -0.72, 2.34, [[0.95, 0, 2.34, 2.54]]],
+  ['x', -4, 2.34, 4.95, []],
+  ['z', -0.78, HEARTH - 0.06, -4, []],
   ['z', -3.1, -8.65, -4.06, [door(-6.2, -5.29), [-4.69, 0, -4.09, 2.5]], sand, white], // the second opening is the recess for the washing machine
   ['x', -7.55, niche.x - 0.06, 1.96, [], sage],
   ['x', -7.55, -1.62, niche.x - 0.06, [], sage, white, niche.high],
@@ -69,15 +74,15 @@ function partitions(f: Flat) {
     segment(b)
   }
   // Switch plates at hand height, inside the door casings.
-  for (const [x, z, yaw] of [
+  for (const [x, z, yaw, y = 1.036] of [
     [-2.835, -3.93, 0],
-    [-0.61, -4.665, Math.PI],
+    [-0.5, HEARTH - 0.46, half, 1.24],
     [-3.035, -6.461, half],
     [2.922, -6.384, -half],
     [-0.71, -2.031, half],
   ]) {
-    f.trim(x, 1.036, z, g =>
-      g.at(x, 1.036, z, yaw, () => {
+    f.trim(x, y, z, g =>
+      g.at(x, y, z, yaw, () => {
         g.box(chalk, -0.047, -0.047, 0, 0.047, 0.047, 0.014)
         g.box(ivory, -0.033, -0.032, 0.014, 0.033, 0.031, 0.023)
       })
@@ -116,8 +121,10 @@ function finishes(f: Flat) {
     [
       area(-4.95, -0.84, -4, -0.35, -0.005, 1.24, 0.154, true, 0xe7d2b8),
       area(-0.84, 4.95, -4, -0.35, -0.005, 1.24, 0.154, true, 0x996c50),
+      area(-0.84, 2.48, EDGE, -4, -0.005, 1.24, 0.154, true, 0x996c50),
       area(-4.95, -3.1, -8.65, -4, -0.005, 0.33, 0.33, false, 0xf3ddbd),
-      area(-3.1, 4.95, -8.65, -4, -0.005, 0.62, 0.62, false, 0xf0f0eb),
+      area(-3.1, 4.95, -8.65, EDGE, -0.005, 0.62, 0.62, false, 0xf0f0eb),
+      area(2.48, 4.95, EDGE, -4, -0.005, 0.62, 0.62, false, 0xf0f0eb),
       area(ANNEX + 0.25, 5.05, -11.05, -8.65, -0.005, 0.62, 0.62, false, 0xf0f0eb),
     ],
     (x, z) => Math.min(4.95 - Math.abs(x), -0.35 - z, z + 11.05)

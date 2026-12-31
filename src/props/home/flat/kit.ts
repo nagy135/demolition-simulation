@@ -34,6 +34,7 @@ export class Flat {
   obstacles: Rect[] = []
   private mesh = new Geo(512)
   private structure: number[] = []
+  private along = 0
   constructor(
     readonly b?: Mason,
     readonly level = LEVEL
@@ -47,8 +48,14 @@ export class Flat {
   rememberWalls(start: number) {
     if (this.b) for (let i = start; i < this.b.pieces.length; i++) this.structure.push(i)
   }
+  /** Everything placed meanwhile stands this much nearer to the street. */
+  shifted(z: number, place: () => void) {
+    this.along += z
+    place()
+    this.along -= z
+  }
   block(x: number, z: number, X: number, Z: number) {
-    this.obstacles.push([x, z, X, Z])
+    this.obstacles.push([x, z + this.along, X, Z + this.along])
   }
   private draw(id: number, make: (g: Geo) => void) {
     const g = this.mesh,
@@ -56,7 +63,7 @@ export class Flat {
     g.fine = true
     g.ni = g.nv = 0
     g.rnd = 128
-    g.at(0, this.level + LIFTED, 0, 0, () => make(g))
+    g.at(0, this.level + LIFTED, this.along, 0, () => make(g))
     b.mesh.attach(g, id, b.pieces[id].com)
   }
   item(x: number, z: number, right: number, front: number, top: number, make: (g: Geo) => void, bottom = 0, stuff: StuffName = 'wood') {
@@ -74,8 +81,8 @@ export class Flat {
       X,
       Y,
       Z,
-      z,
-      front,
+      z + this.along,
+      front + this.along,
       stuff,
       b.next()
     )
@@ -94,7 +101,7 @@ export class Flat {
       at = 0
     for (const id of this.structure) {
       const c = b.pieces[id].com
-      const d = (c[0] - x) ** 2 + (c[1] - this.level - y) ** 2 + (c[2] - z) ** 2
+      const d = (c[0] - x) ** 2 + (c[1] - this.level - y) ** 2 + (c[2] - z - this.along) ** 2
       if (d < best) {
         best = d
         at = id

@@ -30,6 +30,7 @@ import {
   wenge,
   wood,
 } from './kit'
+import { HEARTH } from './index'
 import { FRONT } from './pantry'
 import { pillow, recliner } from './soft'
 
@@ -425,8 +426,7 @@ function pier(f: Flat) {
   const end = 1.2,
     side = -0.5,
     front = -3.6,
-    back = -4.36,
-    RETURN = FRONT - 0.035
+    back = -4.36
   const ring = (g: Geo, p: Paint, low: number, high: number, reach = side, e = 0) => {
     g.box(p, 0.2, low, -3.93, end + e, high, front + e)
     g.box(p, 0.95, low, -4.07, end + e, high, -3.93)
@@ -598,12 +598,6 @@ function pier(f: Flat) {
     }
     g.at(0, 0.17, 0, 0, () => radiator(g, 0.2, -4.14, Math.PI, 1.22))
   })
-  // plastered return at the end of the tall cupboards, as deep as they are
-  f.trim(-0.72, 1.4, -4.3, g => {
-    g.box(paint(MAT.WALL, 0xfcf9f2), -0.94, 0, RETURN, side, HEIGHT, -4.06)
-    g.box(wenge, -0.94, 0, RETURN - 0.014, side + 0.014, 0.07, -4.06)
-  })
-  f.block(-0.95, RETURN - 0.015, side, -4.06)
   f.block(side, back - 0.02, end + 0.02, front + 0.02)
   // logs in a printed basket
   f.trim(0.573, 0.2, -3.32, g => {
@@ -645,7 +639,18 @@ function pier(f: Flat) {
   f.block(0.32, -3.58, 0.83, -3.08)
 }
 
-function hearth(f: Flat) {
+/** Plastered return at the end of the tall cupboards, as deep as they are. */
+function cheek(f: Flat) {
+  const side = -0.5,
+    end = FRONT - 0.035
+  f.trim(-0.72, 1.4, -4.8, g => {
+    g.box(paint(MAT.WALL, 0xfcf9f2), -0.94, 0, end, side, HEIGHT, HEARTH - 0.06)
+    g.box(wenge, -0.94, 0, end - 0.014, side + 0.014, 0.07, HEARTH - 0.06)
+  })
+  f.block(-0.95, end - 0.015, side, HEARTH - 0.06)
+}
+
+function fireplace(f: Flat) {
   f.item(-0.711, -3.927, 0.25, -3.137, 2.697, g => {
     const coal = plain(0x393133)
     g.box(taupe, -0.705, 0, -3.925, 0.176, 2.785, -3.157)
@@ -668,6 +673,9 @@ function hearth(f: Flat) {
     for (let i = 0; i < 3; i++) bottle(g, 0.1, 1.298, -3.812 + i * 0.147, [0x8c212b, 0xede8c5, 0x6a5654][i], 0.746)
   })
   pier(f)
+}
+
+function television(f: Flat) {
   f.trim(-0.72, 1.236, -2.522, g => {
     // white wall shows between all this and the fireplace
     g.box(black, -0.713, 0.82, -2.985, -0.626, 1.43, -1.955)
@@ -685,7 +693,10 @@ function hearth(f: Flat) {
 }
 
 export function lounge(f: Flat) {
-  hearth(f)
+  // both are drawn for a wall at -4
+  f.shifted(HEARTH + 4, () => fireplace(f))
+  f.shifted(-0.35, () => television(f))
+  cheek(f)
   windowSeat(f, 2.42, -0.35, Math.PI, 2.2)
   windowSeat(f, 4.95, -1.7, -half, 1.5)
   f.item(0.368, -1.268, 1.121, -0.495, 2.191, g => g.at(0.75, 0, -0.862, 0.123, () => tree(g)), 0, 'cloth')
@@ -828,8 +839,19 @@ export function lounge(f: Flat) {
   })
   f.trim(2, 2.794, -1.8, g => {
     // Recessed ceiling, corner speakers and a scalloped string of baubles across the front window
-    for (const z of [-3.932, -0.609]) g.box(ivory, -0.716, 2.654, z, 4.932, 2.795, z + 0.256)
-    for (const x of [-0.709, 4.675]) g.box(chalk, x, 2.654, -3.675, x + 0.256, 2.795, -0.608)
+    const back = HEARTH + 0.068
+    for (const [x, z, end] of [
+      [-0.716, back, 2.34],
+      [2.34, -3.932, 4.932],
+      [-0.716, -0.609, 4.932],
+    ])
+      g.box(ivory, x, 2.654, z, end, 2.795, z + 0.256)
+    for (const [x, z, end] of [
+      [-0.709, back + 0.257, -0.608],
+      [4.675, -3.675, -0.608],
+      [2.34, back, -3.933],
+    ])
+      g.box(chalk, x, 2.654, z, x + 0.256, 2.795, end)
     for (const x of [0.134, 4.611]) g.box(black, x, 2.212, -0.564, x + 0.162, 2.465, -0.398)
     const point = (i: number): Vec3 => [1.01 + 0.138 * i, 2.557 - 0.143 * Math.abs(Math.sin((i * Math.PI) / 10)), -0.639]
     for (let i = 0; i < 20; i++) {
