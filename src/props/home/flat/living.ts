@@ -392,7 +392,7 @@ function sideTable(g: Geo, x: number, z: number) {
     g.tube(steel, [x, y - 0.012, z], [x, y - 0.001, z], 0.232, 0.232, 56)
   }
   for (let i = 0; i < 3; i++) {
-    const a = 0.5 + i * 2.094,
+    const a = 1.637 + i * 2.094, // one leg to the room, so that none stands against the stone or the armchair
       c = x + 0.241 * Math.cos(a),
       s = z + 0.241 * Math.sin(a),
       at = (d: number, y: number): Vec3 => [c - d * Math.sin(a), y, s + d * Math.cos(a)]
@@ -1105,16 +1105,18 @@ export function lounge(f: Flat) {
     g.box(honey, 3.144, 0.423, -2.366, 3.317, 0.473, -2.252)
   })
   f.item(
-    1.95,
-    -3.5,
-    2.86,
-    -2.6,
+    2.62,
+    -3.42,
+    3.54,
+    -2.58,
     0.95,
-    // turned to the television, its back to the piano
-    g => g.at(2.4, 0, -3.05, -1.37, () => recliner(g, silk(0xb98f36))),
+    // turned to the television, between the piano and the low table
+    g => g.at(3.08, 0, -3, -half, () => recliner(g, silk(0xb98f36))),
     0,
     'cloth',
   )
+  // at its armrest, clear of the stone. The box is narrower than the plates: theirs would reach into that of the chair.
+  f.item(2.24, -3.75, 2.6, -3.39, 0.632, g => sideTable(g, 2.42, -3.57))
   f.trim(3.86, 1, -3.936, g => {
     stone(g, 2.3, -3.886, 0, 2.639, 2.775)
     g.box(walnut, 3.243, 0.032, -3.866, 4.731, 0.582, -3.49)
@@ -1127,10 +1129,8 @@ export function lounge(f: Flat) {
     g.box(wenge, 4, 0.712, -3.773, 4.439, 1.004, -3.733)
     g.box(chalk, 4.028, 0.741, -3.732, 4.415, 0.978, -3.716)
     plant(g, 3.459, 0.582, -3.68, 1.612, true)
-    sideTable(g, 2.95, -3.68)
   })
   f.block(3.2, -3.942, 4.82, -3.46)
-  f.block(2.75, -3.94, 3.15, -3.48)
   f.trim(4.9, 1.4, -3.13, g => {
     g.tube(steel, [4.692, 0.016, -3.211], [4.692, 1.627, -3.211], 0.014)
     g.tube(steel, [4.692, 1.627, -3.211], [4.48, 1.756, -3.211], 0.013)
