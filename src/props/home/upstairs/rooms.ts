@@ -56,7 +56,7 @@ import {
 /** Hall with the stairs, and the corridor to the front rooms. */
 export function hall(f: Flat) {
   // Three small canvases above the rail, the relief of a rose over the landing.
-  ;[-0.62, -0.17, 0.28].forEach((x, i) => on(f, x, 1.5 - i * 0.27, BACK, 0, g => agate(g, 0.34, i)))
+  ;[-1.02, -0.6, -0.18].forEach((x, i) => on(f, x, 1.5 - i * 0.27, BACK, 0, g => agate(g, 0.34, i)))
   on(f, -2.14, 1.5, -7.83, half, g => rose(g, 0.52, 0.7))
   on(f, -2.14, 1.5, -6.25, half, g => whiteFlowers(g, 0.58, 0.74))
   on(f, -2.14, 1.52, -4.28, half, g => orangeFlowers(g, 0.36, 0.5))

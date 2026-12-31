@@ -34,7 +34,7 @@ const under = (z: number) => (z > ZR ? RIDGE - FRONT * (z - ZR) : RIDGE + REAR *
 const RAFTER = 0.18, APEX = RIDGE + RAFTER
 const EDGE = 6.1 // half length of the roof
 const OUT = 0.75, BACK1 = -9.85, BACK2 = -12.15 // eaves: front, rear left, rear right over the extension
-const LEFT = 27 // columns of tiles left of the wing, 40 in all
+const LEFT = 23 // columns of tiles left of the wing, 40 in all
 const STEP = -EDGE + LEFT * 0.305 // the wing's roof begins here
 /** x0, z0, x1, z1 */
 const STACK: Rect = [-0.85, -4.75, 0.85, -3.9]
@@ -309,20 +309,16 @@ function floors(b: Site) {
 /** Two storeys of concrete behind the house; the slab under them stays. */
 const EXT = { x0: ANNEX, x1: HX, z: -11.3, y: COURT - COURSE, t: 0.25 }
 const BRICKS = 3.35 // height of the bricks on its rear wall
-const FLAT = F2 + 0.13 - EXT.y // height of its walls around the flat roof
 function extension(b: Site) {
   const { x0, x1, z, y, t } = EXT
   b.panel({ at: [x0, F1 - 0.06, -D - 0.002], u: X, v: [0, 0, -1], size: [x1 - x0, -D - z - 0.002, 0.12], stuff: 'concrete', grain: 0.9, detail: 0.3, fixed: () => true, front: { mat: MAT.PAVING, tint: [0.9, 0.85, 0.78] }, back: {} })
   const look = { t, load: [[0.12, 0.9]] as P2[], inside: () => painting([0.97, 0.96, 0.92]), out: () => render(ORANGE), reveal: (u: number) => render(u > 1.98 && u < 3.52 ? BROWN : ORANGE) }
   const door: Rect = [2.1, COURSE, 3.4, 16 * COURSE], w = -D - z, high = 23 * COURSE, back: Wall = { O: [x1, y, z], A: [-1, 0, 0], W: [0, 0, -1] }
-  b.wall(back, { ...look, size: [x1 - x0, 30 * COURSE], holes: [door, [-1, high, T, 9], [x1 - WING, FLAT, 9, 9]], out: c => (c[1] < y + BRICKS && c[0] > x0 + 0.32 ? CLINKER : render(ORANGE)), marks: { u: [x1 - x0 - 0.32], v: [BRICKS] } }) // the attic wall stands in the corner above
+  b.wall(back, { ...look, size: [x1 - x0, 30 * COURSE], holes: [door, [-1, high, T, 9]], out: c => (c[1] < y + BRICKS && c[0] > x0 + 0.32 ? CLINKER : render(ORANGE)), marks: { u: [x1 - x0 - 0.32], v: [BRICKS] } }) // the attic wall stands in the corner above
   // The open glazed leaf and fixed sidelight are built with the vestibule.
   b.wall({ O: [x1, y, -D], A: [0, 0, -1], W: X }, { ...look, size: [w - t, high] })
-  // up to the rafters
-  b.wall({ O: [x0, y, z + t], A: Z, W: [-1, 0, 0] }, { ...look, size: [w - t, FLAT] })
-  b.wall({ O: [WING, F2, z + t], A: Z, W: [-1, 0, 0] }, { ...look, load: [], size: [T - D - z - t, 2.5], trim: [[0, under(z + t) - F2, -REAR, 1]] })
-  // gravel on the flat roof beside it
-  for (let i = 0; i < 3; i++) b.long(x0 + t, WING, F2 + 0.004, F2 + 0.03, -D - 0.02 - ((w - t) * (i + 1)) / 3, -D - 0.02 - ((w - t) * i) / 3, 'sheet', { mat: MAT.PEBBLE, tint: [0.62, 0.6, 0.56] })
+  // up to the rafters, and above the wall of the house on to that of the attic
+  b.wall({ O: [x0, y, z + t], A: Z, W: [-1, 0, 0] }, { ...look, size: [T - D - z - t, under(T - D) - y], holes: [[w - t, -1, 9, EAVES - y]], trim: [[0, under(z + t) - y, -REAR, 1]] })
   b.slabs.push(...b.panel({ at: [x0 + t, F2 - SLAB / 2, -D], u: X, v: [0, 0, -1], size: [x1 - x0 - 2 * t, w - t, SLAB], stuff: 'cast', grain: 0.7, rebar: true, detail: 0.2, front: { mat: MAT.WOOD, tint: PINE }, back: { mat: MAT.WALL, tint: WHITE } }))
 }
 
@@ -811,7 +807,7 @@ function charge(b: Site, pattern: string): Blast[] {
     wall({ O: [x0, y, z], A: Z, W: [-1, 0, 0] }, -D - z, v, 0.6, [], u => t + 0.16 - u * 0.02 + wave(x0), 0.8, 0.29)
   }
   /** its corners are cut, or it would come down as a box and stay one */
-  const corners = (t: number, wave = (_x: number) => 0) => { for (const [x, out] of [[x1 - T / 2, 1], [x0 + T / 2, -1]]) for (let v = 1.5; v < (out < 0 ? FLAT : 4.2); v += 0.36) hole([x, y + v, z + T / 2], [out * 0.7, 0, -0.7], t + v * 0.03 + wave(x), 0.9) }
+  const corners = (t: number, wave = (_x: number) => 0) => { for (const [x, out] of [[x1 - T / 2, 1], [x0 + T / 2, -1]]) for (let v = 1.5; v < 4.2; v += 0.36) hole([x, y + v, z + T / 2], [out * 0.7, 0, -0.7], t + v * 0.03 + wave(x), 0.9) }
   const up = [0.4, 0.85, 1.3].map(v => F1 - G + v)
   const plan: Record<string, () => void> = {
     /** A wave from the front to the back below each floor, the lower storey half a second ahead. */

@@ -90,7 +90,8 @@ export function store(f: Flat) {
     g.tube(black, [3.999, 1.84, -8.91], [3.996, 1.84, -8.91], 0.03, 0.03, 16)
   })
   // second rack along the outer wall towards the eaves, cables and toys on it
-  f.item(2.48, -10.12, 2.92, -9.2, 1.5, g => {
+  const left = STORE.x0 - 2.45 // drawn for a wall further to the right
+  f.item(2.48 + left, -10.12, 2.92 + left, -9.2, 1.5, g => g.at(left, 0, 0, 0, () => {
     const x0 = 2.48,
       x1 = 2.92,
       a = -10.12,
@@ -161,7 +162,7 @@ export function store(f: Flat) {
       g.at(2.84, 0.5 + 0.02 * (i % 3), -9.72 + i * 0.03, i, () => pad(g, () => silk([0xd8407c, 0x2f8bc4, 0xe28a2b][i % 3]), 0.09, 0.05, 0.05, 0.7))
     carton(g, 2.54, 0.125, a + 0.05, 2.9, 0.4, a + 0.45, false)
     tub(g, enamel(0xd8dde0), 2.54, 0.125, a + 0.5, 2.9, 0.36, e - 0.05)
-  })
+  }))
   // black crates along the eaves with two kettles, boards leaning beside them
   f.item(2.5, STORE.z0 + 0.02, 3.6, -10.56, 0.96, g => {
     const c = enamel(0x232326),
@@ -326,6 +327,6 @@ export function store(f: Flat) {
       0.005,
       5
     )
-    g.box(wood(0x8a6b4d), 2.47, 1.3, STORE.z0 + 0.0, SIDE, 1.33, STORE.z0 + 0.03)
+    g.box(wood(0x8a6b4d), STORE.x0 + 0.02, 1.3, STORE.z0 + 0.0, SIDE, 1.33, STORE.z0 + 0.03)
   })
 }

@@ -3,6 +3,7 @@ import { type Vec3 } from '../../../contracts'
 import { F, MAT, paint } from '../../geo'
 import { ATTIC, Flat, HEIGHT, flooring, LEVEL, stair, chalk, glow, half, ivory, oak, plain, steel, stoneware, walnut, wenge, wood } from './kit'
 import { ANNEX } from '../plan'
+import { BAY, DECK } from '../upstairs/plan'
 import { entrance } from './entrance'
 import { kitchen, bathroom } from './kitchen'
 import { bedroom, lounge } from './living'
@@ -159,6 +160,8 @@ function steps(f: Flat) {
     g.box(chalk, top + 0.001, niche.high, back + 0.29, niche.x + 0.06, ATTIC - LEVEL - 0.002, back + 0.302)
     // The lower half of the flight has the box in the craft room above it.
     g.box(chalk, 0.86, 2.9, back + 0.3, foot, 2.93, front)
+    g.box(chalk, 0.86, 2.93, back + 0.3, 0.88, ATTIC - LEVEL + DECK, front)
+    g.box(chalk, BAY - 0.06, ATTIC - LEVEL + DECK, back + 0.3, 0.88, ATTIC - LEVEL + DECK + 0.03, front)
     for (const z of [back + 0.328, front - 0.024]) g.tube(wenge, [foot, 0.14, z], [top, 3.19, z], 0.065, 0.065, 6)
     g.tube(walnut, [foot, 0.95, back + 0.383], [top, 4, back + 0.383], 0.037)
     for (let i = 0; i < n; i += 4) g.tube(steel, [foot - i * run, 0.94 + rise * i, back], [foot - i * run, 0.94 + rise * i, back + 0.383], 0.013)

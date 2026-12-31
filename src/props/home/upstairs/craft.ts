@@ -1,4 +1,4 @@
-import { BACK, SIDE, windows } from './plan'
+import { BACK, BAY, DECK, SIDE, windows } from './plan'
 import {
   Flat,
   ball,
@@ -75,7 +75,8 @@ const jar = (g: Geo, x: number, y: number, z: number, r: number, h: number, c: P
 
 export function craft(f: Flat) {
   // painted fields on the walls
-  on(f, WALL, 1.2, -7.65, half, g => g.box(OLIVE, -0.7, 0.0, 0, 0.7, 1.1, 0.003))
+  on(f, WALL, 1.2, -7.22, half, g => g.box(OLIVE, -0.27, 0.0, 0, 0.27, 1.1, 0.003))
+  on(f, BAY + 0.06, 1.2, -7.98, half, g => g.box(OLIVE, -0.37, 0.0, 0, 0.37, 1.1, 0.003))
   on(f, WALL, 0, -6.9, half, border)
   f.trim(WALL, 1.2, -5.5, g => {
     g.box(ORANGE, WALL, 0.056, -6.845, WALL + 0.003, 2.416, -6.03)
@@ -150,7 +151,20 @@ export function craft(f: Flat) {
       6
     )
   })
-  on(f, WALL, 1.72, -7.78, half, g => sconce(g))
+  // it goes on below the window, as high as the stairs under it need
+  f.item(BAY + 0.065, -8.33, 0.995, -7.62, 0.8, g => {
+    g.box(ivory, BAY + 0.065, 0.765, -8.33, 0.995, 0.785, -7.62)
+    g.box(wenge, 0.3, 0.785, -8.2, 0.9, 0.803, -7.86)
+    snakePlant(g, 0.45, 0.83, -8.03, 0.42)
+    for (const [x, r, h, c] of [[0.45, 0.1, 0.12, 0xe6ddc8], [0.72, 0.09, 0.1, 0xb06a44]])
+      g.lathe(enamel(c), x, -8.03, [[r * 0.62, 0.803], [r, 0.803 + h], [r * 0.94, 0.803 + h], [0, 0.803 + h * 0.85]], 20, 0.75)
+    for (let i = 0; i < 34; i++) {
+      const t = i * 2.4, q = 0.07 + 0.09 * ((i * 7) % 5) / 5, y = 0.98 + 0.012 * ((i * 11) % 9)
+      g.pipe(plain(0x567a45), [[0.72, 0.89, -8.03], [0.72 + Math.cos(t) * q * 0.6, y, -8.03 + Math.sin(t) * q * 0.6], [0.72 + Math.cos(t) * q, y - 0.03, -8.03 + Math.sin(t) * q]], 0.003, 4)
+      dab3(g, plain(i % 3 ? 0x5f8a4c : 0x7da05c), [0.72 + Math.cos(t) * q, y - 0.03, -8.03 + Math.sin(t) * q])
+    }
+  }, DECK + 0.03)
+  on(f, BAY + 0.06, 1.72, -7.98, half, g => sconce(g))
   // window to the garden, board, narrow radiator; a shelf with two pictures between it and the store
   const [a, low, e] = windows.craft
   f.trim((a + e) / 2, 1.2, BACK, g =>

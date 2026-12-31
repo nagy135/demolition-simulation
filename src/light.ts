@@ -30,12 +30,12 @@ export const PANES: Pane[] = [
   { axis: 2, at: -11.09, a: 2.0, e: 3.1, y0: 6.8, y1: 8.9, room: [1.35, -11.05, 5.05, -4], floor: F1 },
   // under the roof
   { axis: 2, at: -8.6, a: -4.0, e: -2.8, y0: F2 + 1, y1: F2 + 1.9, room: [-4.65, -8.35, -2.26, -4.2], floor: F2 },
-  { axis: 2, at: -8.6, a: -2.04, e: -1.54, y0: F2 + 1, y1: F2 + 1.9, room: [-2.14, -8.35, 0.86, -3.8], floor: F2 },
-  { axis: 2, at: -8.6, a: 1.15, e: 1.97, y0: F2 + 1.02, y1: F2 + 1.92, room: [0.98, -8.35, 4.65, -3.9], floor: F2 },
+  { axis: 2, at: -8.6, a: -2.04, e: -1.54, y0: F2 + 1, y1: F2 + 1.9, room: [-2.14, -8.35, 0.02, -3.8], floor: F2 },
+  { axis: 2, at: -8.6, a: 0.25, e: 0.99, y0: F2 + 1.02, y1: F2 + 1.92, room: [0.14, -8.35, 4.65, -3.9], floor: F2 },
   { axis: 0, at: -4.85, a: -3.55, e: -2.81, y0: F2 + 1, y1: F2 + 1.86, room: [-4.65, -4.1, -2.26, -0.95], floor: F2 },
   { axis: 0, at: 4.85, a: -3.45, e: -2.77, y0: F2 + 1.04, y1: F2 + 1.86, room: [-1.14, -3.77, 4.65, -0.95], floor: F2 },
   { axis: 0, at: 4.85, a: -7.1, e: -6.0, y0: F2 + 1, y1: F2 + 1.9, room: [0.98, -8.35, 4.65, -3.9], floor: F2 },
-  { axis: 0, at: 4.85, a: -10.25, e: -9.15, y0: F2 + 0.8, y1: F2 + 1.55, room: [2.45, -11.05, 4.65, -8.6], floor: F2 },
+  { axis: 0, at: 4.85, a: -10.25, e: -9.15, y0: F2 + 0.8, y1: F2 + 1.55, room: [1.35, -11.05, 4.65, -8.6], floor: F2 },
 ]
 
 /** Looking glasses, all of them on walls across x: where, which way they face, from and to along z and upwards, and from where

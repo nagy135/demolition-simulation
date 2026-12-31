@@ -6,7 +6,7 @@ import { craft } from './craft'
 import { bedroom, guest, hall } from './rooms'
 import { store } from './store'
 import { kitchen, study } from './studio'
-import { BACK, BEND, CEILING, FRONT, KNEE, POSTS, REAR, SIDE, STORE, WING, headroom, slopes, storeDoor } from './plan'
+import { BACK, BAY, BEND, CEILING, DECK, FRONT, KNEE, POSTS, REAR, SIDE, STORE, WING, headroom, slopes, storeDoor } from './plan'
 import { CREAM, Flat, MAT, WHITE, doorway, glow, plain, spot, steel, wash, wood, type Vec3 } from './parts'
 
 // The floor under the roof, as filmed: stairs along the rear wall up to a hall, a guest room behind it, a bedroom and a
@@ -14,7 +14,7 @@ import { CREAM, Flat, MAT, WHITE, doorway, glow, plain, spot, steel, wash, wood,
 
 const RED: Vec3 = [0.76, 0.13, 0.2]
 const door = (a: number, b: number): Rect => [a, 0, b, 2.03]
-type Wall = { axis: 'x' | 'z'; at: number; from: number; to: number; holes?: Rect[]; front?: Vec3; back?: Vec3; high?: number; t?: number }
+type Wall = { axis: 'x' | 'z'; at: number; from: number; to: number; holes?: Rect[]; front?: Vec3; back?: Vec3; high?: number; low?: number; t?: number }
 
 /** Where the partitions stand: x, or z, of their middle. */
 const WEST = -2.2,
@@ -29,14 +29,17 @@ const walls: Wall[] = [
   { axis: 'z', at: EAST, from: -4.87, to: -2.74, holes: [door(-3.72, -2.92)] },
   { axis: 'x', at: -4.81, from: EAST + 0.06, to: ROOM - 0.06 },
   { axis: 'x', at: -2.8, from: WEST + 0.06, to: EAST - 0.06 },
-  { axis: 'z', at: ROOM, from: BACK, to: -7.01, front: CREAM },
+  // the craft room reaches over the lower half of the stairs as far as its window
+  { axis: 'z', at: BAY, from: BACK, to: -7.61, front: CREAM, low: DECK },
+  { axis: 'x', at: -7.55, from: BAY - 0.06, to: ROOM + 0.06, front: CREAM },
+  { axis: 'z', at: ROOM, from: -7.49, to: -7.01, front: CREAM },
   { axis: 'z', at: ROOM, from: -6.85, to: MIDDLE - 0.06, holes: [door(-5.95, -5.15)], front: CREAM },
   // kitchen and craft room, with the wide opening between them
   { axis: 'x', at: MIDDLE, from: EAST + 0.06, to: SIDE, holes: [[2.35, 0, 3.1, 2.12]], back: WHITE },
   // guest room and bedroom with its red wall
   { axis: 'x', at: -4.16, from: -SIDE, to: WEST - 0.06, front: RED },
   // parapet along the stairs, and the box above their lower half
-  { axis: 'x', at: -7.55, from: stair.top, to: ROOM - 0.06, high: 0.93 },
+  { axis: 'x', at: -7.55, from: stair.top, to: BAY - 0.06, high: 0.93 },
   { axis: 'x', at: -7.55, from: ROOM + 0.06, to: 2.08, high: 0.76 },
   { axis: 'z', at: 2.03, from: BACK, to: -7.61, high: 0.76, t: 0.1 },
 ]
@@ -44,16 +47,16 @@ const walls: Wall[] = [
 function shell(f: Flat) {
   const b = f.b
   const skin = (tint: Vec3) => ({ mat: MAT.WALL, tint })
-  for (const { axis, at, from, to, holes = [], front = WHITE, back = WHITE, high, t = 0.12 } of walls) {
+  for (const { axis, at, from, to, holes = [], front = WHITE, back = WHITE, high, low = 0, t = 0.12 } of walls) {
     const across = axis === 'x',
       top = high ?? (across ? Math.min(headroom(at - t / 2), headroom(at + t / 2)) : CEILING)
     const first = b?.pieces.length ?? 0
     // Across the house u runs along x and the front faces the street; along it u runs along z and the front faces left.
     b?.cast({
-      at: across ? [from, ATTIC, at] : [at, ATTIC, from],
+      at: across ? [from, ATTIC + low, at] : [at, ATTIC + low, from],
       u: across ? X : Z,
       v: Y,
-      size: [to - from, top, t],
+      size: [to - from, top - low, t],
       stuff: 'partition',
       grain: () => 0.5,
       detail: 0.2,
@@ -64,11 +67,12 @@ function shell(f: Flat) {
       trim: across
         ? []
         : [
-            [0, slopes.front(from), FRONT, 1],
-            [0, slopes.rear(from), -REAR, 1],
+            [0, slopes.front(from) - low, FRONT, 1],
+            [0, slopes.rear(from) - low, -REAR, 1],
           ],
     })
     f.rememberWalls(first)
+    if (low) continue
     let start = from
     const run = (end: number) => {
       if (end - start < 0.005) return

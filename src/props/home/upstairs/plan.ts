@@ -1,10 +1,11 @@
 import type { Rect } from '../../../build/mason'
+import { ANNEX } from '../plan'
 
 // The floor under the roof in metres: heights above its boards, x and z as in the plan of the house.
 
-/** The room behind the craft room lies in the wing. Left of it the wing ends in a flat roof, so that the window beside its
- *  door looks into the garden. */
-export const WING = 2.2
+/** Outer face of the wing's left wall, which goes straight up from the ground to the tiles. The room behind the craft room lies
+ *  in the wing; the window left of it looks into the garden. */
+export const WING = ANNEX
 export const CEILING = 2.42
 /** Undersides of the sloping ceilings, just clear of rafters and purlins. */
 export const FRONT = 0.7333,
@@ -30,7 +31,7 @@ export const POSTS: [x: number, purlin: 'front' | 'rear'][] = [
 export const windows = {
   guest: [-4.05, 0.95, -2.75, 1.95] as Rect,
   landing: [-2.08, 0.95, -1.5, 1.95] as Rect,
-  craft: [1.1, 0.97, 2.02, 1.97] as Rect,
+  craft: [0.2, 0.97, 1.04, 1.97] as Rect,
   bedroom: [-3.6, 0.95, -2.76, 1.9] as Rect,
   kitchen: [-3.5, 1, -2.72, 1.9] as Rect,
   desk: [-7.15, 0.95, -5.95, 1.95] as Rect,
@@ -38,4 +39,7 @@ export const windows = {
   /** seen from outside only: a panel closes it behind the shelf of the guest room */
   blind: [-6.45, 0.75, -5.55, 1.65] as Rect,
 }
+/** Middle of the strip of wall left of the craft room's window, and how high above the boards it begins: the stairs pass below. */
+export const BAY = 0.08,
+  DECK = 0.7
 export const storeDoor: Rect = [2.75, 0, 3.55, 2.04]
