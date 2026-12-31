@@ -23,7 +23,7 @@ What the project is and how it works is in `README.md`.
 1. Build from a clean checkout of the commit you pushed. The base path matters: the default `./` gives 404s for textures and previews.
 2. Upload the folders first (`assets`, `light`, `previews`, `sky`, `sounds`, `textures`) without deleting what is there: open pages still use the older files. Use `set -o pipefail`, so that a failed upload stops the rest. The rsync of macOS rejects `--chmod=D755,F644`.
 3. Check with a dry run by checksum that nothing is missing, and only then upload `index.html` under a hidden name and `mv` it into place.
-4. The house page draws the same house from the same code: deploy it too when `src/props`, `src/scenes/hillside.ts` or `house/` changed.
-5. Open the live page in a Chrome with WebGPU, check that it loads the new `index-*.js`, and let a scene play.
+4. The house page draws the same house from the same code: deploy it too when `src/props`, `src/scenes/hillside.ts` or `house/` changed. If the built file has the checksum of the one on the host, there is nothing to upload.
+5. Open the live page in a Chrome with WebGPU, check that it loads the new `index-*.js`, and let a scene play. It fetches some 20 MB at once and the host forbids caching, so a slow line can end in `ERR_HTTP2_PROTOCOL_ERROR` and an empty page. To tell that from a bad deploy, compare the checksums of all files as served on the host itself with those of the build.
 
 To go back, build the older commit and deploy it the same way.
