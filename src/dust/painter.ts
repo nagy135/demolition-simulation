@@ -27,7 +27,7 @@ struct P {
   size: vec2f, low: vec2f,
   sun: vec3f, flashes: f32,
   sunColor: vec3f, step: f32,
-  sky: vec3f, pad0: f32,
+  sky: vec3f, gloom: f32,
   ground: vec3f, pad1: f32,
   albedo: vec3f, relief: f32,
   rooms: array<vec4f, ${ROOMS * 2}>,
@@ -128,7 +128,7 @@ fn dust(at: vec2f, depth: f32) -> vec4f { // its light, and what gets through fr
       t.width, t.height, low.w, low.h,
       ...t.sunDir, flashes.length,
       ...t.sunColor, look.step,
-      ...t.skyColor, 0,
+      ...t.skyColor, this.domain.gloom ?? 0,
       ...t.groundColor, 0,
       ...a, look.relief,
       ...rooms.flatMap(r => [...r.min, r.rise, ...r.max, 0]),
@@ -169,11 +169,11 @@ fn dust(at: vec2f, depth: f32) -> vec4f { // its light, and what gets through fr
     lit += select(1., textureSampleCompareLevel(S, cmp, uv, s.z - .0004), ok) / 8.;
   }
   // Light that has been scattered many times gets around corners and deep into the cloud.
-  let deep = .4 * pow(max(l.r, 1e-6), .3) + .6 * pow(max(l.r, 1e-6), .06);
+  let deep = pow(.4 * pow(max(l.r, 1e-6), .3) + .6 * pow(max(l.r, 1e-6), .06), 1. + 1.6 * u.gloom);
   var c = u.sunColor * .0796 * .55 * deep * (.7 + .3 * lit);
   // The sky's blue is mostly lost among the pale grains.
   let sky = mix(u.sky, dot(u.sky, vec3f(.2126, .7152, .0722)) * vec3f(1.05, 1., .93), .65);
-  let open = .7 * l.g + .3 * pow(max(l.g, 1e-6), .3);
+  let open = pow(.7 * l.g + .3 * pow(max(l.g, 1e-6), .3), 1. + .8 * u.gloom);
   c += sky * open * .66;
   c += u.ground * l.b * .8 * (.35 + .65 * open);
   for (var i = 0; i < i32(u.flashes); i++) {
@@ -274,7 +274,7 @@ fn indoors(p: vec3f) -> bool {
       let l = textureSampleLevel(L, lin, at, 0.);
       let sun = dot(phase, exp(-shade * vec3f(1., .4, .13))) * l.a;
       // Less of the sky gets in where there is dust all around.
-      let open = .55 + .55 * exp(-.35 * near);
+      let open = mix(.55, .3, u.gloom) + mix(.55, .8, u.gloom) * exp(-.35 * near);
       let k = exp(-tau);
       light += clear * (1. - k) * u.albedo * (l.rgb * open + u.sunColor * sun * 1.3 * u.relief);
       clear *= k;

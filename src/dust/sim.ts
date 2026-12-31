@@ -93,6 +93,8 @@ export class DustSim {
   private started = false
   private steps = 0
   readonly velocity: GPUTexture
+  /** random numbers in 32^3 cells */
+  readonly noise: GPUTexture
   readonly tuning: DustTuning
   /** cells of the dust, two for each of the air along every side */
   readonly fine: Vec3
@@ -108,7 +110,7 @@ export class DustSim {
   get dustPair() { return this.dustTex }
 
   constructor(private device: GPUDevice, readonly domain: DustDomain, private inputs: DustInputs, tuning: Partial<DustTuning> = {}, readonly solids: Solid[] = []) {
-    this.tuning = { ...TUNING, ...tuning }
+    this.tuning = { ...TUNING, ...domain.tuning, ...tuning }
     const n = (this.cells = domain.cells)
     const half = n.map(x => x / 2)
     const count = n[0] * n[1] * n[2]
@@ -137,7 +139,7 @@ export class DustSim {
     const dusty = own(buffer(device, 'dust there', nb * 4)), around = own(buffer(device, 'dust around', nb * 4)), age = own(buffer(device, 'dust age', nb * 4))
     this.velocity = V
     this.dustTex = [D[0], D[1]]
-    const noise = own(this.noise())
+    const noise = (this.noise = own(this.stirring()))
     const lin = device.createSampler({ magFilter: 'linear', minFilter: 'linear' })
     const wrap = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' })
     const u = { buffer: this.u }
@@ -690,7 +692,7 @@ fn d(q: vec3f, s: u32, a: u32) -> f32 { var e = vec3f(0); e[a] = .06; return (gr
     return out
   }
 
-  private noise(): GPUTexture {
+  private stirring(): GPUTexture {
     const n = 32
     const r = rng(7)
     const a = new Int8Array(n * n * n * 4)

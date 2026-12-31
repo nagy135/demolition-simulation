@@ -39,7 +39,7 @@ export class Flat {
     readonly level = LEVEL
   ) {
     // Under the roof only walls and floors carry anything, not the tiles and laths beside them.
-    const loose = level === ATTIC ? (['tile', 'timber', 'wood', 'sheet', 'window', 'cloth'] as const).map(stuffId) : []
+    const loose = level === ATTIC ? (['tile', 'pantile', 'timber', 'wood', 'sheet', 'window', 'cloth'] as const).map(stuffId) : []
     b?.pieces.forEach(({ com: [x, y, z], host, stuff }, id) => {
       if (!host && Math.abs(x) < 5.4 && y >= level - 0.35 && y < level + 3.05 && z < 0 && z > -11.31 && !loose.includes(stuff)) this.structure.push(id)
     })

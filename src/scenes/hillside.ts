@@ -130,14 +130,15 @@ class Site extends Mason {
   corner: number[] = []
   private pour = this.form()
   /** what the walls are made of */
-  walling: StuffName = 'cast'
+  walling: StuffName = 'hollow'
   wall(w: Wall, o: Cast) {
     const at = (u: number, v: number, d: number) => mad(mad(mad(w.O, w.A, u), Y, v), w.W, -d)
     const paint = [{ side: 0 as const, u: o.seams?.u ?? [], v: o.seams?.v ?? [], skin: (u: number, v: number) => o.inside(at(u, v, o.t)) }, { side: 1 as const, u: o.marks?.u ?? [], v: o.marks?.v ?? [], skin: (u: number, v: number) => o.out(at(u, v, 0)) }]
     const ids = this.cast({
       at: at(0, 0, o.t / 2), u: w.A, v: Y, size: [o.size[0], o.size[1], o.t], stuff: this.walling, rebar: this.walling === 'cast', detail: 0.2, group: this.pour,
       holes: o.holes, trim: o.trim, paint, edge: o.reveal, front: { mat: MAT.CONCRETE }, back: { mat: MAT.CONCRETE },
-      grain: (_, v) => (o.load?.some(l => v > l[0] && v < l[1]) ? 0.3 : o.grain ?? 0.66),
+      // it breaks in patches, here in rubble and there in slabs
+      grain: (u, v) => { if (this.walling === 'cast') return o.load?.some(l => v > l[0] && v < l[1]) ? 0.3 : o.grain ?? 0.66; const n = 0.5 + 0.5 * Math.sin(u * 2.3 + 1.7 * Math.sin(v * 1.9)) * Math.sin(v * 2.9 + 1.3 * Math.sin(u * 1.4)); return o.load?.some(l => v > l[0] && v < l[1]) ? 0.26 + 0.3 * n : o.grain ?? 0.42 + 0.4 * n },
     })
     this.walls.push(...ids)
     return ids
@@ -397,13 +398,13 @@ function covering(b: Mason) {
       const batten = (from: number, to: number): void => {
         const a = u0 + from * COVER, e = u0 + to * COVER
         if (!free(a, q) || !free(e, q) || !free((a + e) / 2, q)) { if (to - from > 1) for (let k = from; k < to; k++) batten(k, k + 1); return }
-        b.prism([[a, q + 0.015], [e, q + 0.015], [e, q + 0.065], [a, q + 0.065]], S.O, S.along, S.Q, S.P, 0, 0.03, 'wood', g, () => ({ mat: MAT.WOOD, tint, rand: 0.5 }))
+        b.prism([[a, q + 0.015], [e, q + 0.015], [e, q + 0.065], [a, q + 0.065]], S.O, S.along, S.Q, S.P, 0, 0.03, 'timber', g, () => ({ mat: MAT.WOOD, tint, rand: 0.5 }))
       }
       for (let k = 0; k < cols && !deck; k += step) batten(k, Math.min(cols, k + step))
       for (let k = 0; k < cols; k++) {
         const u = u0 + k * COVER
         if (!free(u, q) || !free(u + COVER, q)) continue
-        const id = b.prism([[u + 0.0066, q + 0.0066], [u + COVER - 0.0066, q + 0.0066], [u + COVER - 0.0066, q + GAUGE - 0.0066], [u + 0.0066, q + GAUGE - 0.0066]], S.O, S.along, S.Q, S.P, 0.03, 0.052, 'tile', b.next())
+        const id = b.prism([[u + 0.0066, q + 0.0066], [u + COVER - 0.0066, q + 0.0066], [u + COVER - 0.0066, q + GAUGE - 0.0066], [u + 0.0066, q + GAUGE - 0.0066]], S.O, S.along, S.Q, S.P, 0.03, 0.052, 'pantile', b.next())
         tile(b, id, u, q, S.O, S.Q, S.P, COVER, GAUGE, TILE, MOSS, S.along, MAT.MORTAR, 0.16)
       }
     }
@@ -423,7 +424,7 @@ function covering(b: Mason) {
   for (let k = 0; k < n; k++) {
     const a = -EDGE + k * w, e = a + w, y = APEX + 0.045
     if (e > STACK[0] - 0.01 && a < STACK[2] + 0.01) continue
-    const id = b.prism([[-0.04, y], [0.04, y], [0.11, y + 0.03], [0.07, y + 0.1], [-0.07, y + 0.1], [-0.11, y + 0.03]], [a + 0.0066, 0, ZR], Z, Y, X, 0, w - 0.0132, 'tile', b.next())
+    const id = b.prism([[-0.04, y], [0.04, y], [0.11, y + 0.03], [0.07, y + 0.1], [-0.07, y + 0.1], [-0.11, y + 0.03]], [a + 0.0066, 0, ZR], Z, Y, X, 0, w - 0.0132, 'pantile', b.next())
     const c = b.pieces[id].com, m = 10
     const s: Surface = { mat: MAT.MORTAR, tint: mul(TILE, b.span(0.88, 1)), rand: b.r() }
     const at = (t: number, r: number, x: number): Vec3 => [x - c[0], y - 0.03 + Math.sin(t) * r - c[1], ZR + Math.cos(t) * r - c[2]]
@@ -700,9 +701,14 @@ function charge(b: Site, pattern: string): Blast[] {
    *  room, fastest where the hole was and the smaller the faster. */
   const burst = () => {
     for (const [id, { p, out, time, size, fine }] of hit) {
-      const side = r() < 0.3 ? -1 : 1
+      const side = r() < 0.3 ? -1 : 1, away = Math.hypot(...sub(b.pieces[id].com, p))
+      // only what is close to a hole is crushed; the wall between two of them comes loose in slabs
+      if (away > 0.27 + 0.1 * r() && r() < 0.8) {
+        b.pieces[id].blast = [...add(mul(out, side * size * (1.2 + 3.2 * r() ** 1.6)), [(r() - 0.5) * 0.8, r() * 0.6, (r() - 0.5) * 0.8]), time + away * 0.05]
+        continue
+      }
       b.pieces[id].blast = [...add(mul(out, side * (3 + 5 * r())), [(r() - 0.5) * 3, r() * 2, (r() - 0.5) * 3]), time]
-      const whole = r() < 0.12 ? 1.8 : 1
+      const whole = r() < 0.2 ? 1.9 : 0.62 + 0.5 * r()
       b.shatter(id, r, c => { const d = sub(c, p); return whole * fine * (0.75 + 1.1 * Math.hypot(...d)) * (dot(d, out) < 0 ? 1.3 : 1) }, (c, volume) => {
         const d = sub(c, p), depth = dot(d, out), flat = mad(d, out, -depth), l = Math.hypot(...d)
         const s = depth + 0.08 + (r() - 0.5) * 0.12 > 0 ? 1 : -1
@@ -710,6 +716,38 @@ function charge(b: Site, pattern: string): Blast[] {
         return add(mul(out, s * v), add(mul(flat, (v * (0.3 + 0.7 * r())) / Math.max(0.12, l)), [(r() - 0.5) * 1.6, r() * 1.8, (r() - 0.5) * 1.6]))
       })
     }
+  }
+  /** The bang goes on ahead at the speed of sound and presses in windows that no charge is near, the closer the likelier. */
+  const shock = () => {
+    const panes = new Map<number, number>()
+    for (const q of b.pieces) {
+      if (q.stuff !== GLASS || q.fixed || q.host) continue
+      const key = Math.round(q.com[0] / 1.5) * 1e4 + Math.round(q.com[1] / 1.5) * 100 + Math.round(q.com[2] / 1.5), luck = panes.get(key) ?? r()
+      panes.set(key, luck)
+      let when = NEVER, from: Vec3 = q.com
+      for (const s of blasts) { const l = Math.hypot(...sub(q.com, s.pos)); if (l < 7.5 && luck < 1.25 - l / 6 && s.time + l / 340 < when) { when = s.time + l / 340; from = s.pos } }
+      const late = when + 0.004 + r() * 0.05
+      if (when < NEVER && !(q.blast && q.blast[3] < late)) q.blast = [...mul(norm(sub(q.com, from)), 0.4 + 1.4 * r()), late]
+    }
+  }
+  /** Floors kick when the first charges near them go off: what merely stands or hangs in the rooms jumps and drops. */
+  const jolt = () => {
+    const loose = (['wood', 'cloth', 'sheet', 'glass'] as const).map(stuffId), own = new Set([...b.walls, ...b.slabs]), PAN = stuffId('pantile'), BOARD = stuffId('partition')
+    const first = (p: Vec3, reach: number) => { let when = NEVER, l = 0; for (const s of blasts) { const far = Math.hypot(...sub(p, s.pos)); if (far < reach && s.time + far / 900 < when) { when = s.time + far / 900; l = far } } return { when, l } }
+    b.pieces.forEach((q, i) => {
+      const [x, y, z] = q.com
+      if (!i || q.fixed || q.host || q.blast || own.has(i)) return
+      // a few tiles lose their hold and rattle down, boards of the ceilings crack and shed their plaster
+      if (q.stuff === PAN || q.stuff === BOARD) {
+        const { when } = first(q.com, 13)
+        // close below the tiles their dust would come out through the roof
+        if (when < NEVER && y > G && (q.stuff === PAN || y < under(z) - 0.9) && r() < (q.stuff === PAN ? 0.02 : 0.035)) q.blast = [0, q.stuff === PAN ? 0.5 * r() : -0.2 * r(), 0, when + (q.stuff === PAN ? 0.7 : 0.25) * r()]
+        return
+      }
+      if (!loose.includes(q.stuff) || q.radius > 0.34 || y < G || y > F2 + 2 || Math.abs(x) > HX - T || z > -T || z < EXT.z + T || r() < 0.3) return
+      const { when, l } = first(q.com, 9)
+      if (when < NEVER) q.blast = [(r() - 0.5) * 0.9, (0.5 + 1.3 * r()) / (1 + l / 8), (r() - 0.5) * 0.9, when + r() * 0.03]
+    })
   }
   /** two rows of holes along a wall, u in metres, leaving out openings */
   const wall = (w: Wall, len: number, v: number[], gap: number, open: Opening[], when: (u: number, y: number) => number, size = 1, fine?: number) => {
@@ -764,7 +802,7 @@ function charge(b: Site, pattern: string): Blast[] {
       else hit.set(id, { p, out, time: t, size: 0.8, fine: 0.13 })
     }
   }
-  const ROWS1 = [0.38, 0.82, 1.28, 1.75], ALL = [...ROWS1, 2.2, 2.6]
+  const TWO = [0.42, 1, 1.58], ROWS1 = [0.38, 0.82, 1.28, 1.75], ALL = [...ROWS1, 2.2, 2.6]
   // the rooms at the back stand on the slope and get their own
   const { x0, x1, z, y } = EXT
   const round = (v: number[], t: number, wave = (_x: number) => 0) => {
@@ -781,11 +819,11 @@ function charge(b: Site, pattern: string): Blast[] {
       // cellar first, out of sight
       across(CELLAR, 0)
       // ground floor: all of it within half a second, so that the storeys above drop in one piece
-      wall(WALLS.front, 2 * HX, ROWS1, 0.62, OPEN.front, u => 0.08 + u * 0.018)
-      wall(WALLS.east, D, ROWS1, 0.66, OPEN.east, u => 0.2 + u * 0.022)
-      wall(WALLS.west, D, ROWS1, 0.66, OPEN.west, u => 0.2 + (D - u) * 0.022, 1, 0.24)
+      wall(WALLS.front, 2 * HX, TWO, 0.86, OPEN.front, u => 0.08 + u * 0.024)
+      wall(WALLS.east, D, TWO, 0.86, OPEN.east, u => 0.2 + u * 0.026)
+      wall(WALLS.west, D, TWO, 0.86, OPEN.west, u => 0.2 + (D - u) * 0.026, 1, 0.24)
       across(G, 0.18)
-      wall(WALLS.back, 2 * HX, ROWS1, 0.66, OPEN.back, u => 0.44 + Math.abs(u - HX) * 0.01, 1, 0.32)
+      wall(WALLS.back, 2 * HX, TWO, 0.86, OPEN.back, u => 0.44 + Math.abs(u - HX) * 0.01, 1, 0.32)
       round([0.35, 0.75, 1.15], 0.46)
       corners(0.72)
       round([2.1, 2.5], 1.16)
@@ -895,6 +933,8 @@ function charge(b: Site, pattern: string): Blast[] {
   }
   ;(plan[pattern] ?? plan.drop)()
   burst()
+  shock()
+  jolt()
   return blasts.sort((a, b) => a.time - b.time)
 }
 
@@ -940,6 +980,8 @@ function build(pattern = 'drop'): Model {
   const b = new Site(23)
   // a car gets through blockwork, but not through reinforced concrete
   if (pattern === 'car') b.walling = 'block'
+  // halves that lean apart and a house that tips over have to hold together while they turn
+  if (pattern === 'tip' || pattern === 'split') b.walling = 'cast'
   assemble(b)
   const how = pattern === 'car' ? { ...stunt(b), blasts: [] } : { blasts: charge(b, pattern) }
   return { built: b.finish(), ...how }
@@ -975,7 +1017,7 @@ export const hillsideScene: Demolition = {
     Workshop: { eye: [-7.72, 3.4, -1.75], target: [-8.75, 2.3, 2.6], fov: 1.2 },
   },
   film: [[0, 'Street'], [1.3, 'Living room'], [1.98, 'Gate'], [4.4, 'Street'], [7, 'Above'], [10.4, 'Yard'], [12.8, 'Garden'], [14.8, 'Street']],
-  dust: { min: [-30, -0.3, -30], cells: [224, 88, 184], cell: 0.27, wind: [0.6, 0, -1.8], albedo: [0.74, 0.63, 0.53], rooms: POTTERY },
+  dust: { min: [-30, -0.3, -30], cells: [224, 88, 184], cell: 0.27, wind: [0.6, 0, -1.8], albedo: [0.66, 0.6, 0.545], rooms: POTTERY, rough: 1, gloom: 0.7, flash: 0.4, tuning: { swirl: 0.34, stir: 0.4, warmth: 2.4, emitDrag: 4, crowd: 0.7, fallout: 0.05, clumps: 1.5 } },
   fallout: { from: [-4, -3], to: [4, -3], start: 2.6, lasts: 9, reach: 15, strength: 0.75 },
   place: { kind: 'hillside', clear: { x: 9, z: 12 } },
   earth,

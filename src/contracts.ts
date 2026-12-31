@@ -132,6 +132,14 @@ export interface DustDomain {
   /** Closed rooms among the surroundings, two at most. The grid is too coarse for their walls, so no dust is drawn in
    *  there. `max` is the highest corner, `rise` how much the roof rises for each metre of x. */
   rooms?: { min: Vec3; max: Vec3; rise: number }[]
+  /** how much of the fine billows is added that the simulation is too coarse for, 0 .. 1 */
+  rough?: number
+  /** how much darker it is inside and between the billows, 0 .. 1 */
+  gloom?: number
+  /** what this cloud does differently from the others, see TUNING */
+  tuning?: Record<string, number>
+  /** how bright charges light it, 1 = as usual */
+  flash?: number
 }
 
 /** What the dust makes available for drawing one moment. density: extinction per metre. light: r = sun transmittance,

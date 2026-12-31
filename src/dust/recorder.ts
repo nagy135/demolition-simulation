@@ -99,6 +99,7 @@ export class DustRecorder {
     const light = own(volume(device, 'dust light', half, 'rgba16float'))
     const sun = own(volume(device, 'dust sun', n, f1))
     const lin = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' })
+    const wrap = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' })
     const mip = (l: number) => density.createView({ baseMipLevel: l, mipLevelCount: 1 })
     this.view = { density: density.createView(), light: light.createView(), uniforms: this.uniforms, sun: sun.createView(), empty: empty[1].createView(), lightSize: half }
 
@@ -278,10 +279,19 @@ fn place(w: vec3u, li: u32) -> Place {
       'H1: texture_3d<f32>': speed[1].createView(),
       'A: texture_3d<f32>': A[0].createView(),
       'B1: texture_3d<f32>': A[1].createView(),
-      'lin: sampler': lin,
+      'N: texture_3d<f32>': sim.noise.createView(),
+      'lin: sampler': lin, 'wrap: sampler': wrap,
       [`O: texture_storage_3d<${f1}, write>`]: mip(0),
     }, cells(2) + /* wgsl */ `
-struct R { ago: vec2f, part: vec2f, h: f32 } // seconds until the two moments come, and their shares
+struct R { ago: vec2f, part: vec2f, h: f32, time: f32, rough: f32 } // seconds until the two moments come, and their shares
+/// Billows, about -1 .. 1, finer than what the simulation carries. q in metres.
+fn billows(q: vec3f) -> f32 {
+  let a = textureSampleLevel(N, wrap, q / 41., 0.).x;
+  let b = textureSampleLevel(N, wrap, q.zxy / 19. + .37, 0.).y;
+  let c = textureSampleLevel(N, wrap, q.yzx / 9.2 + .71, 0.).z;
+  let d = textureSampleLevel(N, wrap, q / 5.3 + .13, 0.).x;
+  return 1.1 - 3.2 * (.46 * abs(a) + .32 * abs(b) + .22 * abs(c) + .12 * abs(d));
+}
 @compute @workgroup_size(64) fn main(@builtin(workgroup_id) w: vec3u, @builtin(local_invocation_index) li: u32) {
   let g = place(w, li);
   if (g.brick < 0) { return; }
@@ -294,6 +304,14 @@ struct R { ago: vec2f, part: vec2f, h: f32 } // seconds until the two moments co
   var x = 0.;
   if (part.x > 0.) { x += part.x * textureSampleLevel(A, lin, (p + v * r.ago.x) / n, 0.).x; }
   if (part.y > 0.) { x += part.y * textureSampleLevel(B1, lin, (p + v * r.ago.y) / n, 0.).x; }
+  if (r.rough > 0. && x > 0.) {
+    // They ride on the dust. Two sets take turns, each starting anew while it can't be seen, so that none is drawn out for long.
+    let turn = r.time / 1.3;
+    let f = fract(vec2f(turn, turn + .5));
+    let q = p * r.h; let way = v * r.h * 1.3;
+    let n = mix(billows(q - way * (f.x - .5) + 7.3 * floor(turn)), billows(q - way * (f.y - .5) + 7.3 * floor(turn + .5) + 3.1), abs(2. * f.x - 1.));
+    x *= mix(1., exp(3.2 * n - .8) * mix(.25, 1., saturate(.6 + 1.1 * n + .45 * log(x * 3. + 1e-4))), r.rough);
+  }
   textureStore(O, g.cell, vec4f(1. - exp(-x * r.h / ${THICK}), 0, 0, 0));
 }`)
     this.k.mip1 = new Kernel(device, 'dust mip', { ...SHOWN, 'A: texture_3d<f32>': mip(0), 'lin: sampler': lin, [`O: texture_storage_3d<${f1}, write>`]: mip(1) }, at + /* wgsl */ `
@@ -446,7 +464,7 @@ fn depth(p0: vec3f, dir: vec3f, start: f32, first: f32, grow: f32, steps: i32) -
     const B = this.bricks, nb = B[0] * B[1] * B[2], d = this.sim.domain, sun = norm(sunDir)
     const ago = want.map(k => (kept[k] - at) / FPS), span = Math.max(kept[b] - kept[a], 1)
     const part = a === b ? [1, 0] : ago.map(x => 1 - (Math.abs(x) * FPS) / span)
-    this.put(enc, this.moment, new Float32Array([...ago, ...part, d.cell / 2, 0, 0, 0]).buffer)
+    this.put(enc, this.moment, new Float32Array([...ago, ...part, d.cell / 2, at / FPS, d.rough ?? 0, 0]).buffer)
     this.put(enc, this.uniforms, new Float32Array([...d.min, d.cell, ...this.sim.cells, THICK / (d.cell / 2), ...sun, at / FPS]).buffer)
     const fresh = want.map((k, slot) => this.decoded[slot] !== k)
     want.forEach((k, slot) => {
