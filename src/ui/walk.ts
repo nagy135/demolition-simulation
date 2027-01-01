@@ -7,7 +7,7 @@ import { ENTRANCE, FRONT, REAR, SIDE } from '../props/home/ground/plan'
 import { secondFloor } from '../props/home/upstairs'
 import { STORE, headroom, storeDoor } from '../props/home/upstairs/plan'
 import { GATE } from '../props/home/front'
-import { ANNEX, COURT, ENTRY, FAN, FIRST, GARAGE, GARAGE_STEPS, HALL, LANDING, LAWN, NICHE, OLD, PATIO, PLANTER, SKEW, STEPS, TERRACE, TOP, WORKSHOP, fan, garageSteps, old, right, stairs } from '../props/home/plan'
+import { ANNEX, CAGE, COURT, ENTRY, FAN, FIRST, GARAGE, GARAGE_STEPS, HALL, LANDING, LAWN, NICHE, OLD, PAD, PATIO, PLANTER, SKEW, STEPS, TERRACE, TOP, WORKSHOP, fan, garageSteps, old, right, stairs } from '../props/home/plan'
 
 const ramp = (z: number, from: number, to: number, low: number, high: number) => low + (high - low) * clamp((z - from) / (to - from), 0, 1)
 
@@ -67,10 +67,27 @@ function apartment(x: number, z: number) {
   return LEVEL
 }
 
+/** The buildings of the garden. Their doors stay shut: only who starts inside walks there. Floor, room, what stands in it. */
+const SHEDS: { y: number; room: number[]; blocks: number[][] }[] = [
+  // shop: bench at the back, rakes and spades on the left
+  { y: PAD + 0.02, room: [-9.1, -18.15, -6.75, -16.05], blocks: [[-9.1, -18.15, -7.5, -17.6], [-9.1, -17.6, -8.85, -16.3]] },
+  // the large aviary: trunk, two birds at eye level and where a third one flies
+  { y: CAGE + 0.04, room: [1.85, -24.9, 4.4, -22.65], blocks: [[2.7, -23.4, 2.9, -23.25], [3.1, -23.45, 3.3, -23.25], [3.8, -23.95, 4, -23.75], [1.85, -24, 2.7, -22.65]] },
+  // birdhouse: wall across, nest boxes, counter
+  { y: 11.5, room: [-4.56, -30.06, 4.22, -25.04], blocks: [[-1.15, -30.06, -1.03, -26.6], [-0.85, -30.06, 4.11, -29.55], [-0.9, -25.7, 1.5, -25.04]] },
+  // garden house: bench and stool
+  { y: 16.54, room: [0.42, -39.28, 4.98, -36.62], blocks: [[0.42, -39.28, 3.2, -38.66], [1.58, -38.22, 1.82, -37.98]] },
+]
+function shed(x: number, z: number) {
+  for (const { y, room: [a, b, c, d], blocks } of SHEDS) if (x > a && x < c && z > b && z < d) return x > a + 0.22 && x < c - 0.22 && z > b + 0.22 && z < d - 0.22 && clear(blocks, x, z, 0.2) ? y : null
+}
+
 // Walkable strips in the house plan, inset for shoulders. Unlike the orbit camera's
 // ground clearance these follow the paving, including the stairs under the gate roof.
 // `from` is the height of whoever asks: it tells the storeys apart.
 export function floor(x: number, z: number, from = 0) {
+  const inside = shed(x, z)
+  if (inside !== undefined) return inside
   if (x > -5.3 && x < 5.3 && z >= -11.61 && z < 0) return from > HALFWAY ? attic(x, z) : from > ENTRY - 0.5 && from < (ENTRY + LEVEL) / 2 ? groundRooms(x, z) : apartment(x, z)
   if (z >= 9.7 && z <= 16.3 && Math.abs(x) < 15) return 0
   if (z >= 8.95 && z < 9.7 && x > -10 && x < 8.1) return 0
@@ -121,7 +138,7 @@ export function floor(x: number, z: number, from = 0) {
 
 const keys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']
 
-type Start = [x: number, z: number, yaw: number, pitch: number, height?: number]
+export type Start = [x: number, z: number, yaw: number, pitch: number, height?: number]
 export const street: Start = [6.16, 15.9, -0.065, 0.2]
 export const garden: Start = [5.65, -16.3, 2.43, 0.15]
 export const rear: Start = [1.98, -12.29, Math.PI + 0.47, -0.07]
@@ -129,6 +146,22 @@ export const apartmentStart: Start = [1.68, -3.72, Math.PI + 0.28, -0.18]
 export const groundFloorStart: Start = [4.66, -5.64, Math.PI / 2 + 0.03, -0.1, ENTRY]
 export const secondFloorStart: Start = [-1.72, -6.95, Math.PI + 0.75, -0.14, ATTIC]
 export const workshop: Start = [-7.76, -1.6, 3.4, -0.12]
+export const shop: Start = [-7.05, -16.4, 0.8, -0.14]
+export const terrace: Start = [1.5, -20.6, Math.PI, -0.12]
+export const aviary: Start = [3.1, -24.6, Math.PI, -0.05]
+export const birdhouse: Start = [3.7, -25.6, 1.12, -0.06]
+export const gardenHouse: Start = [4.5, -37.05, 1.05, -0.12]
+
+/** What somebody standing there sees. */
+const sight = (x: number, z: number, ground: number, yaw: number, pitch: number): Camera => {
+  const y = ground + 1.64, h = Math.cos(pitch)
+  return {
+    eye: [x, y, z],
+    target: [x - h * Math.sin(yaw), y + Math.sin(pitch), z - h * Math.cos(yaw)],
+    fov: clamp(70 * innerHeight / innerWidth, 70, 88) * Math.PI / 180,
+  }
+}
+export const standing = ([x, z, yaw, pitch, height]: Start) => sight(x, z, floor(x, z, height)!, yaw, pitch)
 
 /** The house page and the demolition player use the same eye-level camera and inputs. */
 export function walker(canvas: HTMLCanvasElement, start: () => Start, onToggle: (on: boolean) => void, onCamera?: (view: Camera) => void) {
@@ -151,13 +184,7 @@ export function walker(canvas: HTMLCanvasElement, start: () => Start, onToggle: 
   let drag: { id: number; x: number; y: number } | null = null, thumb: number | null = null
   let camera: Camera
   const place = () => {
-    const y = ground + 1.64
-    const h = Math.cos(pitch)
-    camera = {
-      eye: [x, y, z],
-      target: [x - h * Math.sin(yaw), y + Math.sin(pitch), z - h * Math.cos(yaw)],
-      fov: clamp(70 * innerHeight / innerWidth, 70, 88) * Math.PI / 180,
-    }
+    camera = sight(x, z, ground, yaw, pitch)
     onCamera?.(camera)
   }
   const reset = () => {
@@ -166,7 +193,7 @@ export function walker(canvas: HTMLCanvasElement, start: () => Start, onToggle: 
     across = forward = 0
     knob.style.transform = ''
   }
-  const toggle = (on: boolean) => {
+  const toggle = (on: boolean, at?: Start) => {
     if (on === active) return
     active = on
     canvas.inert = on
@@ -177,7 +204,7 @@ export function walker(canvas: HTMLCanvasElement, start: () => Start, onToggle: 
     onToggle(on)
     if (on) {
       let height: number | undefined
-      ;[x, z, yaw, pitch, height] = start()
+      ;[x, z, yaw, pitch, height] = at ?? start()
       ground = floor(x, z, height)!
       place()
     }
@@ -242,6 +269,8 @@ export function walker(canvas: HTMLCanvasElement, start: () => Start, onToggle: 
     get active() { return active },
     get camera() { return camera },
     leave() { toggle(false) },
+    /** Starts there instead of at the place for the current view. */
+    enter(at: Start) { toggle(true, at) },
     resize() { if (active) place() },
     update(dt: number) {
       const turn = pressed('ArrowLeft') - pressed('ArrowRight')

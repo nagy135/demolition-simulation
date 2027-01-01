@@ -151,6 +151,8 @@ export class Engine {
     this.open = { n: o.n, lo: o.lo, cell: o.cell, whole };
     this.uniforms.openness.value = make(whole); this.uniforms.opennessCut.value = make(cut); this.uniforms.openLo.value.set(...o.lo); this.uniforms.openDims.value.set(...o.n); this.uniforms.openCell.value = o.cell;
   }
+  /** the same for another place of the cut */
+  relight(cut) { const t = this.uniforms.opennessCut.value; t.image.data = cut; t.needsUpdate = true; }
   setLamps(list) { list.slice(0, LAMPS).forEach((l, i) => { this.uniforms.lampAt.value[i].set(...l.at, l.reach); this.uniforms.lampColor.value[i].set(...l.color).multiplyScalar(l.power); }); this.uniforms.lamps.value = Math.min(LAMPS, list.length); }
   /** evening 0..1, cut 0..1: when the right side is taken away the sun comes round to light the opened rooms */
   light(eve, cut) {

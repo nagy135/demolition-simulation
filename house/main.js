@@ -2,26 +2,28 @@ import * as THREE from 'three';
 import { Orbit } from '../src/ui/orbit.ts';
 import { ground } from '../src/props/home/plan.ts';
 import { DOORS } from '../src/props/home/front.ts';
-import { apartmentStart, garden, groundFloorStart, rear, secondFloorStart, street, walker, workshop } from '../src/ui/walk.ts';
+import { apartmentStart, aviary, birdhouse, garden, gardenHouse, groundFloorStart, rear, secondFloorStart, shop, standing, street, terrace as firstTerrace, walker, workshop } from '../src/ui/walk.ts';
 import { Engine } from './engine.js';
 import { LAMPS } from './lamps.js';
 import { BOXES, Openness, birds as flock, block, build } from './model.ts';
 
-const CUT_X = 2.15;
+const CUT_X = 2.15, CUT_RANGE = [-9.4, 14]; // where the hill is cut open at first, and how far the cut can be dragged
 const $ = (s) => document.querySelector(s), q = new URLSearchParams(location.search);
 if (q.get('embed') === '1') document.body.classList.add('embed');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// anchor = where the pin stands; view = [target, azimuth, elevation, distance]
+// anchor = where the pin stands; view = [target, azimuth, elevation, distance]; inside = where one stands in there
 const PLACES = {
-  1: { name: 'Clayhouse', lvl: 'street level', text: 'The long clay-coloured building beside the parking, with the garage door, brick band and one-way sloping roof. Behind it, reached through the white door by the mosaic, is a pottery with its kiln.', pin: [-8.6, 3.5, 4], view: [[-8.6, 1.7, 4.6], 38, 19, 25] },
-  2: { name: 'House', lvl: 'underground + 3 floors', text: 'One underground section, two normal floors and a third in the roof. The brown door on its right side stands open: choose Ground floor and Walk to start behind it. Choose Back door and Walk to enter from the garden, or First floor to start in the living room. The stairs there lead on up to the rooms under the roof.', pin: [-2.6, 12.1, -2.6], view: [[0, 5.9, -3.5], 34, 17, 34] },
-  3: { name: 'Shop', lvl: '≈ 8 m above the street', text: 'The little red shed for tools and stuff, on a paved pad at the end of the garden wall.', pin: [-7.9, 10.8, -17.2], view: [[-7.3, 8.8, -16.8], 40, 26, 13] },
-  4: { name: 'First floor above the garden', lvl: '≈ 9 m above the street', text: 'One floor up from the grass, reached by the pebbled garden stairs. Yew, laurel and red berries grow below the cages.', pin: [0.6, 9.5, -19.8], view: [[1.4, 9.4, -19.6], 24, 36, 13] },
-  5: { name: 'Bird cages', lvl: '≈ 11 m above the street', text: 'Another floor up. Separate parrot aviaries jut out of the front of the Birdhouse, with bamboo growing up between them.', pin: [3.2, 13.8, -22.4], view: [[0.6, 12.4, -22.6], 26, 15, 15] },
-  6: { name: 'Birdhouse', lvl: '≈ 11 m above the street', text: 'The building behind the cages, holding their indoor half. Try Cutaway to look inside.', pin: [0.2, 15.3, -27.2], view: [[0.8, 13.1, -26], 50, 24, 22] },
-  7: { name: 'Garden House', lvl: '≈ 16 m above the street', text: 'The small old wooden house at the very top of the hill. Not used.', pin: [2.7, 20, -37.9], view: [[2.8, 17.6, -37.6], 42, 20, 16] },
+  1: { name: 'Clayhouse', lvl: 'street level', text: 'The long clay-coloured building beside the parking, with the garage door, brick band and one-way sloping roof. Behind it, reached through the white door by the mosaic, is a pottery with its kiln.', pin: [-8.6, 3.5, 4], view: [[-8.6, 1.7, 4.6], 38, 19, 25], inside: workshop },
+  2: { name: 'House', lvl: 'underground + 3 floors', text: 'One underground section, two normal floors and a third in the roof. Inside takes you to the living room on the first floor; the stairs there lead on up to the rooms under the roof. The ground floor has its own entrance, the brown door on the right side that stands open.', pin: [-2.6, 12.1, -2.6], view: [[0, 5.9, -3.5], 34, 17, 34], inside: apartmentStart },
+  3: { name: 'Shop', lvl: '≈ 8 m above the street', text: 'The little red shed for tools and stuff, on a paved pad at the end of the garden wall.', pin: [-7.9, 10.8, -17.2], view: [[-7.3, 8.8, -16.8], 40, 26, 13], inside: shop },
+  4: { name: 'First floor above the garden', lvl: '≈ 9 m above the street', text: 'One floor up from the grass, reached by the pebbled garden stairs. Yew, laurel and red berries grow below the cages.', pin: [0.6, 9.5, -19.8], view: [[1.4, 9.4, -19.6], 24, 36, 13], inside: firstTerrace },
+  5: { name: 'Bird cages', lvl: '≈ 11 m above the street', text: 'Another floor up. Separate parrot aviaries jut out of the front of the Birdhouse, with bamboo growing up between them.', pin: [3.2, 13.8, -22.4], view: [[0.6, 12.4, -22.6], 26, 15, 15], inside: aviary },
+  6: { name: 'Birdhouse', lvl: '≈ 11 m above the street', text: 'The building behind the cages, holding their indoor half, with nest boxes and a counter for the seed.', pin: [0.2, 15.3, -27.2], view: [[0.8, 13.1, -26], 50, 24, 22], inside: birdhouse },
+  7: { name: 'Garden House', lvl: '≈ 16 m above the street', text: 'The small old wooden house at the very top of the hill. Not used.', pin: [2.7, 20, -37.9], view: [[2.8, 17.6, -37.6], 42, 20, 16], inside: gardenHouse },
 };
+// the floors of the house, listed below it: the view of a room there, and where one stands in it
+const STOREYS = [['second', 'Second floor', secondFloorStart], ['apartment', 'First floor', apartmentStart], ['ground', 'Ground floor', groundFloorStart]];
 const VIEWS = {
   overview: [[0.2, 6.4, -13], 34, 30, 92, 32, 1.0],
   street: [[-1.4, 5.3, .8], 28, -6, 27, 46, 1.26],
@@ -37,7 +39,7 @@ const VIEWS = {
   turns: [[6.9, 5.7, -8.9], 40, 52, 14, 38, 0.8],
   plan: [[0.2, 7, -16.5], 0, 89.4, 118, 32, .63],
   cutTall: [[0, 7.4, -15.6], 58, 19, 74, 30, 1.46],
-  cut: [[0, 8.4, -14.6], 74, 11, 78, 30, 1.7],
+  cut: [[0, 8.4, -14.6], 62, 14, 78, 30, 1.55],
 };
 const FLOORS = [['Underground', 1.9], ['Ground floor', 5.2], ['First floor', 8.2], ['Second floor', 11.1]];
 
@@ -57,17 +59,17 @@ const pause = () => new Promise((r) => { const c = new MessageChannel(); let don
 const progress = (v) => { $('#load i').style.transform = `scaleX(${v})`; return pause(); };
 (async () => {
   await Promise.all([document.fonts.load('700 20px Barlow', 'House').catch(() => {}), progress(0.04)]);
-  const engine = await Engine.create(renderer, small), open = new Openness(CUT_X);
+  const engine = await Engine.create(renderer, small), open = new Openness();
   await progress(0.2);
   let n = 0;
   for (const part of build(fine)) { open.add(part.mesh); engine.add(part.mesh, part.name, part.around); await progress(0.2 + 0.06 * ++n); }
-  engine.setOpenness(open, open.sweep(false), open.sweep(true));
+  engine.setOpenness(open, open.sweep(), open.sweep(CUT_X));
   await progress(0.98);
-  start(engine);
+  start(engine, open);
   document.body.classList.add('ready');
 })().catch((e) => { console.error(e); $('#err').style.display = 'grid'; });
 
-function start(engine) {
+function start(engine, open) {
   const scene = engine.scene;
   // birds: one mesh each, so that they can move
   const birds = flock().map((b, i) => {
@@ -79,9 +81,9 @@ function start(engine) {
   engine.setLamps(LAMPS);
 
   /* ----- section cut and evening ----- */
-  const st = { cut: 0, eve: 0, cutT: 0, eveT: 0 }; let clipping = false, planeX = 21;
+  const st = { cut: 0, eve: 0, cutT: 0, eveT: 0 }; let clipping = false, planeX = 21, cutX = CUT_X, litX = CUT_X;
   const applyState = () => {
-    const c = walk.active ? 0 : st.cut; planeX = 21 + (CUT_X - 21) * c; clipping = c > 0.001;
+    const c = walk.active ? 0 : st.cut; planeX = 21 + (cutX - 21) * c; clipping = c > 0.001;
     engine.slice(clipping, planeX); engine.earth(clipping ? block(planeX - 0.004) : null); engine.light(st.eve, c);
   };
 
@@ -115,7 +117,14 @@ function start(engine) {
       const distance = dist * Math.max(1, need * innerHeight / innerWidth);
       el = Math.asin((3 - t[1]) / distance) * 180 / Math.PI;
     }
-    const a = az * Math.PI / 180, e = el * Math.PI / 180, asp = innerWidth / innerHeight, d = dist * Math.max(1, need / asp), T = new THREE.Vector3(...t);
+    const a = az * Math.PI / 180, e = el * Math.PI / 180, asp = innerWidth / innerHeight, T = new THREE.Vector3(...t);
+    if (t === VIEWS.cut[0] || t === VIEWS.cutTall[0]) { // the whole section beside the panel, on an upright screen below it
+      const beside = t === VIEWS.cut[0] ? $('#panel').getBoundingClientRect().right : 0, d = dist * Math.max(1, need * innerHeight / (innerWidth - beside));
+      const aside = beside / innerHeight * d * Math.tan(fov * Math.PI / 360);
+      T.x -= Math.cos(a) * aside; T.z += Math.sin(a) * aside;
+      return { T, a, e, d, fov };
+    }
+    const d = dist * Math.max(1, need / asp);
     // eye-level views stay where the photographer stood; narrow frames get a wider lens instead of backing into a wall
     if (walk) return { T, a, e, d: dist, fov: THREE.MathUtils.clamp(2 * Math.atan(Math.tan(fov * Math.PI / 360) * Math.max(1, 1.1 / asp)) * 180 / Math.PI, fov, wide) };
     return { T, a, e, d, fov };
@@ -126,7 +135,12 @@ function start(engine) {
   };
   const cutView = () => VIEWS[innerWidth < innerHeight * 1.1 ? 'cutTall' : 'cut'];
   const go = (v, ms = 850) => {
-    walk.leave();
+    flight = null;
+    if (walk.active) { // from where the visitor stands
+      const from = walk.camera;
+      walk.leave();
+      controls.set(from);
+    }
     endSpin();
     view = v;
     viewTouched = controls.touched;
@@ -149,23 +163,29 @@ function start(engine) {
     if (!Number.isFinite(deg)) return;
     walk.leave();
     setActive(0); mark(''); if (st.cutT) toggle('cut', false, true); st.cut = 0; st.eve = st.eveT; applyState();
-    view = null; spinning = deg; document.body.classList.add('bare'); for (const k in poles) poles[k].visible = false;
+    view = null; flight = null; spinning = deg; document.body.classList.add('bare'); for (const k in poles) poles[k].visible = false;
     camera.setViewOffset(innerWidth, innerHeight, 0, 0, innerWidth, innerHeight);
     const { T, d, e } = spinFit(); put({ T, d, e, a: (36 + deg) * Math.PI / 180, fov: 30 }); draw(1); wake(400);
     if (parent !== window) requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage({ source: 'opus-house', spin: deg }, '*')));
   };
-  const endSpin = () => { if (spinning === null) return; spinning = null; document.body.classList.remove('bare'); for (const k in poles) poles[k].visible = true; offset(); };
-  controls.viewOffsetY = 14;
-  const offset = () => camera.setViewOffset(innerWidth, innerHeight, 0, controls.viewOffsetY, innerWidth, innerHeight);
+  const endSpin = () => { if (spinning === null) return; spinning = null; document.body.classList.remove('bare'); for (const k in poles) poles[k].visible = true; camera.clearViewOffset(); };
 
   /* ----- UI ----- */
   const pins = {}, items = {}, floors = []; let active = 0;
+  const DOOR = '<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5M9 17l5-5-5-5M14 12H3"/></svg>';
   const el = (h) => { const t = document.createElement('template'); t.innerHTML = h; return t.content.firstChild; };
+  const enter = (name) => `<button class="in" title="Go inside" aria-label="Inside, ${name}">${DOOR}<span>Inside</span></button>`;
   for (const k of [7, 6, 5, 4, 3, 2, 1]) {
-    const p = PLACES[k], li = el(`<li><button aria-pressed="false"><i>${k}</i><span>${p.name}</span></button></li>`), b = el(`<button class="pin" tabindex="-1" aria-label="${k}, ${p.name}"><i><span>${k}</span></i><em>${p.name}</em></button>`);
+    const p = PLACES[k], li = el(`<li><button aria-pressed="false"><i>${k}</i><span>${p.name}</span></button>${enter(p.name)}</li>`), b = el(`<button class="pin" tabindex="-1" aria-label="${k}, ${p.name}"><i><span>${k}</span></i><em>${p.name}</em></button>`);
     items[k] = li.firstChild; pins[k] = b; $('#hill').append(li); $('#pins').append(b);
     li.firstChild.onclick = b.onclick = () => focus(k);
+    li.lastChild.onclick = (e) => inside(p.inside, !e.detail);
     li.onpointerenter = () => b.classList.add('on'); li.onpointerleave = () => b.classList.toggle('on', active === k);
+    if (k === 2) for (const [view, name, at] of STOREYS) {
+      const row = el(`<li class="sub"><button data-view="${view}"><span>${name}</span></button>${enter(name)}</li>`);
+      row.lastChild.onclick = (e) => inside(at, !e.detail);
+      $('#hill').append(row);
+    }
   }
   FLOORS.forEach(([t, y]) => { const f = el(`<div class="floor">${t}</div>`); $('#pins').append(f); floors.push({ f, p: new THREE.Vector3(CUT_X, y, -4.6) }); });
   const pinPos = Object.fromEntries(Object.entries(PLACES).map(([k, p]) => [k, new THREE.Vector3(...p.pin)]));
@@ -177,14 +197,43 @@ function start(engine) {
   };
   const focus = (k) => { if (!PLACES[k]) return; setActive(k); mark(''); go([...PLACES[k].view, 34, 1.15]); };
   const setView = (n) => { if (!Object.hasOwn(VIEWS, n) || n.startsWith('cut')) return; setActive(0); if (st.cutT) toggle('cut', false, true); mark(n); go(VIEWS[n]); };
+  // Into a place and on from there on foot. Leaving the walk shows again what was seen before, Reset flies back to the start.
+  let flight = null;
+  const inside = (at, keyboard) => {
+    if (walk.active) go(view ?? VIEWS.overview, 0);
+    endSpin();
+    flight = { at, keyboard, place: active, mark: $('#panel [aria-pressed=true][data-view]')?.dataset.view ?? '', view: controls.touched === viewTouched ? view : null, cut: st.cutT, camera: structuredClone(controls.camera) };
+    view = null;
+    if (st.cutT) toggle('cut', false, true);
+    setActive(0); mark('');
+    const { eye, target, fov } = standing(at);
+    controls.set({ eye, target, fov }, 2.4);
+    flight.touched = controls.touched;
+    wake();
+  };
+  const arrive = () => {
+    const { at, view: before, cut, camera: from, keyboard, place, mark: marked } = flight; flight = null;
+    controls.set(from, 0, true);
+    view = before; viewTouched = controls.touched;
+    if (cut) toggle('cut', true, true);
+    setActive(place); mark(marked);
+    walk.enter(at);
+    if (keyboard) $('#labels').focus();
+  };
   function toggle(n, on, quiet) {
-    if (n === 'cut') { st.cutT = +on; document.body.classList.toggle('cut', on); if (!quiet) { setActive(0); mark(on ? '' : 'overview'); go(on ? cutView() : VIEWS.overview); } }
+    if (n === 'cut') { st.cutT = +on; document.body.classList.toggle('cut', on); if (!quiet) { if (on) moveCut(CUT_X); setActive(0); mark(on ? '' : 'overview'); go(on ? cutView() : VIEWS.overview); } }
     else { st.eveT = +on; document.body.classList.toggle('evening', on); }
     $(`[data-t=${n}]`).setAttribute('aria-pressed', on);
     if (calm) { st.cut = st.cutT; st.eve = st.eveT; applyState(); } wake();
   }
   $('[data-t=evening]').onclick = () => toggle('evening', !st.eveT);
-  $('#bar').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.view) setView(b.dataset.view); else toggle(b.dataset.t, b.getAttribute('aria-pressed') !== 'true'); };
+  const unfold = (on) => { $('#panel').classList.toggle('open', on); $('#more').setAttribute('aria-expanded', on); };
+  $('#panel').onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'more') { unfold(!$('#panel').classList.contains('open')); return; }
+    unfold(false); // where there is little room the choice is to be seen
+    if (b.dataset.view) setView(b.dataset.view); else if (b.dataset.t) toggle(b.dataset.t, b.getAttribute('aria-pressed') !== 'true');
+  };
   $('#card button').onclick = () => setView('overview');
   addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (e.key >= '1' && e.key <= '7') focus(+e.key); else if (e.key === 'Escape') setView('overview'); });
   // Same-origin control messages
@@ -197,6 +246,37 @@ function start(engine) {
     if (typeof data.cutaway === 'boolean') toggle('cut', data.cutaway);
     if (typeof data.evening === 'boolean') toggle('evening', data.evening);
   });
+
+  /* ----- the handle that moves the cut ----- */
+  const grip = $('#grip'), foot = new THREE.Vector3(), ahead = new THREE.Vector3(); let pulled = null, cutDirty = false;
+  const moveCut = (x) => {
+    cutX = THREE.MathUtils.clamp(x, ...CUT_RANGE); cutDirty = true;
+    grip.setAttribute('aria-valuenow', cutX.toFixed(1)); grip.setAttribute('aria-valuetext', `${(cutX - CUT_RANGE[0]).toFixed(1)} metres from the left edge`);
+    wake();
+  };
+  grip.setAttribute('aria-valuemin', CUT_RANGE[0]); grip.setAttribute('aria-valuemax', CUT_RANGE[1]);
+  const onScreen = (p) => { p.project(camera); p.x = (p.x + 1) / 2 * innerWidth; p.y = (1 - p.y) / 2 * innerHeight; return p; };
+  /** Where the handle is, on the bare earth of the section, and the way of one metre from there in pixels. */
+  const alongCut = () => { onScreen(foot.set(planeX, 5.5, -25)); onScreen(ahead.set(planeX + 0.5, 5.5, -25)); return [(ahead.x - foot.x) * 2, (ahead.y - foot.y) * 2]; };
+  const placeGrip = () => {
+    const [x, y] = alongCut(), side = innerWidth < 641 ? 0 : $('#panel').getBoundingClientRect().right;
+    const clampTo = (a, lo, hi) => Math.min(Math.max(a, lo), Math.max(lo, hi));
+    grip.style.transform = `translate(${clampTo(foot.x, side + 84, innerWidth - 84).toFixed(1)}px,${clampTo(foot.y, 110, innerHeight - 74).toFixed(1)}px)`;
+    grip.firstChild.style.transform = `rotate(${(Math.atan2(y, x) * 180 / Math.PI).toFixed(1)}deg)`;
+  };
+  grip.onpointerdown = (e) => { if (e.button !== 0 || pulled) return; grip.setPointerCapture(e.pointerId); pulled = { id: e.pointerId, x: e.clientX, y: e.clientY }; };
+  grip.onpointermove = (e) => {
+    if (e.pointerId !== pulled?.id) return;
+    const [x, y] = alongCut(), long = Math.hypot(x, y) || 1, by = ((e.clientX - pulled.x) * x + (e.clientY - pulled.y) * y) / long;
+    pulled.x = e.clientX; pulled.y = e.clientY;
+    if (by) { grip.classList.add('used'); moveCut(cutX + by / Math.max(long, 6)); } // seen from the front a metre is next to nothing
+  };
+  grip.onpointerup = grip.onpointercancel = grip.onlostpointercapture = (e) => { if (e.pointerId === pulled?.id) { pulled = null; wake(); } };
+  grip.onkeydown = (e) => {
+    const to = { ArrowLeft: cutX - 0.5, ArrowDown: cutX - 0.5, ArrowRight: cutX + 0.5, ArrowUp: cutX + 0.5, PageDown: cutX - 3, PageUp: cutX + 3, Home: CUT_RANGE[0], End: CUT_RANGE[1] }[e.key];
+    if (to === undefined || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault(); grip.classList.add('used'); moveCut(to);
+  };
 
   /* ----- click the buildings themselves ----- */
   const ray = new THREE.Raycaster(), slab = new THREE.Box3(), at = new THREE.Vector3();
@@ -219,16 +299,39 @@ function start(engine) {
   /* ----- loop: full rate while something moves, ~20 fps for the birds otherwise ----- */
   let awake = 0; function wake(ms = 1600) { awake = Math.max(awake, performance.now() + ms); }
   const v = new THREE.Vector3(), poles = {}, anchors = {}; let occT = 0;
+  const spot = new THREE.Vector3(), LEFTMOST = {}; for (const { place: k, lo } of BOXES) LEFTMOST[k] = Math.min(LEFTMOST[k] ?? Infinity, lo[0]);
   const poleMat = new THREE.LineBasicMaterial({ color: '#a84b2a' });
   for (const k in pinPos) { const a = pinPos[k], g = new THREE.BufferGeometry().setFromPoints([a, a.clone().add(new THREE.Vector3(0, 1.5, 0))]); anchors[k] = a; poles[k] = new THREE.Line(g, poleMat); scene.add(poles[k]); pinPos[k] = a.clone().add(new THREE.Vector3(0, 1.5, 0)); }
   const place = (node, p, dx, dy) => { v.copy(p).project(camera); const ok = v.z < 1; node.style.visibility = ok ? '' : 'hidden'; if (ok) node.style.transform = `translate(${((v.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - v.y) / 2 * innerHeight).toFixed(1)}px) translate(${dx},${dy})`; };
   const showLabels = on => {
-    $('#labels').setAttribute('aria-pressed',on);
+    if (home) $('#labels').setAttribute('aria-pressed',on);
     document.body.classList.toggle('labels',on);
     for(const k in poles) poles[k].visible = on;
     wake();
   };
-  $('#labels').onclick = () => showLabels(!document.body.classList.contains('labels'));
+  // One button: at the start it shows the places, from anywhere else it leads back there, where they are shown already.
+  let home = null;
+  const atStart = () => {
+    if (walk.active || flight || spinning !== null || st.cutT) return false;
+    if (view === VIEWS.overview && controls.touched === viewTouched) return true;
+    const { T, a, e, d } = pose(VIEWS.overview), { eye, target } = controls.camera;
+    return T.distanceTo(v.set(...target)) < 1.5 && v.setFromSphericalCoords(d, Math.PI / 2 - e, a).add(T).distanceTo(at.set(...eye)) < 1.5;
+  };
+  const labelButton = () => {
+    const b = $('#labels'), on = document.body.classList.contains('labels'), now = atStart();
+    if (now === home) return;
+    home = now;
+    b.classList.toggle('reset', !now);
+    b.querySelector('span').textContent = now ? 'Places' : 'Reset';
+    b.setAttribute('aria-label', now ? 'Places' : 'Reset: back to the start'); b.title = now ? 'Show the places' : 'Back to the start';
+    if (now) b.setAttribute('aria-pressed', on); else b.removeAttribute('aria-pressed');
+  };
+  $('#labels').onclick = () => {
+    if (atStart()) { showLabels(!document.body.classList.contains('labels')); return; }
+    const far = walk.active || flight;
+    setActive(0); if (st.cutT) toggle('cut', false, true); mark('overview'); go(VIEWS.overview, far ? 2200 : 1100);
+    showLabels(true);
+  };
   showLabels(false);
   /* ----- walk at eye level ----- */
   // Start close to the selected view. From the street, straight ahead is the open gate.
@@ -246,9 +349,7 @@ function start(engine) {
   }, on => {
     if (on) {
       endSpin();
-      camera.clearViewOffset();
     } else {
-      offset();
       controls.onChange(controls.camera);
     }
     for (const { name, x, z, yaw } of DOORS) {
@@ -272,8 +373,7 @@ function start(engine) {
   const resize = () => {
     ratio = 0; camera.aspect = innerWidth / innerHeight;
     if (walk.active) { walk.resize(); return; }
-    // keep the scene centred in the space beside the legend
-    if (spinning === null) offset(); else spin(spinning);
+    if (spinning !== null) spin(spinning);
     if (view && controls.touched === viewTouched) put(pose(view));
     wake();
   };
@@ -283,13 +383,20 @@ function start(engine) {
     requestAnimationFrame(frame);
     const dt = Math.min(t - last, 100); last = t;
     if (walk.active) walk.update(dt / 1000);
-    else if (spinning === null) controls.update(dt / 1000);
+    else if (spinning === null) {
+      controls.update(dt / 1000);
+      if (flight && flight.touched !== controls.touched) flight = null; // a hand on the camera ends the flight
+      if (flight && !controls.gliding) arrive();
+    }
+    labelButton();
     // the birds are only worth a picture when one can see them
     const idle = t > awake, near = camera.position.distanceTo(AVIARY) < 34;
     if (idle && sharp && (calm || !near || quick < best * 0.7 || t - lastDraw < (small ? 110 : 60))) return;
     const gap = t - lastDraw; lastDraw = t;
     if (!idle && gap < 200) { slow += (gap - slow) * 0.12; if (slow > 26 && quick > best * 0.4) { most = quick * 0.94; quick = Math.max(best * 0.4, quick * 0.86); slow = 18; } else if (slow < 18.5 && quick < most) quick = Math.min(most, quick * 1.004); }
     const step = (k, sp) => { if (st[k] !== st[k + 'T']) { const df = st[k + 'T'] - st[k], s = dt * sp; st[k] = Math.abs(df) <= s ? st[k + 'T'] : st[k] + Math.sign(df) * s; applyState(); wake(); } };
+    if (cutDirty) { cutDirty = false; if (clipping) applyState(); }
+    else if (cutX !== litX && !pulled && st.cutT) { engine.relight(open.sweep(litX = cutX)); wake(); } // the rooms opened now get their daylight
     step('cut', 0.0009); step('eve', 0.0013);
     if (!calm) for (const b of birds) {
       const s = t * 0.001 * b.sp + b.ph, w = b.wings;
@@ -298,9 +405,13 @@ function start(engine) {
     }
     sharp = idle; if (draw(idle ? best : quick)) wake(100);
     if (walk.active) return;
-    for (const k in pins) place(pins[k], pinPos[k], '-50%', '-36px');
-    if (document.body.classList.contains('labels') && t - occT > 220) { occT = t; for (const k in pins) { v.copy(anchors[k]).sub(camera.position); const d = v.length(); ray.set(camera.position, v.normalize()); const h = BOXES.some((b) => reach(b, d - 0.6) < Infinity); pins[k].classList.toggle('behind', h); } }
-    if (st.cutT) floors.forEach(({ f, p }) => place(f, p, '-50%', '-50%'));
+    for (const k in pins) { // a pin keeps to what the cut has left of its building
+      const x = clipping ? Math.min(0, planeX - 0.3 - anchors[k].x) : 0, gone = clipping && planeX < LEFTMOST[k] + 0.5;
+      poles[k].position.x = x; poles[k].visible = !gone && document.body.classList.contains('labels'); pins[k].style.display = gone ? 'none' : '';
+      place(pins[k], spot.copy(pinPos[k]).setX(pinPos[k].x + x), '-50%', '-36px');
+    }
+    if (document.body.classList.contains('labels') && t - occT > 220) { occT = t; for (const k in pins) { v.copy(anchors[k]).setX(anchors[k].x + poles[k].position.x).sub(camera.position); const d = v.length(); ray.set(camera.position, v.normalize()); const h = BOXES.some((b) => reach(b, d - 0.6) < Infinity); pins[k].classList.toggle('behind', h); } }
+    if (st.cutT) { const open = Math.abs(planeX) < 5.2; floors.forEach(({ f, p }) => { f.style.display = open ? '' : 'none'; p.x = planeX; place(f, p, '-50%', '-50%'); }); placeGrip(); }
   };
   applyState(); resize();
   const s0 = q.get('spin');
@@ -312,6 +423,6 @@ function start(engine) {
   else { mark('overview'); go(VIEWS.overview, 0); }
   if (q.has('evening')) toggle('evening', true);
   requestAnimationFrame(frame);
-  window.__model = { spin, engine, renderer, camera, controls, scene, st, fine, card, idle: () => performance.now() > awake && st.cut === st.cutT && st.eve === st.eveT && sharp, put: (eye, target, fov = 50) => { walk.leave(); endSpin(); view = null; controls.set({ eye, target, fov: THREE.MathUtils.degToRad(fov) }); }, get ratio() { return ratio; }, get slow() { return slow; }, focus, setView };
+  window.__model = { spin, engine, renderer, camera, controls, scene, st, fine, card, idle: () => performance.now() > awake && st.cut === st.cutT && st.eve === st.eveT && sharp, put: (eye, target, fov = 50) => { flight = null; walk.leave(); endSpin(); view = null; controls.set({ eye, target, fov: THREE.MathUtils.degToRad(fov) }); }, get ratio() { return ratio; }, get slow() { return slow; }, walk, inside, focus, setView };
 
 }

@@ -25,7 +25,7 @@ class Trees extends Forest {
   }
 }
 
-/** What the two garden buildings hide until they are cut open: walls of some thickness, a floor and a few things. */
+/** What the three garden buildings hide until they are entered or cut open: walls of some thickness, a floor and a few things. */
 function interiors(g: Geo) {
   const wood = paint(MAT.WOOD, 0xd8c0a0), dark = paint(MAT.WOOD, 0x9c7c5c), white = paint(MAT.RENDER, 0xd8d2c4), floor = paint(MAT.CONCRETE, 0xe0d8c8), room = (x0: number, x1: number, z0: number, z1: number, y0: number, ridge: number, top: (z: number) => number, wall: typeof wood) => {
     g.box(floor, x0 - 0.1, y0 - 0.14, z0 - 0.1, x1 + 0.1, y0, z1 + 0.1)
@@ -37,12 +37,29 @@ function interiors(g: Geo) {
   g.box(white, -1.15, 11.5, -30.06, -1.03, 14.4, -26.6)
   for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) { const x = -0.85 + i * 0.56, y = 12.25 + j * 0.55; if (x > 3.8) continue; g.rnd = (i * 71 + j * 37) & 255; g.box(j % 2 ? wood : dark, x, y, -30.05, x + 0.48, y + 0.42, -29.66); g.tube(paint(MAT.PLASTER, 0x2c2622), [x + 0.24, y + 0.24, -29.665], [x + 0.24, y + 0.24, -29.65], 0.07, 0.07, 10); g.box(dark, x + 0.18, y + 0.1, -29.66, x + 0.3, y + 0.12, -29.55) }
   g.box(dark, -0.9, 12.28, -25.7, 1.5, 12.34, -25.06); for (const x of [-0.8, 1.4]) g.box(dark, x - 0.04, 11.5, -25.68, x + 0.04, 12.28, -25.6); for (let i = 0; i < 4; i++) g.lathe(paint(MAT.PLASTER, [0xd8a848, 0x5c8c6c, 0xd8d0c0, 0xb85c40][i]), -0.55 + i * 0.52, -25.35, [[0.13, 12.34], [0.15, 12.6], [0.14, 12.62], [0.12, 12.62], [0, 12.56]], 12)
-  for (const [y, z] of [[13.6, -28.2], [13.0, -27.4]]) g.tube(wood, [-1.0, y, z], [4.2, y, z], 0.022, 0.022, 7)
+  for (const [y, z] of [[13.8, -28.2], [13.45, -27.4]]) // above the heads of visitors
+    g.tube(wood, [-1.0, y, z], [4.2, y, z], 0.022, 0.022, 7)
   // hut: work bench, stool, shelf
   room(0.42, 4.98, -39.28, -36.62, 16.54, -37.95, z => 18.86 + 1.1 * (1 - Math.abs(z + 37.95) / 1.45) - 0.12, wood)
   g.box(dark, 0.5, 17.35, -39.26, 3.2, 17.42, -38.66); for (const x of [0.6, 3.1]) g.box(dark, x - 0.04, 16.54, -38.76, x + 0.04, 17.35, -38.68); g.box(dark, 0.5, 18.05, -39.27, 3.2, 18.09, -39.03)
   for (let i = 0; i < 7; i++) g.lathe(paint(MAT.PLASTER, [0xb04838, 0xd8b060, 0x5c7c8c, 0xd8d0c0, 0x6c8c58][i % 5]), 0.7 + i * 0.36, -39.15, [[0.06, 18.09], [0.07, 18.25], [0.05, 18.27], [0, 18.27]], 9)
   g.lathe(dark, 1.7, -38.1, [[0.02, 16.54], [0.03, 16.95], [0.17, 16.97], [0.17, 17.01], [0, 17.01]], 12)
+  // shop: bench with a vice, tools on the wall above it, a shelf of tins, rakes and spades on the left
+  room(-9.14, -6.71, -18.19, -16.01, 8.02, -17.1, z => 10.84 - 0.304 * (z + 18.25), paint(MAT.WOOD, 0xc8b496))
+  const iron = paint(MAT.METAL, 0x4a4e52), red = paint(MAT.PLASTER, 0xb03a2c), W = -18.18
+  g.box(wood, -9.1, 8.84, W, -7.5, 8.91, -17.6); for (const x of [-9.02, -7.6]) for (const z of [-18.1, -17.68]) g.box(dark, x - 0.04, 8.02, z - 0.04, x + 0.04, 8.84, z + 0.04); g.box(dark, -9.06, 8.3, W, -7.56, 8.34, -17.66)
+  g.box(iron, -7.86, 8.91, -17.8, -7.7, 9.03, -17.66); g.box(iron, -7.86, 8.95, -17.62, -7.7, 9.05, -17.57); g.tube(iron, [-7.78, 8.98, -17.66], [-7.78, 8.98, -17.44], 0.014, 0.014, 8); g.tube(iron, [-7.88, 8.98, -17.45], [-7.68, 8.98, -17.45], 0.008, 0.008, 6)
+  g.box(dark, -9.05, 9.15, W, -7.45, 9.85, W + 0.025); g.box(wood, -9.1, 10.06, W, -7.3, 10.1, W + 0.24)
+  for (let i = 0; i < 8; i++) { const x = -8.96 + i * 0.21, r = 0.055 + 0.012 * (i % 3), y = 10.1, c = paint(MAT.PLASTER, [0x3f6f8c, 0xd8a83c, 0xd8d0c0, 0xa83c2c, 0x50784c][i % 5]); g.lathe(c, x, W + 0.12, [[r, y], [r, y + 0.13 + 0.03 * (i % 2)], [r * 0.9, y + 0.15 + 0.03 * (i % 2)], [0, y + 0.15 + 0.03 * (i % 2)]], 12) }
+  for (let i = 0; i < 3; i++) { const x = -8.9 + i * 0.17; g.box(wood, x - 0.014, 9.25, W + 0.03, x + 0.014, 9.58, W + 0.055); g.box(iron, x - 0.065, 9.55, W + 0.028, x + 0.05 + 0.02 * i, 9.6 + 0.01 * i, W + 0.065) } // hammers
+  for (let i = 0; i < 5; i++) { const x = -8.36 + i * 0.07, l = 0.16 + 0.035 * i; g.box(iron, x - 0.009, 9.72 - l, W + 0.028, x + 0.009, 9.72, W + 0.036); g.box(iron, x - 0.02, 9.7, W + 0.028, x + 0.02, 9.735, W + 0.038) } // spanners
+  g.poly(iron, [[-7.92, 9.34, W + 0.035], [-7.52, 9.5, W + 0.035], [-7.52, 9.53, W + 0.035], [-7.92, 9.5, W + 0.035]], 0.9); g.box(red, -8, 9.35, W + 0.028, -7.9, 9.5, W + 0.05) // saw
+  g.box(red, -8.86, 8.91, -17.98, -8.46, 9.07, -17.78); g.box(iron, -8.76, 9.07, -17.89, -8.56, 9.1, -17.87) // tool box
+  for (const [i, z] of [-17.35, -17.05, -16.75, -16.45].entries()) {
+    const a: Vec3 = [-8.98, 8.3, z], b: Vec3 = [-9.1, 9.55, z + 0.03]; g.tube(wood, a, b, 0.015, 0.015, 7)
+    if (i % 2) { g.box(iron, -9, 8.06, z - 0.19, -8.96, 8.09, z + 0.19); g.tube(iron, [-8.98, 8.08, z], a, 0.01, 0.012, 6); for (let k = 0; k < 9; k++) g.box(iron, -8.96, 8.06, z - 0.185 + k * 0.045, -8.89, 8.07, z - 0.175 + k * 0.045) } else g.box(iron, -8.995, 8.03, z - 0.1, -8.97, 8.32, z + 0.1)
+  }
+  g.lathe(iron, -8.6, -17.9, [[0.11, 8.34], [0.15, 8.6], [0.14, 8.6], [0.1, 8.36], [0, 8.36]], 14); g.box(paint(MAT.PLASTER, 0x3c6c48), -8.2, 8.34, -18.05, -7.85, 8.7, -17.85) // bucket, canister
 }
 
 const seed = 29
@@ -110,10 +127,8 @@ export class Openness {
   readonly n = [56, 34, 92]
   readonly lo: Vec3 = [-18, -0.4, -48.5]
   private whole = new Float32Array(56 * 34 * 92)
-  private left = new Float32Array(56 * 34 * 92)
   private carry = 0
   private random = rng(11)
-  constructor(private cut: number) {}
   add(m: Mesh) {
     const { f, u, idx } = m, [nx, ny, nz] = this.n, { lo, cell, random } = this
     for (let i = 0; i < m.ni; i += 3) {
@@ -131,14 +146,13 @@ export class Openness {
         if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) continue
         const o = (y * nz + z) * nx + x
         this.whole[o]++
-        if (X < this.cut) this.left[o]++
       }
     }
   }
-  /** rgba8: where the light comes from, and how much of it there is */
-  sweep(cut: boolean): Uint8Array {
-    const [nx, ny, nz] = this.n, count = cut ? this.left : this.whole, out = new Uint8Array(nx * ny * nz * 4), D = DIRECTIONS.length
-    const pass = new Float32Array(nx * ny * nz); for (let i = 0; i < pass.length; i++) pass[i] = Math.exp((-1.7 * count[i] * AREA) / (this.cell * this.cell))
+  /** rgba8: where the light comes from, and how much of it there is, when everything right of x = `cut` is taken away */
+  sweep(cut = Infinity): Uint8Array {
+    const [nx, ny, nz] = this.n, count = this.whole, left = Array.from({ length: nx }, (_, x) => Math.min(1, Math.max(0, (cut - this.lo[0]) / this.cell - x))), out = new Uint8Array(nx * ny * nz * 4), D = DIRECTIONS.length
+    const pass = new Float32Array(nx * ny * nz); for (let i = 0; i < pass.length; i++) pass[i] = Math.exp((-1.7 * count[i] * left[i % nx] * AREA) / (this.cell * this.cell))
     const through = (x: number, y: number, z: number) => (x < 0 || z < 0 || x >= nx || z >= nz ? 1 : pass[(y * nz + z) * nx + x])
     let up = new Float32Array(nx * nz * D).fill(1), now = new Float32Array(nx * nz * D)
     for (let y = ny - 1; y >= 0; y--) {

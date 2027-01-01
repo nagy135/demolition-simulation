@@ -92,6 +92,11 @@ export class Orbit {
     return this.last
   }
 
+  /** On its way to a place it was sent to. */
+  get gliding(): boolean {
+    return !!this.glide
+  }
+
   /** `seen`: the camera is one this orbit had before, whose angle has been widened already if it is in a room. */
   set(camera: Camera, seconds = 0, seen = false) {
     this.stop()
