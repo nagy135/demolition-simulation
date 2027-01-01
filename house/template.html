@@ -26,7 +26,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 body:not(.full) .plate div{display:none}
 .embed .plate{display:none}
 /* places in the order of their height on the slope, the floors of the house among them, and the other views below */
-.panel{position:fixed;left:12px;top:78px;max-height:calc(100dvh - 92px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:5px;background:var(--glass);border-radius:14px}
+.panel{position:fixed;left:12px;top:78px;max-height:calc(100dvh - 92px);display:flex;flex-direction:column;overflow:hidden;background:var(--glass);border-radius:14px}
+.fold{display:grid;grid-template-rows:0fr;min-height:0;transition:grid-template-rows .28s cubic-bezier(.3,.8,.3,1)}.menu .fold{grid-template-rows:1fr}
+.list{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 5px;-webkit-mask:linear-gradient(#000 calc(100% - 30px),#0000);mask:linear-gradient(#000 calc(100% - 30px),#0000);visibility:hidden;transition:visibility .28s}.menu .list{visibility:visible}
 .hill{list-style:none;margin:0;padding:0}
 .embed .panel{top:12px}
 .panel button{display:flex;align-items:center;gap:8px;min-height:32px;width:100%;padding:3px 11px 3px 3px;border-radius:17px;white-space:nowrap;transition:background .2s}
@@ -35,9 +37,11 @@ body:not(.full) .plate div{display:none}
 .hill .in{width:auto;min-width:34px;justify-content:center;flex:none;gap:5px;padding:3px 10px 3px 8px;font-size:13px;color:var(--dim)}.hill .in svg{flex:none}.hill .in:hover{color:var(--ink)}
 .panel button:hover{background:var(--line)}
 .panel button[aria-pressed=true]{background:var(--ink);color:var(--sky0)}
-.views{display:grid;grid-template-columns:1fr 1fr;gap:0 2px;margin-top:5px;padding-top:5px;border-top:1px solid var(--line)}
+.panel .head{position:relative;flex:none;min-height:42px;padding:0 12px 0 14px;border-radius:14px;font-weight:700;text-align:left;touch-action:none;user-select:none;-webkit-user-select:none}.head:focus-visible{outline-offset:-3px}
+.head small{flex:1;width:0;overflow:hidden;text-overflow:ellipsis;text-align:right;font-size:13px;font-weight:500;color:var(--dim)}.menu .head small{visibility:hidden}
+.head svg{flex:none;transition:transform .28s}.menu .head svg{transform:rotate(180deg)}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:0 2px;margin:5px 0 0;padding:5px 0 10px;border-top:1px solid var(--line)}
 .views button{padding:3px 11px}.views [data-t]{grid-column:1/-1}.views svg{flex:none}
-.panel .more{display:none}
 #pins{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .pin{position:absolute;left:0;top:0;pointer-events:auto;padding:0;will-change:transform}
 .pin i{width:30px;height:30px;font-size:16px;border-radius:50% 50% 50% 3px;transform:rotate(-45deg);box-shadow:0 0 0 1.5px rgba(255,255,255,.9)}
@@ -66,10 +70,7 @@ body:not(.cut) .grip,:is(.walking,.bare) .grip{display:none}
 .err{position:fixed;inset:0;display:none;place-items:center;padding:30px;text-align:center}
 @media(max-width:900px){.floor{font-size:12px;padding:0 6px}}
 @media(min-width:641px) and (max-width:1180px){.labels .card{left:auto;right:12px;width:min(430px,calc(100% - 300px));transform:translateY(8px)}.labels .card.show{transform:none}}
-/* little room: numbers only, until the panel is opened for the names and views */
-@media(max-width:640px),(max-height:500px){
-.panel .more{display:flex;justify-content:center;padding:3px}.panel:not(.open) :is(.views,.sub,.hill span,.more span){display:none}.panel:not(.open) :is(button,.in){padding:3px}.panel:not(.open) .more svg{transform:rotate(180deg)}
-}
+@media(pointer:coarse){.panel button{min-height:42px}.hill .in{min-width:44px}.panel .head{min-height:48px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 .plate{left:22px;top:20px}.plate h1{font-size:21px}.plate p{margin-top:5px}
@@ -84,6 +85,15 @@ body:not(.cut) .grip,:is(.walking,.bare) .grip{display:none}
 .tools{right:12px;gap:6px}.tools button{padding:0 10px}.panel{top:82px;max-height:calc(100dvh - 96px)}
 }
 @media(max-height:500px){.plate p{display:none}.panel{top:64px;max-height:calc(100dvh - 72px)}}
+
+/* an upright phone has the panel at the bottom, where the thumb is */
+@media(max-width:640px) and (min-height:501px){
+.panel,.embed .panel{left:10px;right:10px;top:auto;bottom:max(10px,env(safe-area-inset-bottom));max-height:min(70dvh,calc(100dvh - 84px));border-radius:18px}
+.panel .head{min-height:54px;padding:6px 16px 0;font-size:15px}.head::before{content:"";position:absolute;left:50%;top:7px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--dim);opacity:.45}
+.head svg{transform:rotate(180deg)}.menu .head svg{transform:none}
+.views{grid-template-columns:repeat(3,1fr)}.views [data-t]{grid-column:auto/span 2}
+.labels .card{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 64px)}.labels.menu .card{opacity:0;visibility:hidden}
+}
 
 #labels{min-width:94px;justify-content:center}#labels:not(.reset) .back,#labels.reset .pins{display:none}
 .tools [data-t=evening]{width:40px;padding:0;justify-content:center}
@@ -112,12 +122,14 @@ body:not(.cut) .grip,:is(.walking,.bare) .grip{display:none}
 </div>
 <section class="card" id="card" aria-live="polite"><h2></h2><p></p><button aria-label="Close">×</button></section>
 <nav class="panel" id="panel" aria-label="Places and views">
+<button class="head" id="more" aria-expanded="false" aria-controls="list"><span>Places and views</span><small></small><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+<div class="fold"><div class="list" id="list">
 <ol class="hill" id="hill" aria-label="Places, highest first"></ol>
 <div class="views">
 <button data-view="overview">Overview</button><button data-view="street">Street</button><button data-view="steps">Front stairs</button><button data-view="turns">Side stairs</button><button data-view="entry">Landing</button><button data-view="rear">Back door</button><button data-view="garden">Garden</button><button data-view="uphill">Uphill</button><button data-view="workshop">Workshop</button><button data-view="plan">Plan</button>
 <button data-t="cut" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3v18M12 5H4v14h8"/><path d="M12 5h8v14h-8" stroke-dasharray="2.5 3"/></svg>Cutaway</button>
 </div>
-<button class="more" id="more" aria-expanded="false" aria-label="Names and views"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg><span>Less</span></button>
+</div></div>
 </nav>
 <div id="load" role="status">Building the house<u><i></i></u></div>
 <div class="err" id="err">This model needs WebGL, which is switched off or unavailable in this browser.</div>

@@ -101,6 +101,10 @@ function start(engine, open) {
     wake(300);
   };
   let view = null, viewTouched = 0;
+  // The panel: open at the side on a large screen, on a phone only while one chooses, at the bottom if it is held upright.
+  const tight = matchMedia('(max-width:640px),(max-height:500px)'), sheet = matchMedia('(max-width:640px) and (min-height:501px)');
+  const unfolded = () => document.body.classList.contains('menu');
+  const beside = () => unfolded() && !sheet.matches ? $('#panel').getBoundingClientRect().right : 0;
   const pose = ([t, az, el, dist, fov = 34, need = 1.2, walk, wide = 76]) => {
     if (t === VIEWS.overview[0] && innerWidth < innerHeight) {
       az = 14; el = 37; need = .78; dist = 96;
@@ -119,8 +123,8 @@ function start(engine, open) {
     }
     const a = az * Math.PI / 180, e = el * Math.PI / 180, asp = innerWidth / innerHeight, T = new THREE.Vector3(...t);
     if (t === VIEWS.cut[0] || t === VIEWS.cutTall[0]) { // the whole section beside the panel, on an upright screen below it
-      const beside = t === VIEWS.cut[0] ? $('#panel').getBoundingClientRect().right : 0, d = dist * Math.max(1, need * innerHeight / (innerWidth - beside));
-      const aside = beside / innerHeight * d * Math.tan(fov * Math.PI / 360);
+      const left = t === VIEWS.cut[0] ? beside() : 0, d = dist * Math.max(1, need * innerHeight / (innerWidth - left));
+      const aside = left / innerHeight * d * Math.tan(fov * Math.PI / 360);
       T.x -= Math.cos(a) * aside; T.z += Math.sin(a) * aside;
       return { T, a, e, d, fov };
     }
@@ -189,11 +193,13 @@ function start(engine, open) {
   }
   FLOORS.forEach(([t, y]) => { const f = el(`<div class="floor">${t}</div>`); $('#pins').append(f); floors.push({ f, p: new THREE.Vector3(CUT_X, y, -4.6) }); });
   const pinPos = Object.fromEntries(Object.entries(PLACES).map(([k, p]) => [k, new THREE.Vector3(...p.pin)]));
-  const mark = (name) => document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === name));
+  const mark = (name) => { document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === name)); title(); };
+  const title = () => { const now = $('#list button[aria-pressed=true]'), name = (now?.querySelector('span') ?? now)?.textContent ?? ''; $('#more small').textContent = name; $('#more').setAttribute('aria-label', 'Places and views' + (name && `, ${name}`)); };
   const setActive = (k) => {
     active = k; for (const i in items) { items[i].setAttribute('aria-pressed', +i === k); pins[i].classList.toggle('on', +i === k); }
     $('#card').classList.toggle('show', !!k);
     if (k) { const p = PLACES[k]; $('#card h2').innerHTML = `${p.name}<small>${p.lvl}</small>`; $('#card p').textContent = p.text; }
+    title();
   };
   const focus = (k) => { if (!PLACES[k]) return; setActive(k); mark(''); go([...PLACES[k].view, 34, 1.15]); };
   const setView = (n) => { if (!Object.hasOwn(VIEWS, n) || n.startsWith('cut')) return; setActive(0); if (st.cutT) toggle('cut', false, true); mark(n); go(VIEWS[n]); };
@@ -223,15 +229,23 @@ function start(engine, open) {
   function toggle(n, on, quiet) {
     if (n === 'cut') { st.cutT = +on; document.body.classList.toggle('cut', on); if (!quiet) { if (on) moveCut(CUT_X); setActive(0); mark(on ? '' : 'overview'); go(on ? cutView() : VIEWS.overview); } }
     else { st.eveT = +on; document.body.classList.toggle('evening', on); }
-    $(`[data-t=${n}]`).setAttribute('aria-pressed', on);
+    $(`[data-t=${n}]`).setAttribute('aria-pressed', on); title();
     if (calm) { st.cut = st.cutT; st.eve = st.eveT; applyState(); } wake();
   }
   $('[data-t=evening]').onclick = () => toggle('evening', !st.eveT);
-  const unfold = (on) => { $('#panel').classList.toggle('open', on); $('#more').setAttribute('aria-expanded', on); };
-  $('#panel').onclick = (e) => {
+  const unfold = (on) => {
+    document.body.classList.toggle('menu', on); $('#more').setAttribute('aria-expanded', on);
+    if (view === VIEWS.cut && controls.touched === viewTouched && !walk.active) put(pose(view), 0.45); // the section takes the room there is
+    wake();
+  };
+  tight.onchange = () => unfold(!tight.matches);
+  let swipe = null, swiped = false;
+  $('#more').onpointerdown = (e) => { swiped = false; swipe = e.pointerType === 'mouse' ? null : e.clientY; };
+  $('#more').onpointerup = (e) => { const by = swipe === null ? 0 : e.clientY - swipe; swipe = null; if (Math.abs(by) > 14) { swiped = true; unfold(sheet.matches ? by < 0 : by > 0); } };
+  $('#more').onclick = () => { if (!swiped) unfold(!unfolded()); swiped = false; };
+  $('#list').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.id === 'more') { unfold(!$('#panel').classList.contains('open')); return; }
-    unfold(false); // where there is little room the choice is to be seen
+    if (tight.matches) unfold(false); // where there is little room the choice is to be seen
     if (b.dataset.view) setView(b.dataset.view); else if (b.dataset.t) toggle(b.dataset.t, b.getAttribute('aria-pressed') !== 'true');
   };
   $('#card button').onclick = () => setView('overview');
@@ -259,9 +273,10 @@ function start(engine, open) {
   /** Where the handle is, on the bare earth of the section, and the way of one metre from there in pixels. */
   const alongCut = () => { onScreen(foot.set(planeX, 5.5, -25)); onScreen(ahead.set(planeX + 0.5, 5.5, -25)); return [(ahead.x - foot.x) * 2, (ahead.y - foot.y) * 2]; };
   const placeGrip = () => {
-    const [x, y] = alongCut(), side = innerWidth < 641 ? 0 : $('#panel').getBoundingClientRect().right;
+    const [x, y] = alongCut(), side = beside(), panel = $('#panel').getBoundingClientRect(), shown = panel.height > 0;
+    const top = shown && !side && !sheet.matches ? panel.bottom + 46 : 110, low = shown && sheet.matches ? panel.top - 68 : innerHeight - 74;
     const clampTo = (a, lo, hi) => Math.min(Math.max(a, lo), Math.max(lo, hi));
-    grip.style.transform = `translate(${clampTo(foot.x, side + 84, innerWidth - 84).toFixed(1)}px,${clampTo(foot.y, 110, innerHeight - 74).toFixed(1)}px)`;
+    grip.style.transform = `translate(${clampTo(foot.x, side + 84, innerWidth - 84).toFixed(1)}px,${clampTo(foot.y, top, low).toFixed(1)}px)`;
     grip.firstChild.style.transform = `rotate(${(Math.atan2(y, x) * 180 / Math.PI).toFixed(1)}deg)`;
   };
   grip.onpointerdown = (e) => { if (e.button !== 0 || pulled) return; grip.setPointerCapture(e.pointerId); pulled = { id: e.pointerId, x: e.clientX, y: e.clientY }; };
@@ -286,12 +301,19 @@ function start(engine, open) {
     let best = Infinity, place = 0; for (const b of BOXES) { const d = reach(b); if (d < best) { best = d; place = b.place; } } return place;
   };
   let down = null; const cv = renderer.domElement;
-  cv.addEventListener('pointerdown', (e) => { down = e.isPrimary && e.button === 0 ? [e.clientX, e.clientY] : null; });
+  /** The pin under a finger; a mouse clicks the pins themselves. */
+  const pinned = (e) => {
+    if (e.pointerType === 'mouse' || !document.body.classList.contains('labels')) return 0;
+    let best = 26, place = 0;
+    for (const k in pins) { const r = pins[k].getBoundingClientRect(), d = Math.hypot(e.clientX - r.x - r.width / 2, e.clientY - r.y - r.height / 2); if (r.width && pins[k].style.visibility !== 'hidden' && d < best) { best = d; place = +k; } }
+    return place;
+  };
+  cv.addEventListener('pointerdown', (e) => { if (tight.matches && unfolded()) { unfold(false); down = null; return; } down = e.isPrimary && e.button === 0 ? [e.clientX, e.clientY] : null; });
   cv.addEventListener('pointercancel', () => { down = null; });
   cv.addEventListener('pointermove', e => {
     if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) >= 5) down = null;
   });
-  cv.addEventListener('pointerup', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) { const k = hit(e); if (k) focus(k); } down = null; });
+  cv.addEventListener('pointerup', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) { const k = pinned(e) || hit(e); if (k) focus(k); } down = null; });
   let hov = 0, hovT = 0;
   cv.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch' || performance.now() - hovT < 60) return; hovT = performance.now(); const k = hit(e); if (k !== hov) { if (hov && hov !== active) pins[hov].classList.remove('on'); if (k) pins[k].classList.add('on'); hov = k; cv.classList.toggle('hot', !!k); } });
   cv.addEventListener('pointerleave', () => { if (hov && hov !== active) pins[hov].classList.remove('on'); hov = 0; });
@@ -327,9 +349,10 @@ function start(engine, open) {
     if (now) b.setAttribute('aria-pressed', on); else b.removeAttribute('aria-pressed');
   };
   $('#labels').onclick = () => {
-    if (atStart()) { showLabels(!document.body.classList.contains('labels')); return; }
+    if (atStart()) { const on = !document.body.classList.contains('labels'); showLabels(on); if (tight.matches) unfold(on); return; }
     const far = walk.active || flight;
     setActive(0); if (st.cutT) toggle('cut', false, true); mark('overview'); go(VIEWS.overview, far ? 2200 : 1100);
+    if (tight.matches) unfold(false);
     showLabels(true);
   };
   showLabels(false);
@@ -413,7 +436,7 @@ function start(engine, open) {
     if (document.body.classList.contains('labels') && t - occT > 220) { occT = t; for (const k in pins) { v.copy(anchors[k]).setX(anchors[k].x + poles[k].position.x).sub(camera.position); const d = v.length(); ray.set(camera.position, v.normalize()); const h = BOXES.some((b) => reach(b, d - 0.6) < Infinity); pins[k].classList.toggle('behind', h); } }
     if (st.cutT) { const open = Math.abs(planeX) < 5.2; floors.forEach(({ f, p }) => { f.style.display = open ? '' : 'none'; p.x = planeX; place(f, p, '-50%', '-50%'); }); placeGrip(); }
   };
-  applyState(); resize();
+  unfold(!tight.matches); applyState(); resize();
   const s0 = q.get('spin');
   const v0 = q.get('view'), f0 = +q.get('focus');
   if (q.has('cutaway')) { toggle('cut', true); go(cutView(), 0); }
