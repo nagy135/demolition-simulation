@@ -1,6 +1,6 @@
 import { rng } from '../../../math'
 import type { Vec3 } from '../../../contracts'
-import type { Rect } from '../../../build/mason'
+import { X, Y, Z, type Rect } from '../../../build/mason'
 import { F, Geo, MAT, paint, shade, type Paint } from '../../geo'
 import {
   Flat,
@@ -14,6 +14,7 @@ import {
   glow,
   half,
   HEIGHT,
+  LEVEL,
   honey,
   ivory,
   leaf,
@@ -687,9 +688,19 @@ function pier(f: Flat) {
 /** Plastered return at the end of the tall cupboards, as deep as they are. */
 function cheek(f: Flat) {
   const side = -0.5,
-    end = FRONT - 0.035
+    end = FRONT - 0.035,
+    back = HEARTH - 0.06,
+    white = { mat: MAT.WALL, tint: [0.985, 0.975, 0.945] as Vec3 }
+  const first = f.b?.pieces.length ?? 0
+  // plasterboard against the side of the pantry, hollow
+  for (const [at, u, long] of [
+    [[-0.895, LEVEL, end + 0.03], X, side + 0.895],
+    [[side - 0.03, LEVEL, end + 0.06], Z, back - end - 0.06],
+  ] as [Vec3, Vec3, number][])
+    f.b?.cast({ at, u, v: Y, size: [long, HEIGHT, 0.06], stuff: 'partition', grain: () => 0.4, detail: 0.2, front: white, back: white, edge: white })
+  f.rememberWalls(first)
   f.trim(-0.72, 1.4, -4.8, g => {
-    g.box(paint(MAT.WALL, 0xfcf9f2), -0.94, 0, end, side, HEIGHT, HEARTH - 0.06)
+    g.box(paint(MAT.WALL, 0xfcf9f2), -0.94, 0, end, -0.895, HEIGHT, back)
     g.box(wenge, -0.94, 0, end - 0.014, side + 0.014, 0.07, HEARTH - 0.06)
   })
   f.block(-0.95, end - 0.015, side, HEARTH - 0.06)

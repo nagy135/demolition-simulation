@@ -540,11 +540,14 @@ fn light(i: Hit) -> vec4f {
   }
   var direct = F.sunColor * sun * max(nl, 0.0) * (diffuse / PI + ggx(n, v, F.sunDir, a2, f0));
   if (thin) { direct += F.sunColor * sun * max(-nl, 0.0) * diffuse * vec3f(1.3, 1.3, .6) * 0.6 / PI; }
+  var lit = vec3f(0);
   for (var k = 0u; k < u32(F.flashes); k++) {
     let l = F.flash[k].xyz - i.world;
     let d2 = dot(l, l);
-    direct += vec3f(1, .78, .5) * F.flash[k].w * 260.0 / (d2 + 1.0) * exp(-d2 / ${(REACH * REACH).toFixed(1)}) * (diffuse / PI) * saturate(dot(n, l) / sqrt(d2) * 0.8 + 0.2);
+    lit += vec3f(1, .78, .5) * F.flash[k].w * 260.0 / (d2 + 1.0) * exp(-d2 / ${(REACH * REACH).toFixed(1)}) * (diffuse / PI) * saturate(dot(n, l) / sqrt(d2) * 0.8 + 0.2);
   }
+  // next to a charge everything would be white: its colour and grain stay to be seen
+  direct += lit / (1.0 + max(lit.r, max(lit.g, lit.b)) / 2.2);
   let open = openAt(i.world, ng);
   var vis = openTo(open, ng);
   // the walls of a hollow light each other: what the air in its middle gets of the sky comes back from all sides

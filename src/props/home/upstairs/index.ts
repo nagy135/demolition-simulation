@@ -219,5 +219,6 @@ export function secondFloor(b?: Mason) {
     (x, z) => Math.min(SIDE - Math.abs(x), z > STORE.z1 ? (x > stair.foot && x < SIDE ? 9 : z - BACK) : Math.min(x - STORE.x0, z - STORE.z0)),
     389
   )
+  f.settle()
   return f.obstacles
 }

@@ -11,7 +11,7 @@ export interface Place {
   colliders: Collider[]
   doors?: { offset: number; closed: ArrayBuffer; open: ArrayBuffer }
 }
-export interface PlaceOptions { clear: { x: number; z: number }; seed?: number }
+export interface PlaceOptions { /** without what the demolition takes along */ razed?: boolean; clear: { x: number; z: number }; seed?: number }
 
 /** Town centre for the hotel. The open square lies at +z. */
 export const city = (opts: PlaceOptions): Place => makeCity(opts)

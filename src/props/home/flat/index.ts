@@ -185,5 +185,6 @@ export function firstFloor(b?: Mason) {
   bedroom(f)
   lounge(f)
   finishes(f)
+  f.settle()
   return f.obstacles
 }

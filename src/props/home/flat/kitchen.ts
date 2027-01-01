@@ -1,5 +1,5 @@
 import type { Vec3 } from '../../../contracts'
-import { F, MAT, paint, shade, type Geo, type Paint } from '../../geo'
+import { F, MAT, paint, shade, thing, type Geo, type Paint } from '../../geo'
 import {
   Flat,
   HEIGHT,
@@ -456,7 +456,7 @@ function sinkRun(f: Flat, top: Paint, cream: Paint) {
 }
 
 /** A slim bottle on the worktop with its label and cap. */
-function flask(g: Geo, x: number, z: number, color: number, label: number, h: number, r: number) {
+const flask = thing(function (g: Geo, x: number, z: number, color: number, label: number, h: number, r: number) {
   const y = 0.906
   g.lathe(
     enamel(color),
@@ -475,10 +475,10 @@ function flask(g: Geo, x: number, z: number, color: number, label: number, h: nu
   )
   g.tube(plain(label), [x, y + h * 0.16, z], [x, y + h * 0.46, z], r * 1.012, r * 1.012, 24)
   g.tube(black, [x, y + h * 0.86, z], [x, y + h, z], r * 0.42, r * 0.42, 16)
-}
+})
 
 /** A painted wooden bird on a white foot. */
-function figure(g: Geo, color: number, x: number, y: number, z: number, h: number) {
+const figure = thing(function (g: Geo, color: number, x: number, y: number, z: number, h: number) {
   const c = enamel(color)
   g.lathe(
     ivory,
@@ -505,12 +505,12 @@ function figure(g: Geo, color: number, x: number, y: number, z: number, h: numbe
       h * 0.012,
       8
     )
-}
+})
 
 /** On the green wall: a figure under a large flower head, black on white, and a pastel composition of arcs. */
 function picture(g: Geo) {
   const ink = plain(0x24211f)
-  g.at(1.634, 1.906, -7.453, 0, () => {
+  g.thing(() => g.at(1.634, 1.906, -7.453, 0, () => {
     g.box(ink, -0.24, -0.42, -0.02, 0.24, 0.42, 0)
     g.box(plain(0xf6f3ea), -0.215, -0.395, 0, 0.215, 0.395, 0.002)
     for (let ring = 0; ring < 4; ring++)
@@ -538,9 +538,9 @@ function picture(g: Geo) {
       ]
       g.poly(ink, s > 0 ? p.reverse() : p)
     }
-  })
+  }))
   // five paper flowers on thin stalks above the door
-  g.at(-0.41, 2.41, -7.453, 0, () => {
+  g.thing(() => g.at(-0.41, 2.41, -7.453, 0, () => {
     g.box(ink, -0.34, -0.185, -0.02, 0.34, 0.185, 0)
     g.box(plain(0xf6f3ea), -0.318, -0.163, 0, 0.318, 0.163, 0.002)
     for (let i = 0; i < 6; i++) {
@@ -570,8 +570,8 @@ function picture(g: Geo) {
         )
       }
     }
-  })
-  g.at(0.435, 1.33, -7.453, 0, () => {
+  }))
+  g.thing(() => g.at(0.435, 1.33, -7.453, 0, () => {
     g.box(ink, -0.375, -0.27, -0.02, 0.375, 0.27, 0)
     g.box(plain(0xeadfce), -0.36, -0.255, 0, 0.36, 0.255, 0.002)
     const arc = (x: number, y: number, r0: number, r1: number, a: number, b: number, c: number, z: number) => {
@@ -594,7 +594,7 @@ function picture(g: Geo) {
     for (let i = 0; i < 4; i++) arc(-0.13, -0.02, 0.001, 0.17, i * 1.571 + 0.3, i * 1.571 + 1.05, i % 2 ? 0xf2ead8 : 0xe8b440, 0.0038)
     arc(-0.1, -0.25, 0.001, 0.14, 0, 3.142, 0xe5b74a, 0.0034)
     arc(-0.26, -0.25, 0.04, 0.12, 0, 3.142, 0xb59a88, 0.0035)
-  })
+  }))
 }
 
 function dining(f: Flat) {
@@ -618,76 +618,81 @@ function dining(f: Flat) {
     g.at(-0.028, 0, -7.462, Math.PI, () => leaf(g, wenge, 0.815, 2.035, wenge, [-1]))
     picture(g)
     // the lamp hangs in two black frames, an ornament of cones below each
-    for (const x of [-0.01, 1.28]) {
-      for (const z of [-6.722, -6.508]) g.box(black, x - 0.011, 1.89, z - 0.006, x + 0.011, 2.82, z + 0.006)
-      g.box(black, x - 0.011, 1.88, -6.728, x + 0.011, 1.891, -6.502)
-      g.tube(black, [x, 1.745, -6.61], [x, 1.885, -6.61], 0.0015, 0.0015, 5)
-      for (let j = 0; j < 7; j++)
-        for (let i = 0; i < 9; i++) {
-          const a = (i + (j % 2) / 2) * 0.698,
-            r = 0.058 * Math.sin(0.5 + j * 0.38),
-            y = 1.655 + j * 0.0155,
-            at = (d: number, e: number, h: number): Vec3 => [x + d * Math.cos(a + e), y + h, -6.61 + d * Math.sin(a + e)]
-          g.poly(thin(plain(j % 3 ? 0x6b4a34 : 0xa98a6a)), [at(r * 0.2, 0, 0.012), at(r * 0.9, -0.3, 0.004), at(r * 1.12, 0, -0.006), at(r * 0.9, 0.3, 0.004)])
-        }
-    }
-    g.box(oak, -0.184, 1.902, -6.71, 1.46, 2.065, -6.52)
-    g.box(glow, -0.123, 1.895, -6.69, 1.41, 1.91, -6.54)
+    g.thing(() => {
+      for (const x of [-0.01, 1.28]) {
+        for (const z of [-6.722, -6.508]) g.box(black, x - 0.011, 1.89, z - 0.006, x + 0.011, 2.82, z + 0.006)
+        g.box(black, x - 0.011, 1.88, -6.728, x + 0.011, 1.891, -6.502)
+        g.tube(black, [x, 1.745, -6.61], [x, 1.885, -6.61], 0.0015, 0.0015, 5)
+        for (let j = 0; j < 7; j++)
+          for (let i = 0; i < 9; i++) {
+            const a = (i + (j % 2) / 2) * 0.698,
+              r = 0.058 * Math.sin(0.5 + j * 0.38),
+              y = 1.655 + j * 0.0155,
+              at = (d: number, e: number, h: number): Vec3 => [x + d * Math.cos(a + e), y + h, -6.61 + d * Math.sin(a + e)]
+            g.poly(thin(plain(j % 3 ? 0x6b4a34 : 0xa98a6a)), [at(r * 0.2, 0, 0.012), at(r * 0.9, -0.3, 0.004), at(r * 1.12, 0, -0.006), at(r * 0.9, 0.3, 0.004)])
+          }
+      }
+      g.box(oak, -0.184, 1.902, -6.71, 1.46, 2.065, -6.52)
+      g.box(glow, -0.123, 1.895, -6.69, 1.41, 1.91, -6.54)
+    })
   })
   f.item(-0.17, -7, 1.48, -6.2, 0.765, g => {
     g.soft(wenge, -0.2, 0.7, -7.02, 1.51, 0.765, -6.18, 0.012)
     for (const x of [-0.122, 1.36]) for (const z of [-6.951, -6.34]) g.box(walnut, x, 0, z, x + 0.091, 0.71, z + 0.091)
     plant(g, 0.61, 0.765, -6.65, 1.35, true)
-    g.at(1.11, 0.768, -6.62, 0.17, () => {
-      g.box(ivory, -0.194, 0, -0.254, 0.194, 0.013, 0.254)
-      for (let i = 0; i < 3; i++)
-        for (let j = 0; j < 13; j++) {
-          const x = -0.174 + i * 0.118,
-            z = -0.22 + j * 0.034
-          g.box(j % 5 ? black : i % 2 ? honey : plain(0xa04537), x, 0.013, z, x + 0.096, 0.015, z + (j % 5 ? 0.006 : 0.027))
-        }
-    })
-    for (const x of [0.21, 0.92]) {
-      g.lathe(
-        ivory,
-        x,
-        -6.383,
-        [
-          [0.04, 0.766],
-          [0.078, 0.777],
-          [0.08, 0.78],
-          [0.05, 0.773],
-          [0, 0.772],
-        ],
-        28
-      )
-      g.pipe(
-        ivory,
-        [
-          [x + 0.042, 0.843, -6.383],
-          [x + 0.066, 0.838, -6.383],
-          [x + 0.064, 0.808, -6.383],
-          [x + 0.038, 0.797, -6.383],
-        ],
-        0.0045,
-        8
-      )
-      g.lathe(
-        ivory,
-        x,
-        -6.383,
-        [
-          [0.022, 0.774],
-          [0.031, 0.782],
-          [0.044, 0.82],
-          [0.046, 0.857],
-          [0.043, 0.857],
-          [0.04, 0.838],
-          [0, 0.836],
-        ],
-        28
-      )
-    }
+    g.thing(() =>
+      g.at(1.11, 0.768, -6.62, 0.17, () => {
+        g.box(ivory, -0.194, 0, -0.254, 0.194, 0.013, 0.254)
+        for (let i = 0; i < 3; i++)
+          for (let j = 0; j < 13; j++) {
+            const x = -0.174 + i * 0.118,
+              z = -0.22 + j * 0.034
+            g.box(j % 5 ? black : i % 2 ? honey : plain(0xa04537), x, 0.013, z, x + 0.096, 0.015, z + (j % 5 ? 0.006 : 0.027))
+          }
+      })
+    )
+    for (const x of [0.21, 0.92])
+      g.thing(() => {
+        g.lathe(
+          ivory,
+          x,
+          -6.383,
+          [
+            [0.04, 0.766],
+            [0.078, 0.777],
+            [0.08, 0.78],
+            [0.05, 0.773],
+            [0, 0.772],
+          ],
+          28
+        )
+        g.pipe(
+          ivory,
+          [
+            [x + 0.042, 0.843, -6.383],
+            [x + 0.066, 0.838, -6.383],
+            [x + 0.064, 0.808, -6.383],
+            [x + 0.038, 0.797, -6.383],
+          ],
+          0.0045,
+          8
+        )
+        g.lathe(
+          ivory,
+          x,
+          -6.383,
+          [
+            [0.022, 0.774],
+            [0.031, 0.782],
+            [0.044, 0.82],
+            [0.046, 0.857],
+            [0.043, 0.857],
+            [0.04, 0.838],
+            [0, 0.836],
+          ],
+          28
+        )
+      })
   })
   for (const x of [0.18, 1.09])
     for (const s of [-1, 1]) {

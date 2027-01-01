@@ -301,6 +301,53 @@ export const TEMPLATES: Record<string, Template[]> = {
       }),
     },
     {
+      id: 'all',
+      pattern: 'all',
+      name: 'Everything explodes',
+      blurb: 'Through the first floor and up the stairs as they blow up, out at the roof, and down to the garage',
+      film: film(66, [
+        gaze(0, [-9, 7, 22], [-2.6, 5.2, 0], 0.88, 0.3),
+        gaze(3.4, [-1.6, 8.6, 12.6], [0.6, 7.4, -1], 0.9, 1.5),
+        // in at the window of the living room, and each room goes off as the camera reaches it
+        gaze(5.4, [1.95, 8.4, 4.4], [1.9, 8.2, -2], 1.12, 1.71),
+        gaze(7, [2.16, 8.1, -0.2], [1.6, 7.7, -4], 1.2, 1.79),
+        gaze(8.8, [2.1, 8.1, -1.7], [1.2, 7.8, -5.6], 1.2, 1.9),
+        gaze(10.6, [1.9, 8.1, -3.3], [1.2, 7.9, -7], 1.2, 2.01),
+        gaze(12.4, [1.6, 8.1, -4.6], [-0.6, 8, -7.4], 1.2, 2.14),
+        gaze(14.2, [1.7, 8.2, -5.6], [-1.5, 8.1, -6.6], 1.2, 2.3),
+        // the table with all that is on it, the lamp, the door and the pictures take off
+        gaze(16.4, [1.8, 8.3, -5.3], [-0.9, 7.7, -7.1], 1.2, 2.5),
+        // up the stairs
+        gaze(17.8, [2.3, 8.4, -6.9], [1.2, 8.8, -8.4], 1.2, 2.54),
+        gaze(19.2, [1.7, 9.1, -8.13], [-0.5, 10.4, -8.1], 1.2, 2.59),
+        gaze(20.8, [0.2, 10.3, -8.13], [-1.6, 11, -7.9], 1.2, 2.65),
+        // under the roof: the walls of the hall come in from both sides, the ceiling opens
+        gaze(22.4, [-1.3, 11.35, -8.1], [-0.5, 11.1, -5.6], 1.25, 2.7),
+        gaze(24.8, [-1.5, 11.45, -7.9], [-0.4, 11.1, -5.2], 1.25, 2.83),
+        gaze(27.4, [-1.5, 11.6, -7.5], [-0.2, 11.3, -4.6], 1.25, 2.94),
+        gaze(29.2, [-1.5, 11.9, -7.2], [-0.3, 12.3, -4.2], 1.25, 3.03),
+        // out through the hole in it among the tiles
+        gaze(30.4, [-1.5, 13, -6.8], [-1, 13.6, -3], 1.2, 3.16),
+        gaze(32.2, [-1.8, 14.8, -6], [-5, 11, 1], 1.1, 3.25),
+        // over the eaves to the garage, which goes off from the back to the street
+        gaze(34.2, [-2, 15.4, 2], [-8, 3.4, 1], 0.98, 3.32),
+        gaze(36.6, [-2.4, 10.6, 11.6], [-8.4, 3, 2.4], 0.92, 3.44),
+        gaze(39.4, [-3.4, 7.2, 15.6], [-8.4, 3, 4], 0.9, 3.64),
+        gaze(41.6, [-2.2, 9.2, 17.4], [-5, 4, 2], 0.92, 3.95),
+        // and the house comes down
+        gaze(44, [-0.9, 11, 18.8], [-1.6, 5.2, -1], 0.94, 4.7),
+        gaze(48.4, [-0.6, 11.4, 19.6], [-1.8, 4.6, -2], 0.94, 8.8),
+        // back in time, and once more from outside, as fast as it is
+        gaze(51, [-9, 13.4, 20], [-2.4, 5.6, -1.6], 0.88, 4),
+        gaze(53, [-14, 13.8, 15.6], [-2.6, 6, -1.8], 0.88, 1.6),
+        gaze(61.2, [-12.6, 14.4, 17], [-2.4, 4.8, -1.6], 0.86, 9.8),
+        gaze(66, [-10, 13.6, 18], [-2.6, 4, -1.4], 0.86, 11.4),
+      ], {
+        charges: switches(false, 1, 5.4, 52, 53.2),
+        smoke: switches(false, 42, 48.8),
+      }),
+    },
+    {
       id: 'car',
       pattern: 'car',
       name: 'Car',

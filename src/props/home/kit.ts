@@ -1,3 +1,4 @@
+import type { StuffName } from '../../build/stuff'
 import type { Vec3 } from '../../contracts'
 import { F, FLAG, Geo, MAT, noise, paint, pick, shade, span, type Paint, type Rand } from '../geo'
 import { KINDS, leaf, tree, type Forest } from '../nature'
@@ -44,7 +45,16 @@ export const across = (ps: P2[], side: -1 | 1) => (z: number) => {
   return x
 }
 
+/** A solid thing among what can be blown up: x, y, z from .. to, what it is made of, and how much of it is filled. */
+export interface Body { box: [number, number, number, number, number, number]; stuff: StuffName; fill: number }
+/** Where the parts of a building go that comes down with the house: its walls and roof, which the demolition builds itself,
+ *  what stands in it or is fixed to it, and what hangs from its roof. */
+export interface Apart { shell: Geo; loose: Geo; above: Geo; bodies: Body[] }
+export const apart = (): Apart => ({ shell: new Geo(4096), loose: new Geo(4096), above: new Geo(1024), bodies: [] })
+
 export class Plot {
+  /** set if the garage is to be blown up; otherwise all of it is drawn in place */
+  apart?: Apart
   /** whether birds sit in the cages */
   birds = true
   /** Light the ceiling of the workshop gives back. The page of the house shows the same colour darker by day. */
@@ -53,6 +63,11 @@ export class Plot {
 
   /** another mesh for what follows */
   into<T>(g: Geo, f: () => T): T { const was = this.g; this.g = g; const v = f(); this.g = was; return v }
+  /** the mesh for such a part */
+  of(part: 'shell' | 'loose' | 'above') { return this.apart?.[part] ?? this.g }
+  body(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, stuff: StuffName = 'wood', fill = 0.3) { this.apart?.bodies.push({ box: [x0, x1, y0, y1, z0, z1], stuff, fill }) }
+  /** something round of this radius and height */
+  crock(x: number, y: number, z: number, r: number, h: number, stuff: StuffName = 'tile') { this.body(x - r * 0.75, x + r * 0.75, y, y + h, z - r * 0.75, z + r * 0.75, stuff, 0.3) }
   rnd() { this.g.rnd = Math.floor(this.r() * 256) }
   span(a: number, b: number) { return span(this.r, a, b) }
   pick<T>(xs: readonly T[]) { return pick(this.r, xs) }

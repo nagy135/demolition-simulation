@@ -1,7 +1,7 @@
 import type { Vec3 } from '../../../contracts'
 import { LIFTED } from '../../../build/mason'
 import { rng } from '../../../math'
-import { F, MAT, paint, shade, type Geo, type Paint } from '../../geo'
+import { F, MAT, paint, shade, thing, type Geo, type Paint } from '../../geo'
 import { Flat, ball, black, chalk, enamel, glass, glow, half, honey, ivory, metal, plain, silk, steel, wenge, wood } from '../flat/kit'
 
 export const WHITE: Vec3 = [0.98, 0.97, 0.945],
@@ -28,7 +28,7 @@ function handle(g: Geo, u: number, side: number, z: number) {
 }
 
 /** Walnut leaf with its hinge at the origin, reaching along +u, seen from both sides. */
-export function leaf(g: Geo, w: number, h = 2.0) {
+export const leaf = thing(function (g: Geo, w: number, h: number = 2.0) {
   const n = 7
   for (let i = 0; i < n; i++) {
     g.rnd = 40 + i * 29
@@ -38,7 +38,7 @@ export function leaf(g: Geo, w: number, h = 2.0) {
   handle(g, w - 0.065, 1, 0.02)
   g.at(0, 0, 0, Math.PI, () => handle(g, 0.065 - w, -1, 0.02))
   for (const y of [0.2, 1.05, 1.78]) g.tube(steel, [-0.008, y, 0.018], [-0.008, y + 0.09, 0.018], 0.009)
-}
+})
 
 /**
  * Frame around an opening from `a` to `b` in a wall, and an open or closed leaf.
@@ -91,7 +91,7 @@ export function doorway(f: Flat, axis: 'x' | 'z', at: number, a: number, b: numb
 }
 
 /** Board, radiator with ribs and its valve below a window, in the local frame of the wall. */
-export function heater(g: Geo, u: number, w: number, y = 0.12, h = 0.6, z = 0.1) {
+export const heater = thing(function (g: Geo, u: number, w: number, y: number = 0.12, h: number = 0.6, z: number = 0.1) {
   const a = u - w / 2,
     b = u + w / 2,
     white = enamel(0xf3f1ea)
@@ -101,7 +101,7 @@ export function heater(g: Geo, u: number, w: number, y = 0.12, h = 0.6, z = 0.1)
   g.tube(steel, [b, y + h - 0.06, z - 0.03], [b + 0.04, y + h - 0.06, z - 0.03], 0.011)
   g.tube(ivory, [b + 0.04, y + h - 0.06, z - 0.03], [b + 0.11, y + h - 0.06, z - 0.03], 0.022, 0.019, 12)
   for (const x of [a + 0.03, b - 0.03]) g.tube(ivory, [x, 0, z - 0.03], [x, y + 0.02, z - 0.03], 0.009)
-}
+})
 export const board = (g: Geo, u0: number, u1: number, y: number, depth = 0.17) => g.soft(sill, u0 - 0.05, y - 0.035, -0.1, u1 + 0.05, y, depth, 0.008)
 
 /** Handles in the middle of a window with two or three sashes. */
@@ -194,7 +194,7 @@ export function stroke(g: Geo, p: Paint, ps: [number, number][], w: number, z: n
   }
 }
 /** Picture around the origin: canvas or a frame, then what `draw` adds from depth z on. */
-export function picture(g: Geo, w: number, h: number, ground: Paint, draw: (z: number) => void, frame?: Paint, border = 0.02) {
+export const picture = thing(function (g: Geo, w: number, h: number, ground: Paint, draw: (z: number) => void, frame?: Paint, border: number = 0.02) {
   const d = CANVAS
   if (frame) {
     for (const s of [-1, 1]) {
@@ -206,7 +206,7 @@ export function picture(g: Geo, w: number, h: number, ground: Paint, draw: (z: n
   coats = []
   draw(d + 0.0012)
   coats = null
-}
+})
 
 export function meadow(g: Geo, w: number, h: number) {
   const r = rng(91)
@@ -476,7 +476,7 @@ export function tulips(g: Geo, w: number, h: number) {
 }
 
 /** Trailing ivy in a clay pot. */
-export function ivy(g: Geo, x: number, y: number, z: number, s = 1) {
+export const ivy = thing(function (g: Geo, x: number, y: number, z: number, s: number = 1) {
   const r = rng(77)
   g.at(
     x,
@@ -539,9 +539,9 @@ export function ivy(g: Geo, x: number, y: number, z: number, s = 1) {
     },
     s
   )
-}
+})
 /** Upright striped leaves with yellow edges. */
-export function snakePlant(g: Geo, x: number, y: number, z: number, s = 1) {
+export const snakePlant = thing(function (g: Geo, x: number, y: number, z: number, s: number = 1) {
   g.at(
     x,
     y,
@@ -586,7 +586,7 @@ export function snakePlant(g: Geo, x: number, y: number, z: number, s = 1) {
     },
     s
   )
-}
+})
 
 /** Rows of books with changing heights and colours between u0 and u1. */
 export function books(
@@ -739,7 +739,7 @@ export function armchair(g: Geo) {
   }
 }
 
-export const basket = (g: Geo, p: Paint, x: number, y: number, z: number, r: number, h: number) => {
+export const basket = thing((g: Geo, p: Paint, x: number, y: number, z: number, r: number, h: number) => {
   for (let i = 0; i < 6; i++)
     g.lathe(
       shade(p, i % 2 ? 1 : 0.82),
@@ -754,17 +754,17 @@ export const basket = (g: Geo, p: Paint, x: number, y: number, z: number, r: num
       0.8
     )
   g.tube(shade(p, 0.4), [x, y + h * 0.5, z], [x, y + h * 0.52, z], r * 0.84, r * 0.84, 16)
-}
+})
 
 /** Open-topped box with its flaps or a tub: four sides and a dark inside. */
-export function tub(g: Geo, p: Paint, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, t = 0.012) {
+export const tub = thing(function (g: Geo, p: Paint, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, t: number = 0.012) {
   g.box(p, x0, y0, z0, x1, y0 + t, z1)
   g.box(p, x0, y0, z0, x0 + t, y1, z1, F.ALL, 0.75)
   g.box(p, x1 - t, y0, z0, x1, y1, z1, F.ALL, 0.75)
   g.box(p, x0, y0, z0, x1, y1, z0 + t, F.ALL, 0.75)
   g.box(p, x0, y0, z1 - t, x1, y1, z1, F.ALL, 0.75)
-}
-export function carton(g: Geo, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, open = false) {
+})
+export const carton = thing(function (g: Geo, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, open: boolean = false) {
   const c = plain(0xb98f60)
   if (!open) {
     g.box(c, x0, y0, z0, x1, y1, z1, F.ALL, 0.72)
@@ -777,16 +777,16 @@ export function carton(g: Geo, x0: number, y0: number, z0: number, x1: number, y
   g.quad(c, x0, y1, z0, x0, y1, z1, x0 - w * 0.7, y1 - 0.061, z1, x0 - w * 0.7, y1 - 0.061, z0)
   g.quad(c, x1, y1, z0, x1, y1, z1, x1 + w * 0.7, y1 + 0.08, z1, x1 + w * 0.7, y1 + 0.08, z0)
   g.quad(c, x1, y1, z1, x1, y1, z0, x1 + w * 0.7, y1 + 0.079, z0, x1 + w * 0.7, y1 + 0.079, z1)
-}
+})
 
 /** Split unit of an air conditioner, on a wall. */
-export function cooler(g: Geo, w = 0.74) {
+export const cooler = thing(function (g: Geo, w: number = 0.74) {
   g.soft(ivory, -w / 2, 0.04, 0, w / 2, 0.27, 0.19, 0.02)
   g.box(chalk, -w / 2 + 0.01, 0, 0, w / 2 - 0.01, 0.045, 0.15)
   g.box(black, -w / 2 + 0.03, 0.006, 0.15, w / 2 - 0.03, 0.024, 0.153)
   g.box(enamel(0x67b7c4), w / 2 - 0.12, 0.17, 0.19, w / 2 - 0.06, 0.19, 0.1915)
-}
-export function sconce(g: Geo) {
+})
+export const sconce = thing(function (g: Geo) {
   g.tube(steel, [0, 0, 0], [0, 0, 0.018], 0.042, 0.038, 14)
   g.pipe(
     steel,
@@ -810,10 +810,10 @@ export function sconce(g: Geo) {
     ],
     14
   )
-}
+})
 
 /** Wall clock with twelve marks; `rim` gives its coloured blocks. */
-export function clock(g: Geo, r: number, face: Paint, marks: Paint, rim?: number[]) {
+export const clock = thing(function (g: Geo, r: number, face: Paint, marks: Paint, rim?: number[]) {
   g.tube(face, [0, 0, 0], [0, 0, 0.02], r, r, 28)
   if (rim)
     for (let i = 0; i < 24; i++)
@@ -822,7 +822,7 @@ export function clock(g: Geo, r: number, face: Paint, marks: Paint, rim?: number
   g.at(0, 0, 0, 0, () => g.box(black, -0.005, -0.01, 0.022, 0.005, r * 0.46, 0.025), 1, -1.1)
   g.at(0, 0, 0, 0, () => g.box(black, -0.004, -0.01, 0.025, 0.004, r * 0.62, 0.027), 1, 0.4)
   g.tube(honey, [0, 0, 0.02], [0, 0, 0.03], 0.01, 0.008, 10)
-}
+})
 
 export { F, MAT, Flat, ball, black, chalk, enamel, glass, glow, half, honey, ivory, paint, plain, rng, shade, silk, steel, wenge, wood }
 export type { Geo, Paint, Vec3 }

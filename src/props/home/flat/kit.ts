@@ -1,8 +1,10 @@
 import { LIFTED, X, Y, Z, type Mason, type Rect } from '../../../build/mason'
+import { Nearest, bounds, divide, extract, type Mesh } from '../../../build/fit'
 import { stuffId, type StuffName } from '../../../build/stuff'
 import { FLAG, type Vec3 } from '../../../contracts'
-import { rng } from '../../../math'
-import { F, Geo, MAT, paint, shade, type Paint } from '../../geo'
+import { cross, norm, rng, sub } from '../../../math'
+import { toHalf } from '../../../mesh'
+import { F, Geo, MAT, paint, shade, thing, type Paint } from '../../geo'
 
 export const LEVEL = 6.78,
   ATTIC = 9.83,
@@ -28,13 +30,24 @@ export const honey = metal(0xf0bd62),
   glow = paint(MAT.GLOW, 0xffe6bc),
   half = Math.PI / 2
 
-// One collision hull per movable item. The small parts (knobs, handles, crockery, fabric) travel with it.
+/** a thing this close to something hangs on it or stands on it */
+const REACH = 0.075
+const outward = (v: Vec3[], f: number[]) => norm(cross(sub(v[f[1]], v[f[0]]), sub(v[f[2]], v[f[0]])))
+const apart = (a: Vec3, b: Vec3) => Math.hypot(...sub(a, b))
+
+/** furniture longer than this comes apart at joints about this far from each other */
+const JOINT = 1.25
+
+// One collision hull per movable item, several for long ones. The small parts (knobs, handles, crockery, fabric) travel with it.
 // Running the same plan without a builder collects only the obstacles for walking.
 export class Flat {
   obstacles: Rect[] = []
   private mesh = new Geo(512)
   private structure: number[] = []
+  private nearest?: Nearest
   private along = 0
+  /** what stands on a piece of furniture or hangs on a wall, until all else is in its place */
+  private things: { mesh: Mesh; on?: number[] }[] = []
   constructor(
     readonly b?: Mason,
     readonly level = LEVEL,
@@ -46,7 +59,11 @@ export class Flat {
     })
   }
   rememberWalls(start: number) {
-    if (this.b) for (let i = start; i < this.b.pieces.length; i++) this.structure.push(i)
+    if (this.b)
+      for (let i = start; i < this.b.pieces.length; i++) {
+        this.structure.push(i)
+        this.nearest?.add(i)
+      }
   }
   /** Everything placed meanwhile stands this much nearer to the street. */
   shifted(z: number, place: () => void) {
@@ -57,43 +74,47 @@ export class Flat {
   block(x: number, z: number, X: number, Z: number) {
     this.obstacles.push([x, z + this.along, X, Z + this.along])
   }
-  private draw(id: number, make: (g: Geo) => void) {
-    const g = this.mesh,
-      b = this.b!
+  private form(make: (g: Geo) => void) {
+    const g = this.mesh
     g.fine = true
     g.ni = g.nv = 0
     g.rnd = 128
+    g.things = this.b?.breaks ? [] : undefined
     g.at(0, this.level + LIFTED, this.along, 0, () => make(g))
-    b.mesh.attach(g, id, b.pieces[id].com)
+    return g
   }
   item(x: number, z: number, right: number, front: number, top: number, make: (g: Geo) => void, bottom = 0, stuff: StuffName = 'wood') {
     if (bottom < 1.94 && top > 0.12) this.block(x, z, right, front)
     const b = this.b
     if (!b) return
-    const id = b.prism(
-      [
-        [x, bottom],
-        [right, bottom],
-        [right, top],
-        [x, top],
-      ],
-      [0, this.level + LIFTED, 0],
-      X,
-      Y,
-      Z,
-      z + this.along,
-      front + this.along,
-      stuff,
-      b.next(),
-    )
+    const low: Vec3 = [x, bottom, z + this.along],
+      high: Vec3 = [right, top, front + this.along],
+      size = high.map((h, k) => h - low[k]),
+      k = size.indexOf(Math.max(...size)),
+      n = b.breaks && stuff === 'wood' && size[k] > JOINT ? Math.round(size[k] / (JOINT * 0.7)) : 1,
+      at = (i: number) => low[k] + (size[k] * i) / n
+    const ids = Array.from({ length: n }, (_, i) => {
+      const [l, h] = [[...low], [...high]]
+      if (n > 1) [l[k], h[k]] = [at(i), at(i + 1)]
+      return b.prism([[l[0], l[1]], [h[0], l[1]], [h[0], h[1]], [l[0], h[1]]], [0, this.level + LIFTED, 0], X, Y, Z, l[2], h[2], stuff, b.next())
+    })
     // The box encloses hollow furniture. Keep the centre of mass and scale its inertia with the fill fraction.
-    const body = b.pieces[id],
-      fill = stuff === 'cloth' ? 0.24 : 0.13
-    body.mass *= fill
-    body.inertia = body.inertia.map(v => v * fill)
-    this.draw(id, make)
+    const fill = stuff === 'cloth' ? 0.24 : 0.13
+    for (const id of ids) {
+      const body = b.pieces[id]
+      body.mass *= fill
+      body.inertia = body.inertia.map(v => v * fill)
+    }
+    const g = this.apart(this.form(make), ids)
+    if (n === 1) return b.mesh.attach(g, ids[0], b.pieces[ids[0]].com)
+    const lift = k === 1 ? this.level + LIFTED : 0,
+      joints = Array.from({ length: n - 1 }, (_, i) => at(i + 1) + lift),
+      cuts: [number[], number[], number[]] = [[], [], []]
+    cuts[k] = joints
+    for (const s of divide(g, p => ids[joints.filter(j => j < p[k]).length], toHalf, cuts)) b.mesh.attach(s.mesh, s.id, b.pieces[s.id].com)
   }
-  // Skirting, tiles, light fittings etc. go with the nearest piece of the building.
+  // Skirting, tiles, light fittings etc. go with the pieces of the building they are fixed to: what reaches over several
+  // is divided among them, so that it breaks where they do.
   trim(x: number, y: number, z: number, make: (g: Geo) => void) {
     const b = this.b
     if (!b) return
@@ -107,7 +128,93 @@ export class Flat {
         at = id
       }
     }
-    this.draw(at, make)
+    const g = this.form(make)
+    if (!b.breaks) return b.mesh.attach(g, at, b.pieces[at].com)
+    if (!this.nearest) {
+      this.nearest = new Nearest(id => b.pieces[id])
+      for (const id of this.structure) this.nearest.add(id)
+    }
+    for (const s of divide(this.apart(g), p => this.nearest!.at(p) ?? at, toHalf)) b.fix(s)
+  }
+  /** Puts the things among what has been drawn aside. */
+  private apart(g: Geo, on?: number[]): Mesh {
+    if (!g.things?.length) return g
+    const { rest, taken } = extract(g, g.things)
+    if (!rest.ni && on) return g
+    for (const mesh of taken) this.things.push({ mesh, on })
+    return rest
+  }
+  /** Gives each of the things a body where there is room for one, and lets it touch what holds it. To be called when
+   *  everything else is there. */
+  settle() {
+    const b = this.b
+    if (!b) return
+    type Solid = { id: number; lo: Vec3; hi: Vec3 }
+    const solid = (id: number): Solid => {
+      const v = b.pieces[id].verts
+      return { id, lo: [0, 1, 2].map(k => Math.min(...v.map(p => p[k]))) as Vec3, hi: [0, 1, 2].map(k => Math.max(...v.map(p => p[k]))) as Vec3 }
+    }
+    const near: Solid[] = []
+    b.pieces.forEach((q, id) => {
+      if (id && !q.host && !q.from && Math.abs(q.com[0]) < 6 && q.com[1] > this.level - 0.6 && q.com[1] < this.level + 3.8) near.push(solid(id))
+    })
+    for (const { mesh, on } of this.things) {
+      const [lo, hi] = bounds(mesh),
+        was = hi.map((h, k) => h - lo[k]),
+        middle = lo.map((l, k) => (l + hi[k]) / 2) as Vec3,
+        close = near.filter(s => s.lo.every((l, k) => l < hi[k] + REACH && s.hi[k] > lo[k] - REACH)),
+        shared = (s: Solid, k: number) => Math.min(hi[k], s.hi[k]) - Math.max(lo[k], s.lo[k])
+      // what is let into a cupboard or sunk into a cushion stays with it
+      const top = on && Math.max(...on.map(id => solid(id).hi[1]))
+      let free = top === undefined || lo[1] > top - 0.05
+      for (const s of close) {
+        const deep = [0, 1, 2].map(k => shared(s, k))
+        if (Math.min(...deep) <= 0) continue
+        // sloping ones fill only part of their box
+        const { verts, faces } = b.pieces[s.id]
+        if (
+          faces.some(f => {
+            const p = verts[f[0]],
+              n = outward(verts, f)
+            return n.reduce((sum, x, k) => sum + x * ((x > 0 ? lo[k] : hi[k]) - p[k]), 0) > -1e-4
+          })
+        )
+          continue
+        const k = deep.indexOf(Math.min(...deep))
+        if (s.lo[k] + s.hi[k] < lo[k] + hi[k]) lo[k] = s.hi[k]
+        else hi[k] = s.lo[k]
+        free &&= hi[k] - lo[k] > Math.min(0.006, was[k] * 0.9) && (hi[k] - lo[k] > was[k] * 0.5 || was[k] < 0.06)
+        if (!free) break
+      }
+      if (free) {
+        let gap = REACH,
+          side = -1,
+          to = 0
+        for (const s of close)
+          for (let k = 0; k < 3; k++) {
+            const [u, v] = [shared(s, (k + 1) % 3), shared(s, (k + 2) % 3)]
+            if (u <= 0 || v <= 0 || u * v < 0.0016) continue
+            for (const up of [0, 1]) {
+              const d = up ? s.lo[k] - hi[k] : lo[k] - s.hi[k]
+              if (d > REACH || !b.pieces[s.id].faces.some(f => outward(b.pieces[s.id].verts, f)[k] * (up ? -1 : 1) > 0.98)) continue
+              // better on what carries it than beside something
+              if (d > -1e-4 && d + (k === 1 && !up ? 0 : 0.012) < gap) [gap, side, to] = [d + (k === 1 && !up ? 0 : 0.012), k * 2 + up, up ? s.lo[k] : s.hi[k]]
+            }
+          }
+        if (side < 0) free = false
+        else if (side % 2) hi[side >> 1] = to
+        else lo[side >> 1] = to
+      }
+      if (free) {
+        const id = b.prism([[lo[0], lo[1]], [hi[0], lo[1]], [hi[0], hi[1]], [lo[0], hi[1]]], [0, 0, 0], X, Y, Z, lo[2], hi[2], 'hung', b.next())
+        b.mesh.attach(mesh, id, b.pieces[id].com)
+        near.push(solid(id))
+      } else if (on) {
+        const id = on.reduce((a, c) => (apart(b.pieces[c].com, middle) < apart(b.pieces[a].com, middle) ? c : a))
+        b.mesh.attach(mesh, id, b.pieces[id].com)
+      } else b.fix({ id: this.nearest?.at(middle) ?? this.structure.reduce((a, c) => (apart(b.pieces[c].com, middle) < apart(b.pieces[a].com, middle) ? c : a)), at: middle, mesh })
+    }
+    this.things = []
   }
 }
 
@@ -245,7 +352,7 @@ export function sack(g: Geo, p: Paint, rings: [number, number, number, number, n
 }
 
 /** A jacket on its hook at the origin, `h` long, the wall behind it: body, sleeves hanging at the sides, zip and collar or hood. */
-export function coat(g: Geo, color: number, h: number, w: number, o: { quilt?: boolean; hood?: number } = {}) {
+export const coat = thing(function (g: Geo, color: number, h: number, w: number, o: { quilt?: boolean; hood?: number } = {}) {
   const c = silk(color),
     dark = silk(o.hood ?? color),
     rows = o.quilt ? 40 : 16,
@@ -351,10 +458,10 @@ export function coat(g: Geo, color: number, h: number, w: number, o: { quilt?: b
     0.004,
     8,
   )
-}
+})
 
 /** Clothes thrown down: a crumpled heap w wide, h high and d deep, its middle at the origin. */
-export function heap(g: Geo, color: number, w: number, h: number, d: number, seed = 1) {
+export const heap = thing(function (g: Geo, color: number, w: number, h: number, d: number, seed: number = 1) {
   const n = 18,
     points: Vec3[] = [],
     wave = (x: number, z: number) => Math.sin(x * 7 + seed * 2.1 + 2.2 * Math.sin(z * 5 + seed)) * 0.5 + 0.5
@@ -373,9 +480,9 @@ export function heap(g: Geo, color: number, w: number, h: number, d: number, see
     () => silk(color),
     (i, j) => 0.72 + 0.28 * wave((i / n) * 2 - 1, (j / n) * 2 - 1),
   )
-}
+})
 
-export function mug(g: Geo, p: Paint, x: number, y: number, z: number, h = 0.092, r = 0.04, yaw = 0.6) {
+export const mug = thing(function (g: Geo, p: Paint, x: number, y: number, z: number, h: number = 0.092, r: number = 0.04, yaw: number = 0.6) {
   g.lathe(
     p,
     x,
@@ -394,10 +501,10 @@ export function mug(g: Geo, p: Paint, x: number, y: number, z: number, h = 0.092
     s = Math.sin(yaw),
     at = (d: number, v: number): Vec3 => [x + c * d, y + h * v, z + s * d]
   g.pipe(p, [at(r * 0.9, 0.82), at(r * 1.5, 0.78), at(r * 1.62, 0.5), at(r * 1.35, 0.25), at(r * 0.88, 0.2)], r * 0.13, 8)
-}
+})
 
 /** A door on its hinges at the origin, reaching w along x, with a lever on a plate on both faces. */
-export function leaf(g: Geo, p: Paint, w: number, h: number, edge = p, sides = [-1, 1]) {
+export const leaf = thing(function (g: Geo, p: Paint, w: number, h: number, edge: Paint = p, sides: number[] = [-1, 1]) {
   g.box(p, 0, 0.012, -0.02, w, h, 0.02)
   g.box(edge, w, 0.012, -0.0205, w + 0.004, h, 0.0205)
   g.box(steel, w + 0.004, 0.93, -0.009, w + 0.0055, 1.14, 0.009)
@@ -418,9 +525,9 @@ export function leaf(g: Geo, p: Paint, w: number, h: number, edge = p, sides = [
     )
     g.tube(black, [w - 0.065, 0.935, s * 0.027], [w - 0.065, 0.935, s * 0.0276], 0.009, 0.009, 12)
   }
-}
+})
 
-export function plant(g: Geo, x: number, y: number, z: number, size = 1, bloom = false) {
+export const plant = thing(function (g: Geo, x: number, y: number, z: number, size: number = 1, bloom: boolean = false) {
   const rand = rng(Math.floor(1537 + Math.abs(x + z) * 389)),
     lush = size > 1.5
   g.at(
@@ -477,7 +584,7 @@ export function plant(g: Geo, x: number, y: number, z: number, size = 1, bloom =
     },
     size,
   )
-}
+})
 
 /** Figures of seven strokes on a display facing +z; x and y are the lower left corner, h their height. */
 export function digits(g: Geo, p: Paint, x: number, y: number, z: number, h: number, text: string) {
@@ -539,7 +646,7 @@ export function drawers(g: Geo, x: number, z: number, yaw: number, width: number
   })
 }
 
-export function radiator(g: Geo, x: number, z: number, yaw: number, width: number) {
+export const radiator = thing(function (g: Geo, x: number, z: number, yaw: number, width: number) {
   g.at(x, 0, z, yaw, () => {
     const w = width / 2
     g.box(chalk, -w, 0.13, -0.1, w, 0.77, 0)
@@ -547,7 +654,7 @@ export function radiator(g: Geo, x: number, z: number, yaw: number, width: numbe
     for (const a of [-w + 0.04, w - 0.04]) g.tube(steel, [a, 0, -0.05], [a, 0.14, -0.05], 0.012)
     g.tube(ivory, [w, 0.68, -0.06], [w + 0.08, 0.68, -0.06], 0.024)
   })
-}
+})
 
 const quarry = {
   dark: [0xc79c78, 0xa98067, 0xd6b38f, 0x97796a, 0xb98a68, 0xdcc3a2, 0xa8705a],
@@ -593,7 +700,7 @@ export function stone(g: Geo, x: number, z: number, yaw: number, w: number, h: n
   })
 }
 
-export function bottle(g: Geo, x: number, y: number, z: number, color: number, s = 1) {
+export const bottle = thing(function (g: Geo, x: number, y: number, z: number, color: number, s: number = 1) {
   g.at(
     x,
     y,
@@ -622,7 +729,7 @@ export function bottle(g: Geo, x: number, y: number, z: number, color: number, s
     },
     s,
   )
-}
+})
 
 /** Boards or tiles. Contact shade beneath the furniture and along the skirting is baked into their vertices, so both
  *  viewers get the same soft edge without adding a light or a transparent overlay. `rim` is the distance to the outer walls. */

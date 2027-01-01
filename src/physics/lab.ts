@@ -5,6 +5,7 @@ import { cameraMatrices } from '../math'
 import { STUFF } from '../build/stuff'
 import { city, hillside, industry, suburb } from '../props'
 import { SCENES } from '../scenes'
+import { razes } from '../scenes/scene'
 import { Ears, Solver, Tape, type SolverOptions } from './solver'
 
 const code = /* wgsl */ `
@@ -61,8 +62,8 @@ const uni = buffer(device, 'vp', 64, GPUBufferUsage.UNIFORM)
 const t0 = performance.now()
 const id = q.get('scene') ?? 'frame'
 const real = SCENES.find(x => x.id === id)
-const model = real?.build(+(q.get('q') ?? 1))
-const s = real && model ? { built: model.built, options: { ...real.solver(model), colliders: { city, hillside, industry, suburb }[real.place.kind]({ clear: real.place.clear }).colliders }, cam: Object.values(real.views)[0] } : scenes[id]()
+const model = real?.build(+(q.get('q') ?? 1), q.get('pattern') ?? undefined)
+const s = real && model ? { built: model.built, options: { ...real.solver(model), colliders: { city, hillside, industry, suburb }[real.place.kind]({ clear: real.place.clear, razed: razes(real, q.get('pattern') ?? undefined) }).colliders }, cam: Object.values(real.views)[0] } : scenes[id]()
 const buildMs = performance.now() - t0
 // ?late=60: the charges wait, so that one can see whether the building stands by itself; ?calm=, ?eject=, ?quiet=
 const late = +(q.get('late') ?? 0)

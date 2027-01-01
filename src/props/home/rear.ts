@@ -74,9 +74,9 @@ export function passage(p: Plot) {
   const roof = (x: number) => 3.66 + ((x + 10.32) * 0.84) / 3.27, top = NICHE + 2.18
   g.box(C.clay, x0, 1.4, E - 0.18, x1, top, E - 0.007, F.PZ | F.NZ | F.PY, 0.8); g.solid(x0, 0, E - 0.18, x1, top, E)
   g.at(x0, NICHE, E - 0.007, 0, () => whirl(p, x1 - x0, 2.16)); g.box(C.darkWood, x0, top, E - 0.2, x1, top + 0.035, E + 0.05)
-  { const bright = paint(MAT.PLASTER, 0xc4ccd0), dim = paint(MAT.PLASTER, 0x4c4a4c), a = x0 + 0.12, b = x1 - 0.06, y0 = top + 0.06, ya = y0 + 0.12, yb = y0 + 0.5
+  { const bright = paint(MAT.PLASTER, 0xc4ccd0), dim = paint(MAT.PLASTER, 0x4c4a4c), g = p.of('loose'), a = x0 + 0.12, b = x1 - 0.06, y0 = top + 0.06, ya = y0 + 0.12, yb = y0 + 0.5
     for (const [z, s] of [[E - 0.07, 1], [E - 0.08, -1]]) { const q = (c: typeof bright, u: Vec3[]) => g.poly(c, s > 0 ? u : [...u].reverse()); q(dim, [[a, y0, z], [b, y0, z], [b, yb, z], [a, ya, z]]); q(bright, [[a, ya, z], [b, yb, z], [b, roof(b) - 0.05, z], [a, roof(a) - 0.05, z]]) } }
-  g.box(C.clay, x0, top, E - 0.16, x0 + 0.1, roof(x0) , E - 0.02, F.SIDES)
+  p.of('loose').box(C.clay, x0, top, E - 0.16, x0 + 0.1, roof(x0) , E - 0.02, F.SIDES); p.body(x0 + 0.01, x0 + 0.11, top, roof(x0) - 0.02, E - 0.16, E - 0.02, 'wood'); p.body(x0 + 0.13, x1 - 0.05, top, roof(x0) - 0.05, E - 0.09, E - 0.06, 'glass')
   // door in the wall of the house, handrail
   { const door = paint(MAT.PLASTER, 0xf0ede4), fr = paint(MAT.METAL, 0x3c2e2a), z0 = -3.1, z1 = -2.22, y = NICHE; g.box(door, x1 - 0.012, y + 0.05, z0, x1, y + 2, z1, F.NX); for (const [a, b, c, d] of [[z0 - 0.06, z0, y, y + 2.06], [z1, z1 + 0.06, y, y + 2.06], [z0, z1, y + 2, y + 2.06], [z0, z1, y, y + 0.05]]) g.box(fr, x1 - 0.03, c, a, x1, d, b); g.box(fr, x1 - 0.03, y + 0.92, z1 - 0.12, x1 - 0.012, y + 1.14, z1 - 0.07) }
   handrail(p, [[x1 - 0.085, NICHE + 0.92, -1.95], [x1 - 0.085, T + 0.95, -1.12]])

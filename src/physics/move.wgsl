@@ -48,7 +48,14 @@ fn predict(@builtin(global_invocation_id) g: vec3u) {
       kin[i].w = vec4f(0);
       return;
     }
-    if (stat[i].e.w == 0.0 && P.fracture > 0.0 && b.w > P.time - P.h && b.w <= P.time) { K.v = vec4f(K.v.xyz + b.xyz, K.v.w); }
+    if (stat[i].e.w == 0.0 && P.fracture > 0.0 && b.w > P.time - P.h && b.w <= P.time) {
+      K.v = vec4f(K.v.xyz + b.xyz, K.v.w);
+      // what is light and stands about doesn't slide off upright, it tumbles
+      let push = length(b.xyz);
+      if (push > 1.2 && D.x.w < 500.0 * stat[i].i1.w) {
+        K.w = vec4f(K.w.xyz + (vec3f(rand(i * 3u), rand(i * 3u + 1u), rand(i * 3u + 2u)) * 2.0 - 1.0) * min(push * 0.35 / max(stat[i].i0.w, 0.1), 9.0), K.w.w);
+      }
+    }
     // Rubble comes to rest: what has fallen, touches something and has hardly moved for a while, among others that
     // don't move either, is left alone until something near it does.
     let around = near[i * 48u];
@@ -79,7 +86,10 @@ fn predict(@builtin(global_invocation_id) g: vec3u) {
     // rest a full guess would feed itself, so it is held back until something moves faster than P.calm.
     // A chunk that spins must not take its own circling for a fall, or it winds itself up.
     let spin = smoothstep(4.0, 8.0, length(K.w.xyz));
-    let fall = mix(clamp(K.extra.w, 0.0, 1.0), 1.0, spin);
+    // Nor must one that has been knocked upwards: it would expect to fall as little as in the last step, find itself
+    // confirmed and glide on without any weight.
+    let rises = smoothstep(0.2, 0.8, K.last.y);
+    let fall = mix(clamp(K.extra.w, 0.0, 1.0), 1.0, max(spin, rises));
     let guess = grav * fall * mix(HELD, 1.0, smoothstep(P.calm * 0.3, P.calm, length(v)))
       + vec3f(K.push.z, 0.0, K.push.w) * SIDE * (1.0 - spin) * smoothstep(P.calm * 0.3, P.calm, length(v));
     D.y = vec4f(D.x.xyz + v * P.h + grav * P.h * P.h, select(0.0, 1.0, calm));
@@ -90,6 +100,14 @@ fn predict(@builtin(global_invocation_id) g: vec3u) {
   }
   kin[i] = K;
 }
+
+// Two limits in one float, which holds 24 bits exactly: speed, and speed upwards.
+fn packPace(speed: f32, up: f32) -> f32 { return ceil(clamp(speed, 0.0, 80.0) * 50.0) * 4096.0 + ceil(clamp(up, 0.0, 80.0) * 50.0); }
+fn pace(p: f32) -> vec2f { let b = u32(p); return vec2f(f32(b >> 12u), f32(b & 4095u)) / 50.0; }
+/// Speed of a body that only flies and has the energy of this one, which also spins. Passed on from one to the next it can
+/// only shrink, unlike the speed of a corner: two spinning neighbours would allow each other ever more.
+fn motion(v: vec3f, w: vec3f, r: f32) -> f32 { return sqrt(dot(v, v) + 0.3 * r * r * dot(w, w)); }
+const WEDGE = 0.25; // share of its speed with which a falling piece may squeeze others upwards
 
 @compute @workgroup_size(64)
 fn finish(@builtin(global_invocation_id) g: vec3u) {
@@ -114,6 +132,16 @@ fn finish(@builtin(global_invocation_id) g: vec3u) {
   if (side > e) { v = vec3f(v.x, v.y, v.z) * vec3f((e + (side - e) * 0.6) / side, 1.0, (e + (side - e) * 0.6) / side); }
   if (v.y > up) { v.y = up + (v.y - up) * 0.6; }
   v *= min(1.0, 60.0 / max(length(v), 1e-6));
+  // Nothing here bounces: a loose piece may be swept along by what touches it, but not overtake it. What is pinched in the
+  // heap would otherwise store the load on it like a spring and shoot out as soon as it slips free. Pieces that hold on to
+  // each other are left alone: slowing down one of them would push the whole chunk, which then takes off.
+  if (K.w.w >= 0.0) {
+    let top = pace(K.w.w);
+    v.y = min(v.y, max(K.v.y, top.y));
+    let k = min(1.0, (max(motion(K.v.xyz, K.w.xyz, r), top.x) + P.gravity * P.h) / max(motion(v, w, r), 1e-6));
+    v *= k;
+    w *= k;
+  }
   w *= min(1.0, 8.0 / max(r, 0.2) / max(length(w), 1e-6)); // no corner of a piece runs much faster than 8 m/s around its middle
   kin[i].extra.z = clamp(-(v.y - K.v.y) / (P.h * max(P.gravity, 0.1)), -2.0, 2.0);
   kin[i].push = vec4f((v.xz - K.v.xz) / P.h, K.push.zw);
@@ -139,6 +167,24 @@ fn share(@builtin(global_invocation_id) g: vec3u) {
     sum += kin[adj[e].y].extra.z;
     n += 1.0;
     a += kin[adj[e].y].push.xy;
+  }
+  // how fast a loose piece may become by what it touches; the rope's ball and what is bonded have no limit
+  kin[i].w.w = -1.0;
+  if (n < 2.0 && i != P.ropeBody) {
+    var speed = 0.0;
+    var up = 0.0;
+    let touching = near[i * 48u] & 0xffffu;
+    for (var e = 1u; e <= touching; e++) {
+      let o = near[i * 48u + e];
+      let m = dyn[o].x.w;
+      let fast = motion(kin[o].v.xyz, kin[o].w.xyz, stat[o].i0.w);
+      let arm = length(kin[o].w.xyz) * min(stat[o].i0.w, distance(dyn[o].x.xyz, dyn[i].x.xyz));
+      // a roof tile does not throw a wall
+      let weight = select(1.0, min(1.0, 2.0 * m / (m + dyn[i].x.w)), m > 0.0);
+      speed = max(speed, weight * fast);
+      up = max(up, weight * max(kin[o].v.y + arm, WEDGE * fast));
+    }
+    kin[i].w.w = packPace(speed, up);
   }
   kin[i].extra.w = sum / n;
   a /= n;

@@ -362,8 +362,8 @@ export function frosted(g: Geo, u0: number, u1: number, d: number, h: number, co
 /** Two white shades on a bar that hangs from chains, along u. The bulbs glow warm or white. */
 export function chandelier(f: Flat, x: number, z: number, yaw: number, ceiling: number, bulbs: [number, number], ribbed: boolean) {
   const iron = enamel(0x3a3634)
-  f.item(x - 0.3, z - 0.3, x + 0.3, z + 0.3, ceiling - 0.02, g =>
-    g.at(x, 0, z, yaw, () => {
+  f.trim(x, ceiling - 0.3, z, g =>
+    g.thing(() => g.at(x, 0, z, yaw, () => {
       const bar = ceiling - 0.52
       g.tube(iron, [0, ceiling - 0.05, 0], [0, ceiling, 0], 0.03, 0.05, 16)
       g.globe(iron, 0, ceiling - 0.07, 0, 0.032)
@@ -425,7 +425,8 @@ export function chandelier(f: Flat, x: number, z: number, yaw: number, ceiling: 
         }
         g.globe(lit ? paint(MAT.GLOW, 0xffffff) : paint(MAT.GLOW, 0xff8a3c), u, bar - 0.13, 0, 0.034)
       })
-    }), ceiling - 0.8, 'sheet')
+    }))
+  )
 }
 
 /** Pot with its soil, standing on y. */

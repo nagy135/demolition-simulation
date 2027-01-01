@@ -29,6 +29,8 @@ export class Mason extends Builder {
   r = rng(5)
   /** how finely tiles are curved */
   rolls = 14
+  /** whether it can fall apart; if not, what is fixed to it need not be divided */
+  breaks = true
   private g = 1e6
   next() { return this.g++ }
   span(a: number, b: number) { return a + (b - a) * this.r() }

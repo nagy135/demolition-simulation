@@ -187,5 +187,6 @@ export function groundFloor(b?: Mason) {
   study(f)
   plants(f)
   front(f)
+  f.settle()
   return f.obstacles
 }

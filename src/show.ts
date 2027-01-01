@@ -14,7 +14,7 @@ import { Ears, Solver, Tape } from './physics/solver'
 import type { Place } from './props'
 import { loaded } from './render/charges'
 import type { Renderer } from './render/renderer'
-import type { Demolition, Model } from './scenes/scene'
+import { razes, type Demolition, type Model } from './scenes/scene'
 
 function work<T>(order: Order, stop: AbortSignal): Promise<T> {
   return new Promise((done, fail) => {
@@ -58,19 +58,19 @@ export class Show {
     renderer.updateVertices(this.doors.offset, on ? this.doors.open : this.doors.closed)
   }
 
-  /** the last surroundings: they stay the same whatever happens to the building */
-  private static around?: { id: string; place: Place }
+  /** the last surroundings: they stay the same whatever happens to the building, unless it takes some of them along */
+  private static around?: { id: string; razed: boolean; place: Place }
 
   static async load(device: GPUDevice, renderer: Renderer, scene: Demolition, pattern: string | undefined, stop: AbortSignal, say: (s: string) => void): Promise<Show | null> {
     say('Putting up the building')
-    const known = Show.around?.id === scene.id ? Show.around.place : undefined
+    const razed = razes(scene, pattern), known = Show.around?.id === scene.id && Show.around.razed === razed ? Show.around.place : undefined
     const [model, place] = await Promise.all([
       work<Model>({ id: scene.id, part: 'model', quality: 1, pattern }, stop),
-      known ?? work<Place>({ id: scene.id, part: 'place', quality: 1 }, stop),
+      known ?? work<Place>({ id: scene.id, part: 'place', quality: 1, pattern }, stop),
       renderer.setLook(scene.look),
     ])
     if (stop.aborted) return null
-    Show.around = { id: scene.id, place }
+    Show.around = { id: scene.id, razed, place }
     const { built } = model
     let top = 0, side = 0
     for (let i = 1; i < (model.aside ?? built.count); i++) {
@@ -79,14 +79,14 @@ export class Show {
     }
     renderer.setBounds([0, top / 2, 0], Math.hypot(side, top / 2) * 1.15)
     renderer.setMeshes([place.mesh, built.mesh])
-    const show = new Show(device, scene, model, place)
+    const show = new Show(device, scene, model, place, razed ? { ...scene.dust, rooms: undefined } : scene.dust)
     say(`Weighing ${built.bondCount.toLocaleString('en')} joints`)
     await show.solver.settle()
     if (stop.aborted) { show.destroy(); return null }
     return show
   }
 
-  private constructor(private device: GPUDevice, readonly scene: Demolition, model: Model, place: Place) {
+  private constructor(private device: GPUDevice, readonly scene: Demolition, model: Model, place: Place, dust = scene.dust) {
     model.blasts.sort((a, b) => a.time - b.time)
     this.doors = place.doors
     this.frames = Math.round(scene.seconds * FPS)
@@ -96,14 +96,14 @@ export class Show {
     this.tape = new Tape(device, built.count, this.frames)
     this.chips = new Splinters(device, this.solver, this.tape.poses, 170000)
     this.ears = new Ears(device, built, this.frames, model.blasts)
-    this.sim = new DustSim(device, scene.dust, this.solver, {}, place.colliders)
+    this.sim = new DustSim(device, dust, this.solver, {}, place.colliders)
     if (model.blasts.length) {
-      this.gas = new Gas(device, built, model.blasts, scene.dust, this.solver, this.sim.divergence)
+      this.gas = new Gas(device, built, model.blasts, dust, this.solver, this.sim.divergence)
       this.sim.push = this.gas.push
       this.sparks = new Sparks(device, model.blasts)
     }
     this.recorder = new DustRecorder(device, this.sim, this.frames)
-    this.painter = new DustVolumePainter(device, this.recorder.view, scene.dust)
+    this.painter = new DustVolumePainter(device, this.recorder.view, dust)
     this.track = { ...silence(this.frames, model.blasts), center: this.ears.track.center, hits: this.ears.track.hits, heavy: 32 }
     this.charges = loaded(device, built, model.blasts)
     this.fires = new Fires(model.blasts)

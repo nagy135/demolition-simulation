@@ -12,23 +12,26 @@ const AGG = paint(MAT.PEBBLE, 0xc4bca8)
 const FRONT = -16.9, WALL = -18.4
 
 /** Bare tree from forking limbs. */
-export function bare(p: Plot, x: number, y: number, z: number, h: number, o: { wood?: number; trunk?: number; spread?: number; limbs?: number; depth?: number; tip?: (q: Vec3) => void; up?: number } = {}) {
+export function bare(p: Plot, x: number, y: number, z: number, h: number, o: { wood?: number; trunk?: number; spread?: number; limbs?: number; depth?: number; tip?: (q: Vec3) => void; up?: number; off?: (q: Vec3) => boolean /* where no branch may grow */ } = {}) {
   const { wood = 0x9c9088, trunk = 0.05, spread = 0.75, limbs = 5, depth = 4, up = 0.25 } = o, g = p.g, c = woody(wood)
   const thin = woody(wood, 2)
   // the last shoots: too fine for tubes
-  const shoot = (q: Vec3, d: Vec3, L: number, w: number) => {
+  const shoot = (q: Vec3, d: Vec3, L: number, w: number, cut: boolean) => {
     const t = p.r() * 6.28, e = norm([d[0] + Math.cos(t) * 0.9, d[1] + 0.15 + p.span(-0.3, 0.5), d[2] + Math.sin(t) * 0.9]), s: Vec3 = [-e[2] * w, 0, e[0] * w], m: Vec3 = [q[0] + e[0] * L * 0.5, q[1] + e[1] * L * 0.5, q[2] + e[2] * L * 0.5], f: Vec3 = [q[0] + e[0] * L + p.span(-0.1, 0.1) * L, q[1] + e[1] * L + 0.12 * L, q[2] + e[2] * L + p.span(-0.1, 0.1) * L]
-    p.rnd(); g.quad(thin, q[0] - s[0], q[1], q[2] - s[2], q[0] + s[0], q[1], q[2] + s[2], m[0] + s[0] * 0.7, m[1], m[2] + s[2] * 0.7, m[0] - s[0] * 0.7, m[1], m[2] - s[2] * 0.7); g.quad(thin, m[0] - s[0] * 0.7, m[1], m[2] - s[2] * 0.7, m[0] + s[0] * 0.7, m[1], m[2] + s[2] * 0.7, f[0] + s[0] * 0.25, f[1], f[2] + s[2] * 0.25, f[0] - s[0] * 0.25, f[1], f[2] - s[2] * 0.25)
+    p.rnd(); if (cut || o.off?.(f)) return
+    g.quad(thin, q[0] - s[0], q[1], q[2] - s[2], q[0] + s[0], q[1], q[2] + s[2], m[0] + s[0] * 0.7, m[1], m[2] + s[2] * 0.7, m[0] - s[0] * 0.7, m[1], m[2] - s[2] * 0.7); g.quad(thin, m[0] - s[0] * 0.7, m[1], m[2] - s[2] * 0.7, m[0] + s[0] * 0.7, m[1], m[2] + s[2] * 0.7, f[0] + s[0] * 0.25, f[1], f[2] + s[2] * 0.25, f[0] - s[0] * 0.25, f[1], f[2] - s[2] * 0.25)
   }
-  const arm = (a: Vec3, d: Vec3, L: number, r: number, k: number): void => {
+  const arm = (a: Vec3, d: Vec3, L: number, r: number, k: number, cut = false): void => {
     let q = a; const n = k ? 3 : 2
     for (let i = 0; i < n; i++) {
       const e: Vec3 = [q[0] + (d[0] + p.span(-0.16, 0.16)) * L / n, q[1] + (d[1] + p.span(-0.04, 0.12)) * L / n, q[2] + (d[2] + p.span(-0.16, 0.16)) * L / n]
-      g.tube(c, q, e, r * (1 - (0.3 * i) / n), r * (1 - (0.3 * (i + 1)) / n), k > 2 ? 3 : k > 1 ? 4 : 7, false); q = e
-      if (depth > 2 && k >= depth - 1) for (let j = p.many(k === depth ? 4 : 2); j > 0; j--) shoot(q, d, h * p.span(0.035, 0.11), Math.max(0.0016, r * 0.3))
-      if (k < depth && i) { const t = p.r() * 6.28, s = spread; arm(q, norm([d[0] * 0.7 + Math.cos(t) * s, d[1] * 0.7 + up, d[2] * 0.7 + Math.sin(t) * s]), L * p.span(0.5, 0.75), r * 0.58, k + 1) }
+      cut ||= !!o.off?.(e)
+      if (!cut) g.tube(c, q, e, r * (1 - (0.3 * i) / n), r * (1 - (0.3 * (i + 1)) / n), k > 2 ? 3 : k > 1 ? 4 : 7, false)
+      q = e
+      if (depth > 2 && k >= depth - 1) for (let j = p.many(k === depth ? 4 : 2); j > 0; j--) shoot(q, d, h * p.span(0.035, 0.11), Math.max(0.0016, r * 0.3), cut)
+      if (k < depth && i) { const t = p.r() * 6.28, s = spread; arm(q, norm([d[0] * 0.7 + Math.cos(t) * s, d[1] * 0.7 + up, d[2] * 0.7 + Math.sin(t) * s]), L * p.span(0.5, 0.75), r * 0.58, k + 1, cut) }
     }
-    if (k < depth) arm(q, norm([d[0] + p.span(-0.3, 0.3), d[1] + up * 0.6, d[2] + p.span(-0.3, 0.3)]), L * 0.62, r * 0.62, k + 1); else o.tip?.(q)
+    if (k < depth) arm(q, norm([d[0] + p.span(-0.3, 0.3), d[1] + up * 0.6, d[2] + p.span(-0.3, 0.3)]), L * 0.62, r * 0.62, k + 1, cut); else o.tip?.(q)
   }
   p.rnd(); g.tube(c, [x, y - 0.1, z], [x, y + h * 0.16, z], trunk * 1.5, trunk * 1.15, 9, false, 0.6)
   for (let i = 0; i < limbs; i++) { const a = (i / limbs) * 6.2832 + p.r(); arm([x, y + h * (0.1 + 0.05 * i / limbs), z], norm([Math.cos(a) * spread, 1, Math.sin(a) * spread]), h * 0.42, trunk, 1) }
@@ -77,7 +80,7 @@ export function lawn(p: Plot) {
   const ring: P2[] = [[LEFT + 0.11, -14.5], [-8.6, -14.42], [-7.25, -14.55], [-6.75, -15.2], [LEFT + 0.11, -15.2]], dark = paint(MAT.WOOD, 0x5c4438)
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) p.beam(dark, [ring[i][0], LAWN + 0.08 + j * 0.155, ring[i][1]], [ring[i + 1][0], LAWN + 0.08 + j * 0.155, ring[i + 1][1]], j === 2 ? 0.13 : 0.08, 0.15)
   p.mass(ring.map((q): P2 => [q[0] * 0.995, q[1] * 1.002]), LAWN - 0.1, LAWN + 0.36, dark, C.litter); g.solid(LEFT, 0, -15.2, -7, LAWN + 0.45, -14.5)
-  bare(p, -8.3, LAWN + 0.3, -14.85, 3.6, { wood: 0xe8e0d8, trunk: 0.05, limbs: 6, spread: 0.85, depth: 4, up: 0.3 }); p.rocks(6, () => [p.span(-9.7, -7.4), LAWN + 0.38, p.span(-15.05, -14.65)], 0.08, 0.15); p.stems(-9.6, LAWN + 0.35, -14.85, 0.7, 0.5, 20, 0x8c6858)
+  bare(p, -8.3, LAWN + 0.3, -14.85, 3.6, { wood: 0xe8e0d8, trunk: 0.05, limbs: 6, spread: 0.85, depth: 4, up: 0.3, off: ([x, y, z]) => x > -9.3 && x < -6.55 && z < -15.85 && y < PAD + 2.4 - 0.3 * (z + 15.95) }); p.rocks(6, () => [p.span(-9.7, -7.4), LAWN + 0.38, p.span(-15.05, -14.65)], 0.08, 0.15); p.stems(-9.6, LAWN + 0.35, -14.85, 0.7, 0.5, 20, 0x8c6858)
   for (const [x, y, z] of [[-7.7, 1.25, -14.4], [-7.63, 1.05, -14.35]]) p.g.lathe(paint(MAT.PLASTER, 0xd82c30), x, z, [[0.075, LAWN + y], [0.05, LAWN + y + 0.03], [0.02, LAWN + y + 0.17], [0, LAWN + y + 0.18]], 10)
   p.pot(C.terracotta, -6.3, LAWN, -14.95, 0.22, 0.38, 1); g.tube(C.terracotta, [-6.3, LAWN, -14.95], [-6.3, LAWN + 0.03, -14.95], 0.2, 0.22, 16)
   // beyond the wall a fence, a withered climber hanging over both

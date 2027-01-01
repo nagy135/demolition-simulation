@@ -93,7 +93,7 @@ fn crack(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) w: ve
         let push = n * select(-1.0, 1.0, rnd > 0.5) * 1.5 + q * 1.5 + blown * (stat[a].blast.xyz + stat[b].blast.xyz) * SPRAY;
         emit(pa, dust, vel + push, 0.35 + 0.5 * S.ra.w, S.id.z & 255u, bits, i + P.step * 31u);
       }
-      let ca = min(0.3, area);
+      let ca = min(0.3, area) * clamp(M.b.y * 4.0, 0.0, 1.0); // wood that snaps makes little dust, a hook none
       kin[a].extra.x = min(1.0, kin[a].extra.x + ca);
       kin[b].extra.x = min(1.0, kin[b].extra.x + ca);
     }

@@ -5,7 +5,7 @@ import { car } from './cars'
 import { parkedCar } from './city'
 import { F, FLAG, Geo, MAT, fbm, noise, paint, pick, shade, span, type Collider, type Paint, type Rand } from './geo'
 import { ASPHALT, KERB, SOIL, countryside, patch, relief, streetDetail } from './ground'
-import { PLOT, ground, land, plot } from './home'
+import { PLOT, SEED, ground, land, plot } from './home'
 import { smooth } from './home/kit'
 import { Forest, hedge, leaf, tuft } from './nature'
 import { drain, manhole } from './street'
@@ -245,9 +245,9 @@ function hill(g: Geo, r: Rand, E: number, forest: Forest) {
   }
 }
 
-export function hillside(opts: { clear: { x: number; z: number }; seed?: number }) {
-  const seed = opts.seed ?? 29, g = new Geo(1 << 21), forest = new Forest(rng(seed + 1))
-  const doors = plot(g, forest, seed + 2)
+export function hillside(opts: { clear: { x: number; z: number }; seed?: number; razed?: boolean }) {
+  const seed = opts.seed ?? SEED, g = new Geo(1 << 21), forest = new Forest(rng(seed + 1))
+  const doors = plot(g, forest, seed + 2, opts.razed)
   pit(g)
   around(g, forest, seed)
   // Only what the rubble can reach has to be solid. The solver takes the first 256, so those nearest to the house come first.

@@ -1,10 +1,10 @@
 import { VERTEX_STRIDE } from '../../contracts'
 import { rng } from '../../math'
 import { MAT, paint, Geo } from '../geo'
-import type { Forest } from '../nature'
+import { Forest } from '../nature'
 import { DOORS, garage, gateway, terrace, yard } from './front'
 import { first, gazebo, lawn, mast, tiers } from './garden'
-import { Plot } from './kit'
+import { Plot, apart, type Apart } from './kit'
 import { back, court, left, passage, rockery } from './rear'
 import { beyond, side } from './side'
 import { beds, birdhouse, cages, climb, hut, shed, slopes } from './upper'
@@ -62,9 +62,18 @@ export function buildPart(p: Plot, build: (p: Plot) => void, doors: Geo[]) {
   else build(p)
 }
 
-export function plot(g: Geo, forest: Forest, seed: number) {
-  const doors = DOORS.map(() => new Geo(512))
-  PARTS.forEach((part, i) => buildPart(new Plot(g, rng(seed + i * 17), forest), part.build, doors))
+export const SEED = 29
+/** What the demolition takes from the garage and the roof beside it, drawn in place. */
+export function pottery(seed = SEED + 2): Apart {
+  const parts = apart(), rest = new Geo(4096)
+  PARTS.forEach(({ build }, i) => { if (build === garage || build === passage) { const p = new Plot(rest, rng(seed + i * 17), new Forest(rng(seed - 1))); p.apart = parts; buildPart(p, build, DOORS.map(() => rest)) } })
+  return parts
+}
+
+/** `razed`: without the garage, of which only the floors are left. */
+export function plot(g: Geo, forest: Forest, seed: number, razed = false) {
+  const doors = DOORS.map(() => new Geo(512)), gone = razed ? apart() : undefined
+  PARTS.forEach((part, i) => { const p = new Plot(g, rng(seed + i * 17), forest); p.apart = gone; buildPart(p, part.build, doors) })
   // Only these vertices change when walking. Keep the recorded demolition and its colliders intact.
   const offset = g.nv * VERTEX_STRIDE, open = new Geo(1024)
   open.rnd = g.rnd

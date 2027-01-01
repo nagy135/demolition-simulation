@@ -1,6 +1,7 @@
 import { FLAG, MAT, type MeshData, type Vec3 } from '../contracts'
 import { add, cross, dot, len, mad, mul, norm, rng, sub } from '../math'
 import { MeshWriter, type Surface } from '../mesh'
+import type { Share } from './fit'
 import { corners, shatter } from './shatter'
 import { STUFF, stuffId, type StuffName } from './stuff'
 
@@ -219,6 +220,8 @@ export class Builder {
   mesh = new MeshWriter()
   private group = 0
   private random: () => number
+  /** what is drawn with a piece because it is fixed to it */
+  private fittings = new Map<number, Share[]>()
 
   constructor(seed = 1) {
     this.random = rng(seed)
@@ -265,6 +268,13 @@ export class Builder {
       inertia: [(yy + zz) * rho, (xx + zz) * rho, (xx + yy) * rho, -xy * rho, -xz * rho, -yz * rho],
     })
     return this.pieces.length - 1
+  }
+
+  /** Draws something that is fixed to a piece and goes wherever that goes. */
+  fix(s: Share) {
+    this.mesh.attach(s.mesh, s.id, this.pieces[s.id].com)
+    const l = this.fittings.get(s.id)
+    if (l) l.push(s); else this.fittings.set(s.id, [s])
   }
 
   /** One solid box, uncut. axes default to the world's. */
@@ -684,6 +694,8 @@ export class Builder {
         v.forEach((a, e) => this.mesh.polygon([a, v[(e + 1) % v.length], top], broken, n))
       })
     }
+    // what was fixed to it flies off with the nearest fragment
+    if (ids.length) for (const s of this.fittings.get(id) ?? []) this.fix({ ...s, id: ids.reduce((a, n) => (len(sub(this.pieces[n].com, s.at)) < len(sub(this.pieces[a].com, s.at)) ? n : a)) })
     // what was too small to be cut out goes to the others
     const k = whole.volume / ids.reduce((s, n) => s + this.pieces[n].volume, 0)
     for (const n of ids) { const p = this.pieces[n]; p.mass *= k; p.volume *= k; p.inertia = p.inertia.map(x => x * k) }

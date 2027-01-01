@@ -11,9 +11,10 @@ import { groundFloor } from '../props/home/ground'
 import { ENTRANCE, PIER, SPINE } from '../props/home/ground/plan'
 import { POSTS, STORE, WING, storeDoor, windows } from '../props/home/upstairs/plan'
 import { GATE } from '../props/home/front'
-import { ANNEX, CORNER, COURT, ENTRY, NICHE, POTTERY, TERRACE, ground as earth } from '../props/home/plan'
+import { ANNEX, CORNER, COURT, ENTRY, GARAGE, HALL, NICHE, POTTERY, TERRACE, ground as earth } from '../props/home/plan'
 import { thuja } from '../props/nature'
 import { drive, motor, stunt } from './car'
+import { annexe } from './garage'
 import type { Demolition, Model } from './scene'
 
 // A family house from the seventies on a slope: a cellar behind a brick plinth, two storeys of concrete cast on site,
@@ -127,7 +128,7 @@ interface Cast {
 }
 
 /** A house whose cast walls are remembered for the drillers. */
-class Site extends Mason {
+export class Site extends Mason {
   walls: number[] = []
   /** the floors, and the concrete below the front wall */
   slabs: number[] = []
@@ -153,6 +154,7 @@ class Site extends Mason {
 
 /** The house nobody has touched: walls and slabs in as few faces as their openings and colours allow. */
 class Untouched extends Site {
+  override breaks = false
   override cast(o: CastOptions) { return this.plain(o) }
   override panel(o: PanelOptions) { return this.plain(o) }
   private plain(o: Omit<PanelOptions, 'grain' | 'edge'> & Pick<CastOptions, 'edge' | 'paint' | 'trim'>) {
@@ -695,6 +697,30 @@ const ROOMS: { room: Rect; free: [number, number, number, number, number][]; wal
     walls: [[2.72, 5.12, 8.2, -3.3, [1, 0, 0]], [2.79, 5.12, 8.3, -0.75, [1, 0, 0]], [2.8, 0.9, 8.3, -0.18, [0, 0, 1]]],
   },
 ]
+/** For the pattern that blows up everything: when the first charge of each of those rooms goes off, from the living room inwards. */
+const INWARDS = [0.66, 0.56, 0.42, 0.26, 0.04]
+/** What else it blows up: the room, its height from .. to, and the charges that stand free in it: when, where, how big. */
+const EVERYWHERE: { room: Rect; y: P2; free: [number, number, number, number, number][] }[] = [
+  // under the roof: craft room, store in the wing, guest room, hall, bedroom, kitchen; the partitions between them belong to both sides
+  { room: [0.86, -8.4, 4.65, -3.77], y: [F2 - 0.05, 15], free: [[0.98, 2.2, F2 + 1.1, -6.4, 1.4], [1.02, 3.9, F2 + 0.7, -4.9, 1.2]] },
+  { room: [1.35, -11.05, 4.65, -8.65], y: [F2 - 0.05, 15], free: [[1.06, 3.1, F2 + 0.9, -9.9, 1.3]] },
+  { room: [-4.65, -8.35, -2.13, -4.1], y: [F2 - 0.05, 15], free: [[1.1, -3.2, F2 + 1, -6.9, 1.4], [1.14, -3.7, F2 + 0.8, -5.1, 1.2]] },
+  { room: [-2.27, -8.4, 0.99, -2.7], y: [F2 - 0.05, 15], free: [[1.2, -0.3, F2 + 1.1, -6, 1.5], [1.26, -1.7, F2 + 1.3, -4, 1.3]] },
+  { room: [-4.65, -4.22, -2.13, -0.85], y: [F2 - 0.05, 15], free: [[1.34, -3.5, F2 + 0.9, -2.5, 1.4]] },
+  { room: [-1.27, -3.89, 4.65, -0.85], y: [F2 - 0.05, 15], free: [[1.4, 0.6, F2 + 1, -2.4, 1.4], [1.46, 3.3, F2 + 0.9, -2.6, 1.4]] },
+  // the pottery from the hall to the street
+  { room: [-10.2, -3.05, -8.4, -1.9], y: [1.65, 6], free: [[1.62, -9, 2.5, -2.4, 1.2]] },
+  { room: [-10.2, -1.9, -7.27, 7.6], y: [0.95, 6], free: [[1.66, -8.4, 1.9, 0.4, 1.5], [1.72, -9.3, 2, 1.5, 1.3], [1.78, -8.5, 2.8, 3.4, 1.5], [1.84, -8.9, 2.5, 5.2, 1.6], [1.9, -8.3, 2.7, 6.9, 1.4]] },
+  // the gate at the street
+  { room: [5.5, 5.1, 8, 7.8], y: [0, 6], free: [[2.02, 6.75, 1.2, 6.5, 1.6], [2.06, 6.7, 2.4, 6.9, 1.4]] },
+  // ground floor: the rooms on the street, kitchen, television, bath, vestibule
+  { room: [-4.95, -4.46, -0.96, -0.35], y: [G - 0.05, F1 - SLAB], free: [[2.1, -3, 5, -2.2, 1.3]] },
+  { room: [-0.72, -4.46, 4.95, -0.35], y: [G - 0.05, F1 - SLAB], free: [[2.16, 1.2, 4.9, -2, 1.3], [2.19, 3.7, 5, -2.8, 1.3]] },
+  { room: [-3.2, -8.65, -0.17, -4.85], y: [G - 0.05, F1 - SLAB], free: [[2.24, -1.7, 5, -6.8, 1.3]] },
+  { room: [0.03, -8.65, 3.43, -4.85], y: [G - 0.05, F1 - SLAB], free: [[2.28, 1.7, 4.9, -6.8, 1.3]] },
+  { room: [-4.95, -8.65, -3.32, -4.85], y: [G - 0.05, F1 - SLAB], free: [[2.3, -4.1, 5, -6.6, 1.2]] },
+  { room: [3.55, -7.71, 4.95, -4.85], y: [G - 0.05, F1 - SLAB], free: [[2.33, 4.3, 5, -6.3, 1.2]] },
+]
 function charge(b: Site, pattern: string): Blast[] {
   const blasts: Blast[] = [], r = rng(77)
   const GLASS = stuffId('window'), light = [GLASS, ...(['wood', 'partition', 'sheet'] as const).map(stuffId)], walls = new Set(b.walls)
@@ -752,7 +778,7 @@ function charge(b: Site, pattern: string): Blast[] {
   }
   /** Floors kick when the first charges near them go off: what merely stands or hangs in the rooms jumps and drops. */
   const jolt = () => {
-    const loose = (['wood', 'cloth', 'sheet', 'glass'] as const).map(stuffId), own = new Set([...b.walls, ...b.slabs]), PAN = stuffId('pantile'), BOARD = stuffId('partition')
+    const loose = (['wood', 'cloth', 'sheet', 'glass', 'hung'] as const).map(stuffId), own = new Set([...b.walls, ...b.slabs]), PAN = stuffId('pantile'), BOARD = stuffId('partition')
     const first = (p: Vec3, reach: number) => { let when = NEVER, l = 0; for (const s of blasts) { const far = Math.hypot(...sub(p, s.pos)); if (far < reach && s.time + far / 900 < when) { when = s.time + far / 900; l = far } } return { when, l } }
     b.pieces.forEach((q, i) => {
       const [x, y, z] = q.com
@@ -825,26 +851,50 @@ function charge(b: Site, pattern: string): Blast[] {
       else hit.set(id, { p, out, time: t, size: 0.8, fine: 0.13 })
     }
   }
-  /** A charge that stands free in a room of the first floor: whatever is light flies away from it, partitions beside it go to
-   *  pieces. The concrete does not mind. To be called when the walls have burst. */
-  const bomb = (p: Vec3, time: number, size: number, [x0, z0, x1, z1]: Rect) => {
+  /** A charge that stands free in a room: whatever is in there flies away from it, partitions beside it go to pieces. The
+   *  concrete does not mind. To be called when the walls have burst. */
+  const broken = new Set<number>(), thrown = new Map<number, number>()
+  const goods = [GLASS, ...(['wood', 'cloth', 'sheet', 'hung'] as const).map(stuffId)], ROOM = 3.4
+  const bomb = (p: Vec3, time: number, size: number, [x0, z0, x1, z1]: Rect, [low, high]: P2 = [F1 - 0.05, F2], reach = 1.25) => {
     blasts.push({ time, pos: p, charge: size, open: true })
-    const thin = stuffId('partition'), keep = new Set([...b.walls, ...b.slabs, ...b.plinth]), n = b.pieces.length
+    const thin = stuffId('partition'), keep = new Set([...b.walls, ...b.slabs, ...b.plinth, ...b.corner]), n = b.pieces.length
     for (let id = 1; id < n; id++) {
       const q = b.pieces[id], d = sub(q.com, p), l = Math.hypot(...d), late = time + 0.002 + l * 0.012
-      if (l > 2.1 || q.fixed || q.host || q.from || keep.has(id) || q.com[1] < F1 - 0.05 || q.com[1] > F2 || q.com[0] < x0 || q.com[0] > x1 || q.com[2] < z0 || q.com[2] > z1 || (q.blast && q.blast[3] < late)) continue
+      if (l > ROOM || q.fixed || q.host || q.from || keep.has(id) || q.com[1] < low || q.com[1] > high || q.com[0] < x0 || q.com[0] > x1 || q.com[2] < z0 || q.com[2] > z1 || (q.blast && q.blast[3] < late && !thrown.has(id))) continue
       const push = (c: Vec3, k: number): Vec3 => { const e = sub(c, p), m = Math.hypot(...e); return add(mul(e, (size * k) / Math.max(0.15, m) / (1 + (m / 0.8) ** 2)), [(r() - 0.5) * 1.4, r() * 1.2, (r() - 0.5) * 1.4]) }
       if (q.stuff === thin) {
-        if (l > 1.25) continue
+        if (l > reach || broken.has(id)) continue
+        broken.add(id)
         q.blast = [...push(q.com, 7), late]
         b.shatter(id, r, c => 0.07 + 0.13 * Math.hypot(...sub(c, p)), c => push(c, 8 + 9 * r()))
-      } else if (light.includes(q.stuff) || q.radius < 0.7) {
-        const v = push(q.com, (5 + 5 * r()) / (1 + q.radius)), [x, , z] = q.com, near = 0.12 + 0.5 * q.radius
+      } else if (goods.includes(q.stuff) || (q.radius < 0.7 && l < 2.1)) {
+        const [x, y, z] = q.com, near = 0.12 + 0.5 * q.radius
+        let v = push(q.com, (5 + 5 * r()) / (1 + q.radius))
+        if (goods.includes(q.stuff)) {
+          const k = (size * (5 + 4 * r())) / (1 + q.radius) / (1 + (l / 1.7) ** 2), flat = Math.max(0.2, Math.hypot(d[0], d[2]))
+          // a charge hangs above most things: its blast comes back from the floor and takes them along
+          const up = y > high - 0.45 ? -0.3 : Math.max(d[1] / Math.max(0.15, l), 0.3 + 0.25 * r())
+          v = [(d[0] / flat) * k + (r() - 0.5) * 0.8, up * k, (d[2] / flat) * k + (r() - 0.5) * 0.8]
+        }
+        // of several charges the one counts that throws it farthest
+        const speed = Math.hypot(...v)
+        if (speed < 1.5 * (thrown.get(id) ?? 0)) continue
+        thrown.set(id, speed)
         // what hangs on a wall is thrown back by it
         if (x < x0 + near) v[0] = Math.abs(v[0]) + r(); else if (x > x1 - near) v[0] = -Math.abs(v[0]) - r()
         if (z < z0 + near) v[2] = Math.abs(v[2]) + r(); else if (z > z1 - near) v[2] = -Math.abs(v[2]) - r()
         q.blast = [...v, late]
       }
+    }
+  }
+  /** Opens a roof above a charge: rafters, boards and tiles are thrown upwards and away from it. */
+  const lift = (p: Vec3, time: number, size: number, reach = 2.5) => {
+    const of = (['timber', 'pantile', 'tile'] as const).map(stuffId)
+    for (const q of b.pieces) {
+      const d = sub(q.com, p), l = Math.hypot(...d), late = time + 0.008 + l * 0.01
+      if (l > reach || d[1] < 0.3 || q.fixed || !of.includes(q.stuff) || (q.blast && q.blast[3] < late)) continue
+      const v = (size * (5 + 5 * r())) / (1 + (l / 2) ** 2)
+      q.blast = [(d[0] / l) * v + (r() - 0.5) * 1.5, (d[1] / l) * v + 1 + 2 * r(), (d[2] / l) * v + (r() - 0.5) * 1.5, late]
     }
   }
   const TWO = [0.42, 1, 1.58], ROWS1 = [0.38, 0.82, 1.28, 1.75], ALL = [...ROWS1, 2.2, 2.6]
@@ -858,25 +908,47 @@ function charge(b: Site, pattern: string): Blast[] {
   /** its corners are cut, or it would come down as a box and stay one */
   const corners = (t: number, wave = (_x: number) => 0) => { for (const [x, out] of [[x1 - T / 2, 1], [x0 + T / 2, -1]]) for (let v = 1.5; v < 4.2; v += 0.36) hole([x, y + v, z + T / 2], [out * 0.7, 0, -0.7], t + v * 0.03 + wave(x), 0.9) }
   const up = [0.4, 0.85, 1.3].map(v => F1 - G + v)
+  const down = (t: number) => {
+    // cellar first, out of sight
+    across(CELLAR, t)
+    // ground floor: all of it within half a second, so that the storeys above drop in one piece
+    wall(WALLS.front, 2 * HX, TWO, 0.86, OPEN.front, u => t + 0.08 + u * 0.024)
+    wall(WALLS.east, D, TWO, 0.86, OPEN.east, u => t + 0.2 + u * 0.026)
+    wall(WALLS.west, D, TWO, 0.86, OPEN.west, u => t + 0.2 + (D - u) * 0.026, 1, 0.24)
+    across(G, t + 0.18)
+    wall(WALLS.back, 2 * HX, TWO, 0.86, OPEN.back, u => t + 0.44 + Math.abs(u - HX) * 0.01, 1, 0.32)
+    round([0.35, 0.75, 1.15], t + 0.46)
+    corners(t + 0.72)
+    round([2.1, 2.5], t + 1.16)
+    // first floor, just before the falling block meets the ground
+    wall(WALLS.front, 2 * HX, up, 0.66, OPEN.front, u => t + 1.1 + u * 0.016, 0.9)
+    wall(WALLS.east, D, up, 0.66, OPEN.east, u => t + 1.2 + u * 0.02, 0.9)
+    wall(WALLS.west, D, up, 0.66, OPEN.west, u => t + 1.2 + (D - u) * 0.02, 0.9, 0.24)
+    across(F1, t + 1.2)
+  }
   const plan: Record<string, () => void> = {
     /** A wave from the front to the back below each floor, the lower storey half a second ahead. */
-    drop() {
-      // cellar first, out of sight
-      across(CELLAR, 0)
-      // ground floor: all of it within half a second, so that the storeys above drop in one piece
-      wall(WALLS.front, 2 * HX, TWO, 0.86, OPEN.front, u => 0.08 + u * 0.024)
-      wall(WALLS.east, D, TWO, 0.86, OPEN.east, u => 0.2 + u * 0.026)
-      wall(WALLS.west, D, TWO, 0.86, OPEN.west, u => 0.2 + (D - u) * 0.026, 1, 0.24)
-      across(G, 0.18)
-      wall(WALLS.back, 2 * HX, TWO, 0.86, OPEN.back, u => 0.44 + Math.abs(u - HX) * 0.01, 1, 0.32)
-      round([0.35, 0.75, 1.15], 0.46)
-      corners(0.72)
-      round([2.1, 2.5], 1.16)
-      // first floor, just before the falling block meets the ground
-      wall(WALLS.front, 2 * HX, up, 0.66, OPEN.front, u => 1.1 + u * 0.016, 0.9)
-      wall(WALLS.east, D, up, 0.66, OPEN.east, u => 1.2 + u * 0.02, 0.9)
-      wall(WALLS.west, D, up, 0.66, OPEN.west, u => 1.2 + (D - u) * 0.02, 0.9, 0.24)
-      across(F1, 1.2)
+    drop() { down(0) },
+    /** One room after another, then what is under the roof, the garage and the gate, and when nothing is left in it the house. */
+    all() {
+      ROOMS.forEach(({ free, walls }, i) => { for (const [t, x, y, z, out] of walls) hole([x, y, z], out, INWARDS[i] + t - free[0][0], 1.3) })
+      for (const [t, x, y, z, out] of [
+        [1.03, 4.8, F2 + 0.6, -5.3, X], [1, 2.1, F2 + 0.55, -8.5, [0, 0, -1]], [1.15, -4.8, F2 + 0.5, -5, [-1, 0, 0]], [1.12, -2.4, F2 + 0.5, -8.5, [0, 0, -1]],
+        [1.35, -4.8, F2 + 0.55, -2.2, [-1, 0, 0]], [1.47, 4.8, F2 + 0.6, -2.3, X], [1.07, 4.8, F2 + 0.5, -9, X], [1.08, 2.4, F2 + 0.6, -11.17, [0, 0, -1]],
+      ] as [number, number, number, number, Vec3][]) hole([x, y, z], out, t, 1.5)
+      // the chimney goes with the last of them
+      raze(b.walls.filter(id => { const c = b.pieces[id].com; return c[1] > F2 + 1.4 && c[0] > STACK[0] && c[0] < STACK[2] && c[2] > STACK[1] && c[2] < STACK[3] }), c => norm([c[0], 0.3, c[2] - (STACK[1] + STACK[3]) / 2]), c => 1.5 + (c[1] - F2) * 0.015, 0.8, 0.3)
+      // the garage from the back to the street
+      const late = (z: number) => 1.64 + (z + 3.2) * 0.026, { x0, x1, z0, z1 } = GARAGE
+      garage(1.63)
+      for (let z = 7.1; z > -1.9; z -= 0.72) for (const y of z > 2.5 ? [0.6, 1.5, 2.55, 3.95] : [2.6, 3.95]) hole([x1 - 0.1, y, z], X, late(z), 1, 0.24)
+      for (let z = 7.2; z > -3; z -= 0.8) for (const y of [1.55, 2.8]) hole([x0 + 0.06, y, z], [-1, 0, 0], late(z), 1, 0.24)
+      for (const [x, y] of [[-9.95, 0.7], [-9.95, 1.7], [-7.25, 0.7], [-7.25, 1.7], [-9.9, 2.8], [-9.1, 2.8], [-8.3, 2.8], [-7.5, 2.8], [-8.6, 3.5], [-7.5, 3.8]]) hole([x, y, z1 - 0.2], Z, late(z1), 1.1)
+      for (const [y, z] of [[2.4, -2.5], [3.3, -2.3], [3.4, -2.9]]) hole([HALL.left - 0.1, y, z], X, late(z), 0.9)
+      for (const x of [-9.8, -8.9]) hole([x, 3.65, z0 + 0.08], [0, 0, -1], late(z0), 0.9)
+      // the rendered wall of the gate
+      for (const z of [7.3, 6.5, 5.7]) for (const y of [0.5, 1.3, 2.1]) hole([7.77, y, z], X, 2.03 + (7.7 - z) * 0.02, 0.9)
+      down(1.9)
     },
     /** The same with charges in the rooms of the first floor: bedroom, bathroom, kitchen, dining room, living room. */
     rooms() {
@@ -984,6 +1056,13 @@ function charge(b: Site, pattern: string): Blast[] {
   ;(plan[pattern] ?? plan.drop)()
   burst()
   if (pattern === 'rooms') for (const { room, free } of ROOMS) for (const [t, x, y, z, size] of free) bomb([x, y, z], t, size, room)
+  if (pattern === 'all') {
+    ROOMS.forEach(({ room, free }, i) => { for (const [t, x, y, z, size] of free) bomb([x, y, z], FIRE + INWARDS[i] + t - free[0][0], size * 1.25, room) })
+    for (const { room, y: [low, high], free } of EVERYWHERE) for (const [t, x, y, z, size] of free) {
+      bomb([x, y, z], FIRE + t, size, room, [low, high], 2)
+      if (high !== F1 - SLAB) lift([x, y, z], FIRE + t, size)
+    }
+  }
   shock()
   jolt()
   return blasts.sort((a, b) => a.time - b.time)
@@ -1035,6 +1114,7 @@ function build(pattern = 'drop'): Model {
   // halves that lean apart and a house that tips over have to hold together while they turn
   if (pattern === 'tip' || pattern === 'split') b.walling = 'cast'
   assemble(b)
+  if (pattern === 'all') annexe(b)
   const how = pattern === 'car' ? { ...stunt(b), blasts: [] } : { blasts: charge(b, pattern) }
   return { built: b.finish(), ...how }
 }
@@ -1053,6 +1133,7 @@ export const hillsideScene: Demolition = {
     { id: 'fold', name: 'Fold inwards', blurb: 'The core sinks and pulls the walls in after it' },
     { id: 'wave', name: 'Side to side wave', blurb: 'From the left wall to the right in two seconds' },
     { id: 'top', name: 'From the top down', blurb: 'The upper floor first, then each one below' },
+    { id: 'all', name: 'Everything explodes', blurb: 'Every room on every floor, the garage and the gate, and then the house itself', razes: true },
     { id: 'car', name: 'Car', blurb: 'No charges: a car jumps off a ramp into the kitchen', film: [[0, 'Meadow'], [1.35, 'Street'], [4.4, 'Above'], [8.2, 'Yard'], [11, 'Street']], engine: motor },
   ],
   views: {

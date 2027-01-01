@@ -91,6 +91,10 @@ fn gather(@builtin(global_invocation_id) g: vec3u) {
   near[base] = n | select(0u, CALM, calm) | select(0u, DEEP, deep) | select(0u, LOOSE, nh <= 2u) | select(0u, ALONE, alone);
 }
 
+/// What of an overlap is left to later steps. Deep ones are worked off at walking pace: how far something has been pressed
+/// into its neighbour says nothing about how fast it should come out again.
+fn rest(gap: f32) -> f32 { return min(min(gap, (gap + RECOVER * P.h) / ALPHA), 0.0); }
+
 struct Cand { gap: f32, q: u32, n: vec4f, loc: vec3f }
 var<private> cand: array<Cand, 64>;
 
@@ -180,7 +184,7 @@ fn narrow(@builtin(global_invocation_id) g: vec3u) {
       var l = vec3f(0);
       if ((had & 1u) != 0u && idOf(o0.r.w) == c.q && dot(o0.n.xyz, c.n.xyz) > 0.95) { l = o0.l.xyz; }
       else if ((had & 2u) != 0u && idOf(o1.r.w) == c.q && dot(o1.n.xyz, c.n.xyz) > 0.95) { l = o1.l.xyz; }
-      slots[base + e] = Slot(c.n, vec4f(c.loc, f32(c.q)), vec4f(l * 0.95, min(c.gap, 0.0)));
+      slots[base + e] = Slot(c.n, vec4f(c.loc, f32(c.q)), vec4f(l * 0.95, rest(c.gap)));
     }
   }
   busy[i] = now;

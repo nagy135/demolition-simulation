@@ -6,6 +6,8 @@ export { FLAG, MAT }
 /** Material, flags and sRGB tint, packed the way the vertex wants them. */
 export interface Paint { m: number; r: number; g: number; b: number }
 export const paint = (mat: number, hex = 0xffffff, flags = 0): Paint => ({ m: mat | (flags << 8), r: hex >> 16, g: (hex >> 8) & 255, b: hex & 255 })
+/** Makes a thing of its own of everything that `draw` draws. */
+export const thing = <A extends unknown[]>(draw: (g: Geo, ...a: A) => void) => (g: Geo, ...a: A) => g.thing(() => draw(g, ...a))
 export const shade = (p: Paint, f: number, fg = f, fb = f): Paint => ({ m: p.m, r: Math.min(255, p.r * f), g: Math.min(255, p.g * fg), b: Math.min(255, p.b * fb) })
 
 export interface Collider { c: Vec3; h: Vec3; yaw: number }
@@ -101,6 +103,20 @@ export class Geo {
     this.h = o[6]; this.i = o[7]; this.k = o[8]
     this.x = o[9]; this.y = o[10]; this.z = o[11]
     this.inv = o[12]; this.yaw = o[13]
+  }
+
+  /** Where things begin and end that are not one with what they stand on or hang from: first and last vertex and index.
+   *  Nobody asks for them unless this is an array. */
+  things?: [number, number, number, number][]
+  private inside = false
+  /** Draws a thing that can fall off or be blown away. What belongs to it goes with it. */
+  thing(make: () => void) {
+    if (!this.things || this.inside) return make()
+    const v = this.nv, i = this.ni
+    this.inside = true
+    make()
+    this.inside = false
+    if (this.ni > i) this.things.push([v, this.nv, i, this.ni])
   }
 
   /** Where a local point ends up. */

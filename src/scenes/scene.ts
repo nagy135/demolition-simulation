@@ -19,6 +19,8 @@ export interface Pattern {
   blurb: string
   /** its own shots of the led camera */
   film?: [number, string][]
+  /** it takes down more than the building: what else belongs to it is missing in the surroundings */
+  razes?: boolean
   /** what is heard before it hits */
   engine?(): Engine
 }
@@ -49,3 +51,5 @@ export interface Demolition {
   /** runs on the page: everything the solver needs beyond the pieces */
   solver(model: Model): SolverOptions
 }
+
+export const razes = (scene: Demolition, pattern?: string) => !!scene.patterns?.find(p => p.id === pattern)?.razes
