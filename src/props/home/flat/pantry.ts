@@ -4,7 +4,7 @@ import { Flat, HEIGHT, black, chalk, digits, enamel, glass, glow, grip, honey, m
 
 // The wall opposite the sink: fridge behind two pale doors, two ovens, a dark larder front beside them and above both an open
 // recess with the coffee machine. Seen from the room, x runs to the right from the post and z towards the viewer.
-const WIDE = { fridge: 0.665, ovens: 1.27, end: 2.012 },
+const WIDE = { fridge: 0.63, ovens: 1.23, end: 1.58 },
   SHELF = 1.425,
   LID = 1.905,
   TOP = 2.55,
@@ -17,7 +17,7 @@ export function pantry(f: Flat, cream: Paint) {
   const bark = paint(MAT.GRAIN_Y, 0x5c5350),
     pull = metal(0xa9a49e),
     lip = plain(0x857a74)
-  f.item(-2.98, FRONT - 0.01, -0.9, FRONT - BACK, TOP, g =>
+  f.item(-2.56, FRONT - 0.01, -0.9, FRONT - BACK, TOP, g =>
     g.at(-0.945, 0, FRONT, Math.PI, () => {
       const { fridge, ovens, end } = WIDE
       const front = (p: Paint, a: number, y: number, b: number, t: number) => g.box(p, a + 0.002, y + 0.002, -0.02, b - 0.002, t - 0.002, 0, F.ALL, 0.94)
@@ -42,8 +42,8 @@ export function pantry(f: Flat, cream: Paint) {
       front(bark, ovens, 0.09, end, 0.345)
       front(bark, ovens, 0.345, end, SHELF - 0.032)
       grip(g, lip, fridge + 0.08, ovens - 0.08, 0.345, 0.004)
-      grip(g, lip, ovens + 0.12, end - 0.1, 0.345, 0.004)
-      grip(g, lip, ovens + 0.12, end - 0.1, SHELF - 0.032, 0.004)
+      grip(g, lip, ovens + 0.07, end - 0.07, 0.345, 0.004, 0.014)
+      grip(g, lip, ovens + 0.07, end - 0.07, SHELF - 0.032, 0.004, 0.014)
       for (const [a, b] of [
         [0, fridge],
         [fridge, ovens],
@@ -57,7 +57,7 @@ export function pantry(f: Flat, cream: Paint) {
       recess(g)
       // post at the open end, strip of plaster at the other
       g.box(bark, -0.045, 0, BACK, 0, HEIGHT, 0.14)
-      g.box(chalk, end, 0, BACK, end + 0.085, HEIGHT, -0.004)
+      g.box(chalk, end, 0, BACK, end + 0.04, HEIGHT, -0.004)
       // plastered wall above
       g.box(chalk, 0, TOP, -0.08, end, HEIGHT, -0.03)
     })
@@ -150,13 +150,13 @@ function recess(g: Geo) {
   for (const x of [a, b - t]) g.box(cream, x, SHELF, BACK, x + t, LID - t, 0.001, inner)
   g.box(cream, a + t, SHELF, BACK, b - t, LID - t, BACK + 0.02)
   // two square lamps in its ceiling
-  for (const x of [a + 0.36, a + 0.98]) {
+  for (const x of [a + 0.26, a + 0.7]) {
     g.box(steel, x - 0.034, LID - t - 0.004, -0.29, x + 0.034, LID - t, -0.222)
     g.box(glow, x - 0.025, LID - t - 0.0055, -0.281, x + 0.025, LID - t - 0.004, -0.231)
   }
-  g.at(a + 0.2, SHELF, -0.3, 0.22, () => coffee(g))
+  g.at(a + 0.17, SHELF, -0.3, 0.12, () => coffee(g))
   // egg boiler with a smoky lid, in front of it a paper napkin
-  g.at(a + 0.53, SHELF, -0.31, 0, () => {
+  g.at(a + 0.405, SHELF, -0.31, 0, () => {
     shell(
       g,
       enamel(0xf2f0ec),
@@ -190,7 +190,7 @@ function recess(g: Geo) {
     g.tube(black, [0, 0.124, 0], [0, 0.142, 0], 0.014, 0.011, 18)
     g.box(black, -0.018, 0.02, 0.097, 0.018, 0.04, 0.103)
   })
-  g.at(a + 0.56, SHELF, -0.15, 0.3, () => {
+  g.at(a + 0.43, SHELF, -0.15, 0.3, () => {
     const fold: Vec3[] = [],
       red = thin(silk(0xc93440)),
       white = thin(silk(0xf5efe9))
@@ -200,7 +200,7 @@ function recess(g: Geo) {
     g.sheet(7, 7, fold, (i, j) => ((i + j) % 3 ? white : red))
   })
   // a tray with a beaker and the steel cup of a blender, a white canister and a black jug at the end
-  g.at(a + 0.86, SHELF, -0.27, -0.06, () => {
+  g.at(a + 0.67, SHELF, -0.33, -0.06, () => {
     g.box(oak, -0.15, 0.001, -0.1, 0.17, 0.011, 0.11)
     g.lathe(
       glass,
@@ -236,7 +236,7 @@ function recess(g: Geo) {
     g.at(0.02, 0.2, -0.01, 0, () => g.box(black, -0.05, 0, -0.008, 0, 0.012, 0.008), 1, 0.5)
     g.globe(plain(0xe8742c), 0.125, 0.026, 0.05, 0.016)
   })
-  g.at(b - 0.13, SHELF, -0.2, 0, () => {
+  g.at(b - 0.115, SHELF, -0.12, 0, () => {
     g.lathe(
       enamel(0xeef0f1),
       0,
@@ -274,7 +274,7 @@ function recess(g: Geo) {
       10
     )
   })
-  g.at(b - 0.2, SHELF, -0.4, 0, () =>
+  g.at(b - 0.09, SHELF, -0.36, 0, () =>
     g.lathe(
       black,
       0,

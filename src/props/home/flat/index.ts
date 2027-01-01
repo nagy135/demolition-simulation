@@ -11,7 +11,8 @@ import { bedroom, lounge } from './living'
 const white: Vec3 = [0.99, 0.975, 0.945],
   mint: Vec3 = [0.76, 0.88, 0.84],
   sage: Vec3 = [0.72, 0.82, 0.54],
-  sand: Vec3 = [0.98, 0.9, 0.79]
+  sand: Vec3 = [0.98, 0.9, 0.79],
+  grey: Vec3 = [0.9, 0.895, 0.885]
 // x or z along the length of the wall, then the limits of each opening in the same coordinates, and how far up it reaches.
 type Wall = [axis: 'x' | 'z', at: number, start: number, end: number, holes: Rect[], front?: Vec3, back?: Vec3, low?: number, high?: number]
 /** The wall behind the fireplace. It stands nearer to the kitchen than the one of the bedroom, where the washing machine needs its place. */
@@ -19,13 +20,20 @@ export const HEARTH = -4.5
 const EDGE = -4.308 // where the boards of the lounge meet the tiles
 /** Under the upper end of the stairs the kitchen reaches this far, below a ceiling of its own. */
 export const niche = { x: -0.95, high: 2.44 }
+/** Across x: the wall with the door between kitchen and bath. */
+export const PASS = -2.63
 const door = (a: number, b: number): Rect => [a, 0, b, 2.14]
 const walls: Wall[] = [
   ['x', -4, -4.95, -0.96, [door(-3.92, -3)], mint, sand],
   ['x', HEARTH, -0.72, 2.34, [[0.95, 0, 2.34, 2.54]]],
   ['x', -4, 2.34, 4.95, []],
   ['z', -0.78, HEARTH - 0.06, -4, []],
-  ['z', -3.1, -8.65, -4.06, [door(-6.2, -5.29), [-4.69, 0, -4.09, 2.5]], sand, white], // the second opening is the recess for the washing machine
+  // between kitchen and bath the wall steps back around the door. What juts out beside it holds the washing machine in a recess
+  ['z', -3.1, -8.65, -6.21, [], sand, white],
+  ['x', -6.27, -3.04, PASS - 0.06, [], sand, white],
+  ['z', PASS, -6.33, -5.1, [door(-6.13, -5.31)], sand, white],
+  ['x', -5.16, -3.16, PASS - 0.06, [], white, grey],
+  ['z', -3.1, -5.1, -4.06, [[-4.69, 0, -4.09, 2.5]], grey, white],
   ['x', -7.55, niche.x - 0.06, 1.96, [], sage],
   ['x', -7.55, -1.62, niche.x - 0.06, [], sage, white, niche.high],
   ['z', -1.56, -8.65, -7.61, [], white, white, niche.high],
@@ -92,7 +100,7 @@ function partitions(f: Flat) {
   f.block(-0.96, -0.96, -0.72, -0.35)
   for (const [x, z, yaw, w] of [
     [-3.46, -4, 0, 0.92],
-    [-3.1, -5.745, half, 0.91],
+    [PASS, -5.72, half, 0.82],
     [-0.84, -1.435, half, 0.95],
     [2.99, -5.845, half, 0.91],
     [2.43, -8.95, 0, 0.94],
@@ -118,11 +126,14 @@ function finishes(f: Flat) {
   flooring(
     f,
     [
-      area(-4.95, -0.84, -4, -0.35, -0.005, 1.24, 0.154, true, 0xe7d2b8),
+      area(-4.95, -0.84, -4, -0.35, -0.005, 1.24, 0.154, true, 0xd8cdbd),
       area(-0.84, 4.95, -4, -0.35, -0.005, 1.24, 0.154, true, 0x996c50),
       area(-0.84, 2.48, EDGE, -4, -0.005, 1.24, 0.154, true, 0x996c50),
       area(-4.95, -3.1, -8.65, -4, -0.005, 0.33, 0.33, false, 0xf3ddbd),
-      area(-3.1, 4.95, -8.65, EDGE, -0.005, 0.62, 0.62, false, 0xf0f0eb),
+      area(-3.1, PASS, -6.27, -5.16, -0.005, 0.33, 0.33, false, 0xf3ddbd),
+      area(-3.1, 4.95, -8.65, -6.27, -0.005, 0.62, 0.62, false, 0xf0f0eb),
+      area(PASS, 4.95, -6.27, -5.16, -0.005, 0.62, 0.62, false, 0xf0f0eb),
+      area(-3.1, 4.95, -5.16, EDGE, -0.005, 0.62, 0.62, false, 0xf0f0eb),
       area(2.48, 4.95, EDGE, -4, -0.005, 0.62, 0.62, false, 0xf0f0eb),
       area(ANNEX + 0.25, 5.05, -11.05, -8.65, -0.005, 0.62, 0.62, false, 0xf0f0eb),
     ],

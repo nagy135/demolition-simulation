@@ -586,6 +586,23 @@ export const plant = thing(function (g: Geo, x: number, y: number, z: number, si
   )
 })
 
+/** A picture as a fine grid of coloured points, blended between them. `at` gives the place for u from left to right and v
+ *  from bottom to top, `color` red, green and blue from 0 to 1. It faces +z. */
+export function image(g: Geo, mat: number, n: number, m: number, at: (u: number, v: number) => Vec3, color: (u: number, v: number) => Vec3) {
+  const first = g.nv
+  for (let j = 0; j <= m; j++)
+    for (let i = 0; i <= n; i++) {
+      const [r, green, b] = color(i / n, j / m)
+      g.v({ ...paint(mat, 0xffffff), r: r * 255, g: green * 255, b: b * 255 }, ...at(i / n, j / m), 0, 0, 1)
+    }
+  for (let j = 0; j < m; j++)
+    for (let i = 0; i < n; i++) {
+      const a = first + j * (n + 1) + i
+      g.tri(a, a + 1, a + n + 2)
+      g.tri(a, a + n + 2, a + n + 1)
+    }
+}
+
 /** Figures of seven strokes on a display facing +z; x and y are the lower left corner, h their height. */
 export function digits(g: Geo, p: Paint, x: number, y: number, z: number, h: number, text: string) {
   const w = h * 0.52,
@@ -657,10 +674,37 @@ export const radiator = thing(function (g: Geo, x: number, z: number, yaw: numbe
 })
 
 const quarry = {
-  dark: [0xc79c78, 0xa98067, 0xd6b38f, 0x97796a, 0xb98a68, 0xdcc3a2, 0xa8705a],
+  dark: [0xb5916d, 0x9f7d5d, 0xc29f79, 0x876b52, 0xaa8765, 0xcbaa86, 0x7b6353, 0x987960, 0xb99674],
   light: [0xf3e7d2, 0xe6dccb, 0xd9d3c6, 0xf0e2c4],
   warm: [0xd2a676, 0xdab488, 0xc89a6c, 0xd0a47c, 0xbd8a6c, 0xdcba8e, 0xc69874, 0xaa7864],
 }
+/** One stone, its face towards +z broken rather than cut: flat facets between points that stand out by different amounts. */
+function chip(g: Geo, p: Paint, x0: number, y0: number, x1: number, y1: number, z: number, r: () => number) {
+  const n = Math.max(1, Math.round((x1 - x0) / 0.045)),
+    e = Math.min(0.004, (y1 - y0) * 0.16),
+    at = Array.from({ length: n + 1 }, (_, i) => {
+      const x = x0 + ((x1 - x0) * i) / n,
+        side = i && i < n ? (r() - 0.5) * 0.02 : 0,
+        d = i && i < n ? 0.009 * (r() - 0.35) : -0.003
+      return [
+        [x + side, y0 + e, z + d - 0.005 * r()],
+        [x + side * 0.4, y1 - e, z + d - 0.005 * r()],
+      ] as [Vec3, Vec3]
+    })
+  g.rnd = Math.floor(r() * 255)
+  for (let i = 0; i < n; i++) {
+    const [[a, d], [b, c]] = [at[i], at[i + 1]]
+    g.poly(shade(p, 0.94 + 0.12 * r()), [a, b, c, d])
+    // the edges fall back to the joint
+    g.poly(p, [[d[0], d[1], d[2]], [c[0], c[1], c[2]], [c[0], y1, -0.002], [d[0], y1, -0.002]], 0.95)
+    g.poly(p, [[a[0], y0, -0.002], [b[0], y0, -0.002], b, a], 0.6)
+  }
+  const [a, d] = at[0],
+    [b, c] = at[n]
+  g.poly(p, [[x0, y0, -0.002], a, d, [x0, y1, -0.002]], 0.75)
+  g.poly(p, [b, [x1, y0, -0.002], [x1, y1, -0.002], c], 0.75)
+}
+
 /** A face of split stone. Openings are given like those of a wall: from the left, from the floor, to the right, to the top. */
 export function stone(g: Geo, x: number, z: number, yaw: number, w: number, h: number, kind: keyof typeof quarry = 'dark', holes: Rect[] = [], seed = 139) {
   const r = rng(seed),
@@ -679,20 +723,21 @@ export function stone(g: Geo, x: number, z: number, yaw: number, w: number, h: n
           a = inside[2]
           continue
         }
-        const b = Math.min(w, a + 0.09 + r() * 0.24, ...open.filter(([l]) => l > a).map(([l]) => l))
-        g.rnd = Math.floor(r() * 255)
+        const b = Math.min(w, a + 0.1 + r() * 0.26, ...open.filter(([l]) => l > a).map(([l]) => l))
+        // one stone in three is two thin ones
+        const parts = r() < 0.34 ? 2 : 1
         if (b - a > 0.004)
-          g.box(
-            shade(stoneware(tones[Math.floor(r() * tones.length)]), 0.8 + r() * 0.26),
-            a + 0.0012,
-            low + 0.0012,
-            -0.002,
-            b - 0.0012,
-            high - 0.0012,
-            0.008 + 0.028 * r(),
-            F.ALL,
-            0.83,
-          )
+          for (let k = 0; k < parts; k++)
+            chip(
+              g,
+              shade(paint(MAT.PLASTER, tones[Math.floor(r() * tones.length)]), 0.76 + r() * 0.28),
+              a + 0.0012,
+              low + (k * (high - low)) / parts + 0.0012,
+              b - 0.0012,
+              low + ((k + 1) * (high - low)) / parts - 0.0012,
+              0.007 + 0.023 * r() ** 1.4,
+              r,
+            )
         a = b
       }
     }

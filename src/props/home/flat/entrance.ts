@@ -30,6 +30,7 @@ import {
   walnut,
   wenge,
 } from './kit'
+import { basket, monitor } from './monitor'
 import { ANNEX } from '../plan'
 
 export function entrance(f: Flat) {
@@ -62,30 +63,14 @@ export function entrance(f: Flat) {
     g.at(3.055, 0, -5.42, 0, () => leaf(g, wenge, 0.86, 2.05))
   })
   f.block(3.05, -5.45, 3.93, -5.39)
-  // Monitor cabinet, stone pier, dog's bed
+  // stone pier; in its corner the cabinet with the monitor and the dog's bed
   f.trim(2.97, 1, -4.95, g => {
-    g.box(oak, 2.71, 0.26, -5.29, 2.94, 1.04, -4.51)
-    for (const z of [-5.29, -4.55]) g.box(oak, 2.7095, 1.0405, z, 2.9405, 2.22, z + 0.04)
-    for (const y of [1.32, 1.62, 2.184]) g.box(oak, 2.711, y, -5.289, 2.939, y + 0.035, -4.511)
-    g.box(black, 2.712, 1.655, -5.26, 2.93, 2.18, -4.54)
-    for (let i = 0; i < 4; i++) {
-      const z = -5.23 + (i % 2) * 0.34,
-        y = 1.69 + Math.floor(i / 2) * 0.23
-      g.box(paint(MAT.GLOW, 0x6593a5), 2.706, y, z, 2.71, y + 0.213, z + 0.324)
-      g.box(plain(0x7d9965), 2.703, y, z, 2.706, y + 0.074, z + 0.324)
-      g.box(chalk, 2.7, y + 0.045, z + 0.07, 2.704, y + 0.132, z + 0.19)
-      g.box(walnut, 2.697, y + 0.13, z + 0.06, 2.701, y + 0.15, z + 0.203)
-    }
-    g.box(ivory, 2.69, 1.39, -4.79, 2.79, 1.56, -4.57)
-    g.box(black, 2.68, 1.46, -4.765, 2.69, 1.54, -4.595)
-    ball(g, steel, 2.69, 0.93, -5.21, 0.021)
     // it reaches past the dog's bed into the room
     stone(g, 2.3, -4.49, -half, 0.604, 2.78)
     stone(g, 3.23, -4.49, Math.PI, 0.93, 2.78)
-    g.soft(silk(0x282731), 2.27, 0, -5.14, 2.83, 0.14, -4.57, 0.064)
-    g.soft(silk(0xa58b77), 2.31, 0.12, -5.1, 2.79, 0.154, -4.61, 0.032)
-    for (const a of [-5.14, -4.66]) g.soft(silk(0x776659), 2.28, 0.08, a, 2.83, 0.24, a + 0.09, 0.035)
   })
+  monitor(f)
+  basket(f, 2.52, -4.83, 0.5, 0.58)
   f.block(2.27, -5.3, 3.22, -3.94)
   utility(f)
 }

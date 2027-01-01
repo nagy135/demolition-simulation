@@ -33,7 +33,9 @@ import {
   wenge,
   wood,
 } from './kit'
+import { PASS } from './index'
 import { pantry } from './pantry'
+import { printed } from './print'
 
 export function kitchen(f: Flat) {
   const top = wood(0x48322b),
@@ -103,7 +105,8 @@ export function kitchen(f: Flat) {
   })
   sinkRun(f, top, cream)
   pantry(f, cream)
-  f.trim(-3.02, 2.4, -5.74, g => {
+  f.trim(PASS, 2.4, -5.72, g =>
+    g.at(PASS + 3.1, 0, 0.02, 0, () => {
     g.tube(wenge, [-3.04, 2.405, -5.74], [-2.97, 2.405, -5.74], 0.21, 0.21, 28)
     g.tube(ivory, [-2.97, 2.405, -5.74], [-2.96, 2.405, -5.74], 0.2, 0.2, 28)
     for (let i = 0; i < 12; i++) ball(g, i % 2 ? honey : black, -2.956, 2.405 + 0.177 * Math.cos(i * 0.524), -5.74 + 0.177 * Math.sin(i * 0.524), 0.011)
@@ -112,7 +115,8 @@ export function kitchen(f: Flat) {
       [-5.675, 2.497],
     ])
       g.tube(black, [-2.95, 2.405, -5.74], [-2.95, y, z], 0.006)
-  })
+  }),
+  )
   dining(f)
 }
 
@@ -1043,7 +1047,7 @@ function shower(f: Flat) {
   f.trim(-3.92, 1, -4.1, g => g.at(-3.905, 0, -4.075, half, () => leaf(g, cherry, 0.85, 2.06)))
 }
 
-/** Beside the kitchen door: a tall looking glass, the basket, and the washing machine with the dryer on top of it, let into the wall. */
+/** Around the corner from the kitchen door: a tall looking glass, the basket, and the washing machine with the dryer on top of it, let into the wall. */
 function laundry(f: Flat) {
   const white = enamel(0xf6f6f4),
     [z0, z1] = [-4.69, -4.09],
@@ -1087,14 +1091,23 @@ function laundry(f: Flat) {
     const y = dryer ? 0.862 : 0
     f.item(-3.13, -4.675, -2.55, -4.1, y + 0.84, g => g.at(-3.135, 0, -4.3875, -half, () => machine(g, y, dryer)), y)
   }
-  // woven basket with a lid
-  f.item(-3.47, -5.27, -3.19, -4.93, 0.58, g => {
+  // woven basket with a lid, looking out from behind the open door. Its box is narrower, to leave room to walk past
+  f.item(-3.46, -5.295, -3.19, -4.955, 0.58, g => g.at(-0.07, 0, -0.025, 0, () => {
     const weave = plain(0xe3e0d6)
     g.soft(weave, -3.465, 0.004, -5.265, -3.195, 0.545, -4.935, 0.03)
     for (let i = 0; i < 22; i++) for (const [a, b] of [[-3.468, -3.462], [-3.198, -3.192]]) g.box(shade(weave, i % 2 ? 0.86 : 0.94), a, 0.035 + i * 0.0225, -5.238, b, 0.049 + i * 0.0225, -4.962)
     for (let i = 0; i < 22; i++) for (const [a, b] of [[-5.268, -5.262], [-4.938, -4.932]]) g.box(shade(weave, i % 2 ? 0.86 : 0.94), -3.438, 0.035 + i * 0.0225, a, -3.222, 0.049 + i * 0.0225, b)
     g.soft(plain(0xeae7de), -3.473, 0.54, -5.273, -3.187, 0.582, -4.927, 0.014)
     g.box(shade(weave, 0.55), -3.4745, 0.5, -5.15, -3.466, 0.522, -5.05)
+  }))
+  // the door from the kitchen stands open against the wall that juts out, its print towards the tub
+  f.trim(-2.8, 1, -5.2, g => g.at(PASS - 0.092, 0, -5.325, Math.PI, () => printed(g, 0.74, 2.04)))
+  f.block(-3.47, -5.36, PASS - 0.06, -5.22)
+  f.trim(-2.95, 2.4, -5.2, g => {
+    const [x, y, z] = [-2.93, 2.36, -5.22]
+    g.tube(chalk, [x, y, z], [x, y, z - 0.008], 0.086, 0.082, 36)
+    g.tube(plain(0x8e8f90), [x, y, z - 0.008], [x, y, z - 0.01], 0.07, 0.07, 36)
+    for (let i = -3; i <= 3; i++) g.box(plain(0xb9babb), x - Math.sqrt(0.0047 - (i * 0.018) ** 2), y + i * 0.018 - 0.003, z - 0.013, x + Math.sqrt(0.0047 - (i * 0.018) ** 2), y + i * 0.018 + 0.003, z - 0.01)
   })
 }
 

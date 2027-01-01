@@ -155,7 +155,7 @@ export function recliner(g: Geo, p: Paint) {
   for (const s of [-1, 1])
     g.pipe(
       seam,
-      rings.slice(3, -3).map(([y, z, w, d]): Vec3 => [s * (w - 0.004), y - 0.006, z + d * 0.78]),
+      rings.slice(3, -3).map(([y, z, w, d]): Vec3 => [s * (w * 0.921 + 0.001), y - 0.0055, z + d * 0.79]),
       0.0042,
       7
     )

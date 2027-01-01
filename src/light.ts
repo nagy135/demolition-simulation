@@ -52,6 +52,7 @@ export interface Mirror { at: number; side: 1 | -1; a: number; e: number; y0: nu
 export const MIRRORS: Mirror[] = [
   { at: 3.562, side: 1, a: -7.005, e: -6.675, y0: G + 0.804, y1: G + 1.964, from: [3.55, -7.71, 4.95, -4.76] }, // vestibule
   { at: -4.895, side: 1, a: -7.473, e: -6.649, y0: F1 + 1.187, y1: F1 + 2.092, from: [-4.95, -8.65, -0.9, -3.4] }, // bathroom
+  { at: -3.1746, side: -1, a: -5.217, e: -4.723, y0: F1 + 0.068, y1: F1 + 1.86, from: [-4.95, -8.65, -3.17, -0.3] }, // beside the washing machine
   { at: 3.752, side: -1, a: -11.02, e: -9.04, y0: F1 + 0.52, y1: F1 + 1.88, from: [1.35, -12.5, 3.75, -6] }, // wardrobe
 ]
 

@@ -8,7 +8,6 @@ import {
   black,
   bottle,
   chalk,
-  digits,
   enamel,
   glass,
   glow,
@@ -34,6 +33,8 @@ import {
 } from './kit'
 import { HEARTH } from './index'
 import { FRONT } from './pantry'
+import { sideboard } from './sideboard'
+import { chest, meadow, wardrobe } from './wardrobe'
 import { pillow, recliner } from './soft'
 
 // Pleated curtains, radiator and potted plants under the mullioned windows.
@@ -138,113 +139,10 @@ export function bedroom(f: Flat) {
   })
   f.block(-4.94, -3.67, -4.44, -3.2)
   f.block(-4.94, -1, -4.44, -0.35)
-  // Cream wardrobe framed in dark wood: a short run beside the door, then across the corner to the chest of drawers
-  const TALL = 2.698,
-    LEFT = -2.2,
-    BEND = -1.74,
-    SIDE = -1.4,
-    DEEP = -3.38,
-    NEAR = -2.87
-  const doors = (g: Geo, x: number, z: number, X: number, Z: number, n: number) => {
-    const long = Math.hypot(X - x, Z - z),
-      w = long / n
-    g.at(x, 0, z, Math.atan2(z - Z, X - x), () => {
-      g.box(wenge, 0, 0, -0.03, long, TALL - 0.07, 0)
-      for (let i = 0; i < n; i++) {
-        const a = w * i
-        for (let k = 0; k < 4; k++) g.box(chalk, a + 0.013, 0.102 + k * 0.632, 0, a + w - 0.012, 0.712 + k * 0.632, 0.016, F.ALL, 0.91)
-        const u = n > 1 && i % 2 ? a + 0.03 : a + w - 0.03
-        g.box(steel, u - 0.012, 1.285, 0.014, u + 0.012, 1.45, 0.046)
-      }
-    })
-  }
-  f.item(LEFT, -3.93, -0.99, DEEP, TALL, g => {
-    g.box(wenge, LEFT, 0, -3.93, BEND, TALL - 0.07, DEEP - 0.005)
-    doors(g, LEFT, DEEP, BEND, DEEP, 1)
-    doors(g, BEND, DEEP, SIDE, NEAR, 2)
-    // the board on top follows the fronts and carries small lamps
-    const y = TALL - 0.07,
-      edge: [number, number][] = [
-        [BEND + 0.03, DEEP + 0.05],
-        [SIDE - 0.05, NEAR],
-        [-0.99, NEAR],
-        [-0.99, -3.93],
-        [LEFT, -3.93],
-        [LEFT, DEEP + 0.05],
-      ]
-    g.poly(
-      wenge,
-      edge.map(([x, z]): Vec3 => [x, TALL, z]),
-    )
-    g.poly(wenge, edge.map(([x, z]): Vec3 => [x, y, z]).reverse())
-    edge.forEach(([x, z], i) => {
-      const [X, Z] = edge[(i + 1) % edge.length]
-      g.poly(wenge, [
-        [x, y, z],
-        [X, y, Z],
-        [X, TALL, Z],
-        [x, TALL, z],
-      ])
-    })
-  })
-  f.item(SIDE, DEEP, -0.99, NEAR, TALL - 0.08, g => g.box(wenge, SIDE, 0, DEEP, -0.99, TALL - 0.08, NEAR))
-  f.block(BEND + 0.1, DEEP, SIDE, -3.13)
-  // yellow flowers in a meadow, between the door and the wardrobe
-  f.trim(-2.58, 1.8, -3.93, g => {
-    const [x0, y0, x1, y1] = [-2.82, 1.62, -2.36, 1.98],
-      r = rng(61)
-    g.box(plain(0xb9c9b0), x0, y0, -3.94, x1, y1, -3.915)
-    for (let i = 0; i < 9; i++)
-      g.box(
-        plain([0xc9d6cf, 0xbfd2cb, 0xc6cf9f, 0xd2cf86, 0xb4bd78, 0x97a45f, 0x7e8f4d, 0x66793f, 0x53663a][i]),
-        x0,
-        y1 - (i + 1) * 0.04,
-        -3.916,
-        x1,
-        y1 - i * 0.04,
-        -3.9146,
-        F.PZ,
-      )
-    for (let i = 0; i < 70; i++) {
-      const x = x0 + 0.015 + r() * 0.43,
-        h = 0.06 + r() * 0.2,
-        d = (r() - 0.5) * 0.05
-      g.tube(
-        plain([0x4f6434, 0x6d7f3f, 0x889a55][i % 3]),
-        [x, y0 + 0.004, -3.9135],
-        [Math.max(x0 + 0.005, Math.min(x1 - 0.005, x + d)), y0 + h, -3.9135],
-        0.0016,
-        0.0008,
-        4,
-      )
-    }
-    for (let i = 0; i < 34; i++) {
-      const x = x0 + 0.03 + r() * 0.4,
-        y = y0 + 0.07 + r() * 0.24,
-        s = 0.007 + r() * 0.012
-      g.tube(plain(i % 7 ? [0xf0c62a, 0xe9b51e, 0xf6dc62][i % 3] : 0x7fb0b4), [x, y, -3.9145], [x, y, -3.912 + i * 0.0001], s, s * 0.6, 8)
-    }
-  })
-  f.item(-1.388, -2.846, -0.994, -1.954, 1.04, g => {
-    // five white drawers in a dark frame, a shallow one behind glass on top
-    g.at(-1.391, 0, -2.4, -half, () => {
-      const w = 0.446
-      g.box(wenge, -w, 0, -0.393, w, 1.03, -0.012)
-      for (const x of [-w, w - 0.026]) g.box(wenge, x, 0, -0.02, x + 0.026, 1.03, 0)
-      for (let i = 0; i < 7; i++) {
-        const y = i < 6 ? 0.045 + i * 0.163 : 1.004
-        g.box(wenge, -w + 0.026, y, -0.02, w - 0.026, y + 0.026, 0)
-        if (i < 5) g.box(ivory, -w + 0.029, y + 0.029, -0.02, w - 0.029, y + 0.16, -0.004, F.ALL, 0.94)
-      }
-      g.box(enamel(0x8fa6b4), -w + 0.026, 0.886, -0.02, w - 0.026, 1.004, -0.005)
-    })
-    g.box(wenge, -1.402, 1.03, -2.856, -0.975, 1.053, -1.944)
-    g.box(plain(0x19191b), -1.054, 1.36, -2.847, -0.974, 1.976, -1.96)
-    g.box(enamel(0x0b0c0e), -1.0565, 1.38, -2.823, -1.052, 1.949, -1.982, F.NX)
-    plant(g, -1.195, 1.053, -2.64, 0.806, true)
-    g.box(black, -1.317, 1.054, -2.127, -1.226, 1.141, -1.977)
-    g.at(-1.3175, 1.074, -2.112, -half, () => digits(g, paint(MAT.GLOW, 0xfe165b), 0, 0, 0, 0.05, '12:58'))
-  })
+  // the wardrobe runs beside the door and across the corner to the chest of drawers
+  wardrobe(f)
+  meadow(f)
+  chest(f)
   // the door to the lounge opens into this room, against the big plant in the corner
   f.trim(-0.97, 1.11, -1.321, g => g.at(-0.99, 0, -1.0, Math.PI - 0.12, () => leaf(g, wenge, 0.87, 2.04)))
   f.block(-1.87, -1.13, -0.97, -0.97)
@@ -1130,18 +1028,8 @@ export function lounge(f: Flat) {
   f.item(2.24, -3.75, 2.6, -3.39, 0.632, g => sideTable(g, 2.42, -3.57))
   f.trim(3.86, 1, -3.936, g => {
     stone(g, 2.3, -3.886, 0, 2.639, 2.775)
-    g.box(walnut, 3.243, 0.032, -3.866, 4.731, 0.582, -3.49)
-    g.box(black, 3.669, 0.585, -3.814, 4.719, 0.679, -3.47)
-    for (let i = 0; i < 34; i++) {
-      const x = 3.717 + i * 0.028
-      g.box(ivory, x, 0.678, -3.705, x + 0.026, 0.697, -3.463)
-      if (i % 7 !== 2 && i % 7 !== 6) g.box(black, x + 0.021, 0.696, -3.704, x + 0.036, 0.72, -3.572)
-    }
-    g.box(wenge, 4, 0.712, -3.773, 4.439, 1.004, -3.733)
-    g.box(chalk, 4.028, 0.741, -3.732, 4.415, 0.978, -3.716)
-    plant(g, 3.459, 0.582, -3.68, 1.612, true)
   })
-  f.block(3.2, -3.942, 4.82, -3.46)
+  sideboard(f)
   f.trim(4.9, 1.4, -3.13, g => {
     g.tube(steel, [4.692, 0.016, -3.211], [4.692, 1.627, -3.211], 0.014)
     g.tube(steel, [4.692, 1.627, -3.211], [4.48, 1.756, -3.211], 0.013)
