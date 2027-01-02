@@ -1,7 +1,7 @@
 import { REACH } from '../blast/fire'
 import { FLAG, MAT } from '../contracts'
 import { CELL, ROOMS, SIZE } from '../light'
-import { ANNEX, HOUSE } from '../props/home/plan'
+import { ANNEX, HOUSE, garageRoof } from '../props/home/plan'
 
 const constants = Object.entries(MAT).map(([k, v]) => `const ${k} = ${v}u;`).join('\n')
 
@@ -308,8 +308,8 @@ fn roomAt(p: vec3f) -> vec2f {
     if (p.y > 9.62) { d = min(d, min(4.8 - abs(p.x), max(p.z + 8.5, p.x - ${(ANNEX + 0.15).toFixed(3)}))); }
     return vec2f(saturate(d * 14.0), 0);
   }
-  let e = p - vec3f(-10.29, .9, -3.17); let g = vec3f(-7.09, 0, 7.97) - p;
-  return vec2f(saturate(min(min(min(e.x, e.y), min(g.x, g.z)), min(e.z, 3.655 + (p.x + 10.32) * .2569 - p.y)) * 14.0), 1);
+  let e = p - vec3f(-10.29, -.06, -3.17); let g = vec3f(-7.09, 0, 7.97) - p;
+  return vec2f(saturate(min(min(min(e.x, e.y), min(g.x, g.z)), min(e.z, ${garageRoof(-10.32).toFixed(3)} + (p.x + 10.32) * .2569 - p.y)) * 14.0), 1);
 }
 struct Bounce { c: vec3f, way: vec3f }
 /** Light around a place on a surface. Points of the grid behind the surface belong to the next room. */

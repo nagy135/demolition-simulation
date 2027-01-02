@@ -145,6 +145,14 @@ export class Engine {
     (parent ?? this.scene).add(group); this.parts.push({ group, around, name }); this.shadowDirty = true;
     return group;
   }
+  /** Gives a part that moves new places for its corners; their number and order stay the same. */
+  move(group, { f, u, nv }) {
+    const a = group.children[0].geometry.attributes, P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), n32 = new Uint32Array(N.buffer), box = new THREE.Box3(), v = new THREE.Vector3();
+    for (let i = 0, o = 0; i < nv; i++, o += 8) { P[i * 3] = f[o]; P[i * 3 + 1] = f[o + 1]; P[i * 3 + 2] = f[o + 2]; n32[i] = u[o + 4]; box.expandByPoint(v.set(f[o], f[o + 1], f[o + 2])); }
+    a.position.array = P; a.normal.array = N; a.position.needsUpdate = a.normal.needsUpdate = true;
+    for (const { geometry: g } of group.children) { g.boundingBox.copy(box); box.getBoundingSphere(g.boundingSphere); }
+    this.shadowDirty = true;
+  }
   /** 3D pictures of how much sky each place sees */
   setOpenness(o, whole, cut) {
     const make = (d) => { const t = new THREE.Data3DTexture(d, ...o.n); Object.assign(t, { format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, wrapR: THREE.ClampToEdgeWrapping, unpackAlignment: 4, needsUpdate: true }); return t; };
@@ -153,7 +161,7 @@ export class Engine {
   }
   /** the same for another place of the cut */
   relight(cut) { const t = this.uniforms.opennessCut.value; t.image.data = cut; t.needsUpdate = true; }
-  setLamps(list) { list.slice(0, LAMPS).forEach((l, i) => { this.uniforms.lampAt.value[i].set(...l.at, l.reach); this.uniforms.lampColor.value[i].set(...l.color).multiplyScalar(l.power); }); this.uniforms.lamps.value = Math.min(LAMPS, list.length); }
+  setLamps(all) { const list = all.filter((l) => !l.within); list.slice(0, LAMPS).forEach((l, i) => { this.uniforms.lampAt.value[i].set(...l.at, l.reach); this.uniforms.lampColor.value[i].set(...l.color).multiplyScalar(l.power); }); this.uniforms.lamps.value = Math.min(LAMPS, list.length); }
   /** evening 0..1, cut 0..1: when the right side is taken away the sun comes round to light the opened rooms */
   light(eve, cut) {
     const u = this.uniforms, [x, y, z] = A.day.sun, az = Math.atan2(x, z), want = ((30 + 34 * cut) * Math.PI) / 180, h = Math.hypot(x, z), low = 1 - 0.18 * cut;

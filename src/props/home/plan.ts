@@ -46,24 +46,34 @@ export const GARAGE_STEPS = { x0: -8.2, x1: -7.12, top: -5.75, foot: -3.25, low:
 /** The hall in front of the mosaic, on its left the foot of those steps. */
 export const HALL = { left: GARAGE_STEPS.x0, front: -2.05, back: GARAGE.z0 }
 /** Lower edge of the garage roof above any x: it rises towards the house. */
-export const garageRoof = (x: number) => 3.655 + ((x - GARAGE.x0) * 0.84) / (GARAGE.x1 - GARAGE.x0)
-/** The pottery behind the garage door, on two levels: inner faces of its walls, the lower and the upper floor, where the
+export const garageRoof = (x: number) => 4.085 + ((x - GARAGE.x0) * 0.84) / (GARAGE.x1 - GARAGE.x0)
+/** The band of bricks around it, from and to above the street, with the windows in it: the middle of each and half its width. */
+export const BAND: P2 = [3.35, 4.0], WINDOWS = { z: [5.59, 3.91, 1.91], half: 0.62 }
+/** The pottery behind the white door, on two levels: inner faces of its walls, the lower and the upper floor, where the
  *  upper one begins. A door from the hall opens onto a landing, tiled steps lead down from it, wooden ones up again. */
 export const WORKSHOP = {
-  x0: -10.2, x1: -7.27, z0: -1.9, z1: 7.6, pit: 0.98, up: 1.86, rail: 2.7,
+  x0: -10.2, x1: -7.27, z0: -1.9, z1: 6.28, pit: 1.06, up: 2.29, rail: 1.9,
   door: { x0: -8.12, x1: -7.3, h: 2.02 },
   landing: { x0: -8.2, z1: -0.92 }, down: { n: 4, run: 0.27 },
-  climb: { x1: -9.36, z0: 1.62, n: 5 },
+  climb: { x1: -9.36, z0: 0.82, n: 6 },
   /** the store beside the door, as high as the landing: back wall, wall towards the hall, edge of the panel in front of it */
   store: { z0: -3.05, x1: -8.4, panel: -9.2 },
 }
+/** The garage under the upper floor of the pottery, on the level of the street: floor, back wall, the underside of the white
+ *  beam that carries the end wall of the pottery, the back of the front wall, and the door in it. In front of that beam it is
+ *  open up to the roof, where the door runs when it is opened. */
+export const PARKING = { y: 0.015, z0: 1.98, beam: 2.06, z1: 7.71, door: { x0: -9.9, x1: -7.58, h: 2.15 } }
 /** Foot of the garage's corner between the passage and the white door. This bit of wall belongs to the demolition, as it can
  *  be blown out. */
 export const CORNER = { x0: WORKSHOP.x1, x1: GARAGE.x1, z0: HALL.front, z1: -1.4, y0: NICHE, y1: 2.72 }
 /** The same for the dust, which stays outside: the workshop and the store behind it, up to the outer faces of their walls. */
 export const POTTERY: DustDomain['rooms'] = [[HALL.front, GARAGE.x1], [GARAGE.z0, HALL.left]].map(([z, x]) => ({ min: [GARAGE.x0, 0, z], max: [x, garageRoof(x), GARAGE.z1], rise: garageRoof(1) - garageRoof(0) }))
-/** Under the roof of the hall or the workshop. */
-export const indoors = (x: number, y: number, z: number) => x > GARAGE.x0 && x < -5.4 && y > 0.9 && y < garageRoof(x) && z > HALL.back && z < (x < GARAGE.x1 ? GARAGE.z1 : HALL.front)
+/** Under the roof of the hall, the workshop or the garage. */
+export const indoors = (x: number, y: number, z: number) => x > GARAGE.x0 && x < -5.4 && y > PARKING.y && y < garageRoof(x) && z > HALL.back && z < (x < GARAGE.x1 ? GARAGE.z1 : HALL.front)
+/** In the garage below the pottery, or in front of the beam that carries its end, up to the roof. */
+export const inGarage = (x: number, y: number, z: number) => x > WORKSHOP.x0 && x < WORKSHOP.x1 && z > PARKING.z0 && z < PARKING.z1 && y > PARKING.y && y < (z < WORKSHOP.z1 + 0.12 ? WORKSHOP.up - 0.05 : garageRoof(x))
+/** On the drive, from where one looks in through the door of the garage. */
+export const onDrive = (x: number, y: number, z: number) => x > GARAGE.x0 && x < GARAGE.x1 && y < 2.6 && z >= GARAGE.z1 - 0.1 && z < 12.6
 /** Ground follows the treads. For walking, join their centres with a smooth ramp. */
 export function garageSteps(z: number, ramp = false) {
   const { top, foot, low, n } = GARAGE_STEPS, run = (foot - top) / (n - 1)

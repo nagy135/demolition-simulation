@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { Orbit } from '../src/ui/orbit.ts';
-import { ground } from '../src/props/home/plan.ts';
+import { ground, inGarage } from '../src/props/home/plan.ts';
+import { Lift, aimed, barred } from '../src/ui/lift.ts';
 import { DOORS } from '../src/props/home/front.ts';
-import { apartmentStart, aviary, birdhouse, garden, gardenHouse, groundFloorStart, rear, secondFloorStart, shop, standing, street, terrace as firstTerrace, walker, workshop } from '../src/ui/walk.ts';
+import { apartmentStart, aviary, birdhouse, garage, garden, gardenHouse, groundFloorStart, rear, secondFloorStart, shop, standing, street, terrace as firstTerrace, walker, workshop } from '../src/ui/walk.ts';
 import { Engine } from './engine.js';
 import { LAMPS } from './lamps.js';
-import { BOXES, Openness, birds as flock, block, build } from './model.ts';
+import { BOXES, Openness, birds as flock, block, build, garageDoor } from './model.ts';
 
 const CUT_X = 2.15, CUT_RANGE = [-9.4, 14]; // where the hill is cut open at first, and how far the cut can be dragged
 const $ = (s) => document.querySelector(s), q = new URLSearchParams(location.search);
@@ -14,7 +15,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // anchor = where the pin stands; view = [target, azimuth, elevation, distance]; inside = where one stands in there
 const PLACES = {
-  1: { name: 'Clayhouse', lvl: 'street level', text: 'The long clay-coloured building beside the parking, with the garage door, brick band and one-way sloping roof. Behind it, reached through the white door by the mosaic, is a pottery with its kiln.', pin: [-8.6, 3.5, 4], view: [[-8.6, 1.7, 4.6], 38, 19, 25], inside: workshop },
+  1: { name: 'Clayhouse', lvl: 'street level', text: 'The long clay-coloured building beside the parking, with the garage door, brick band and one-way sloping roof. Above the garage and behind it, reached through the white door by the mosaic, is a pottery with its kiln. Click the garage door to open or close it.', pin: [-8.6, 3.93, 4], view: [[-8.6, 1.7, 4.6], 38, 19, 25], inside: workshop },
   2: { name: 'House', lvl: 'underground + 3 floors', text: 'One underground section, two normal floors and a third in the roof. Inside takes you to the living room on the first floor; the stairs there lead on up to the rooms under the roof. The ground floor has its own entrance, the brown door on the right side that stands open.', pin: [-2.6, 12.1, -2.6], view: [[0, 5.9, -3.5], 34, 17, 34], inside: apartmentStart },
   3: { name: 'Shop', lvl: '≈ 8 m above the street', text: 'The little red shed for tools and stuff, on a paved pad at the end of the garden wall.', pin: [-7.9, 10.8, -17.2], view: [[-7.3, 8.8, -16.8], 40, 26, 13], inside: shop },
   4: { name: 'First floor above the garden', lvl: '≈ 9 m above the street', text: 'One floor up from the grass, reached by the pebbled garden stairs. Yew, laurel and red berries grow below the cages.', pin: [0.6, 9.5, -19.8], view: [[1.4, 9.4, -19.6], 24, 36, 13], inside: firstTerrace },
@@ -22,13 +23,17 @@ const PLACES = {
   6: { name: 'Birdhouse', lvl: '≈ 11 m above the street', text: 'The building behind the cages, holding their indoor half, with nest boxes and a counter for the seed.', pin: [0.2, 15.3, -27.2], view: [[0.8, 13.1, -26], 50, 24, 22], inside: birdhouse },
   7: { name: 'Garden House', lvl: '≈ 16 m above the street', text: 'The small old wooden house at the very top of the hill. Not used.', pin: [2.7, 20, -37.9], view: [[2.8, 17.6, -37.6], 42, 20, 16], inside: gardenHouse },
 };
-// the floors of the house, listed below it: the view of a room there, and where one stands in it
-const STOREYS = [['second', 'Second floor', secondFloorStart], ['apartment', 'First floor', apartmentStart], ['ground', 'Ground floor', groundFloorStart]];
+// the floors of a building, listed below it: the view of a room there, and where one stands in it
+const STOREYS = {
+  1: [['garage', 'Garage', garage]],
+  2: [['second', 'Second floor', secondFloorStart], ['apartment', 'First floor', apartmentStart], ['ground', 'Ground floor', groundFloorStart]],
+};
 const VIEWS = {
   overview: [[0.2, 6.4, -13], 34, 30, 92, 32, 1.0],
   street: [[-1.4, 5.3, .8], 28, -6, 27, 46, 1.26],
   steps: [[6.3, 3.4, -.9], 40, 50, 25, 38, 1.13],
   workshop: [[-8.75, 2.3, 2.6], 166.7, 14, 4.6, 62, 0, 'walk'],
+  garage: [[-8.72, 1.45, 5.2], -7.5, 2.7, 4.5, 62, 0, 'walk'],
   garden: [[0.8, 8.8, -19], 25, 39, 34, 34, 1.1],
   uphill: [[3.6, 10.5, -20.5], 14, -10, 8.2, 62, 0, 'walk'],
   ground: [[1.5, 4.9, -5.85], 84.5, 9.5, 3.16, 72, 0, 'walk', 91],
@@ -185,7 +190,7 @@ function start(engine, open) {
     li.firstChild.onclick = b.onclick = () => focus(k);
     li.lastChild.onclick = (e) => inside(p.inside, !e.detail);
     li.onpointerenter = () => b.classList.add('on'); li.onpointerleave = () => b.classList.toggle('on', active === k);
-    if (k === 2) for (const [view, name, at] of STOREYS) {
+    for (const [view, name, at] of STOREYS[k] ?? []) {
       const row = el(`<li class="sub"><button data-view="${view}"><span>${name}</span></button>${enter(name)}</li>`);
       row.lastChild.onclick = (e) => inside(at, !e.detail);
       $('#hill').append(row);
@@ -300,6 +305,14 @@ function start(engine, open) {
     ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
     let best = Infinity, place = 0; for (const b of BOXES) { const d = reach(b); if (d < best) { best = d; place = b.place; } } return place;
   };
+  // the door of the garage: a click on it, or on the opening it has left, sends it up or down
+  const lift = new Lift(), leaf = scene.getObjectByName('garageDoor');
+  const onDoor = (e) => {
+    ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+    const o = ray.ray.origin, d = aimed(o.toArray(), ray.ray.direction.toArray(), lift.up); if (d === Infinity || (clipping && o.x + ray.ray.direction.x * d > planeX)) return false;
+    return inGarage(o.x, o.y, o.z) || BOXES.every((b) => b.place === 1 || reach(b, d) === Infinity);
+  };
+  const toggleDoor = () => { lift.toggle(); wake(); };
   let down = null; const cv = renderer.domElement;
   /** The pin under a finger; a mouse clicks the pins themselves. */
   const pinned = (e) => {
@@ -313,9 +326,9 @@ function start(engine, open) {
   cv.addEventListener('pointermove', e => {
     if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) >= 5) down = null;
   });
-  cv.addEventListener('pointerup', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) { const k = pinned(e) || hit(e); if (k) focus(k); } down = null; });
+  cv.addEventListener('pointerup', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) { const k = pinned(e); if (!k && onDoor(e)) { toggleDoor(); cv.title = lift.title; } else if (k || hit(e)) focus(k || hit(e)); } down = null; });
   let hov = 0, hovT = 0;
-  cv.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch' || performance.now() - hovT < 60) return; hovT = performance.now(); const k = hit(e); if (k !== hov) { if (hov && hov !== active) pins[hov].classList.remove('on'); if (k) pins[k].classList.add('on'); hov = k; cv.classList.toggle('hot', !!k); } });
+  cv.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch' || performance.now() - hovT < 60) return; hovT = performance.now(); const k = hit(e), door = onDoor(e); cv.title = door ? lift.title : ''; cv.classList.toggle('hot', !!k || door); if (k !== hov) { if (hov && hov !== active) pins[hov].classList.remove('on'); if (k) pins[k].classList.add('on'); hov = k; } });
   cv.addEventListener('pointerleave', () => { if (hov && hov !== active) pins[hov].classList.remove('on'); hov = 0; });
 
   /* ----- loop: full rate while something moves, ~20 fps for the birds otherwise ----- */
@@ -362,7 +375,7 @@ function start(engine, open) {
   const uphill = [6.35, -15.3, 0, 0.32];
   const starts = {
     steps: terrace, entry: [7.46, -4.74, 1.44, -0.07], turns: [7.78, -6.3, -0.1, 0.27],
-    workshop, garden, uphill, rear, ground: groundFloorStart, apartment: apartmentStart, second: secondFloorStart,
+    workshop, garage, garden, uphill, rear, ground: groundFloorStart, apartment: apartmentStart, second: secondFloorStart,
     1: [-4.6, 9.3, 0.74, 0.1], 3: [-3.6, -14.3, 0.77, 0.13], 4: uphill,
     5: [1.9, -20.48, 0, 0.55], 6: [6.4, -25.7, 1.1, 0.12], 7: [6.53, -36.1, 1.06, 0.16],
   };
@@ -384,7 +397,7 @@ function start(engine, open) {
     engine.shadowDirty = true;
     for (const k in poles) poles[k].visible = !on && document.body.classList.contains('labels');
     if (st.cut || clipping) applyState();
-  }, controls.onChange);
+  }, controls.onChange, { tap: (clientX, clientY) => { if (onDoor({ clientX, clientY })) toggleDoor(); }, bars: (x, z, to) => !lift.passable && barred(x, z, to) });
   $('.tools').prepend(walk.button);
 
   // while something moves the picture may have fewer pixels, so that it stays fluent; standing still it has all of them
@@ -411,6 +424,7 @@ function start(engine, open) {
       if (flight && flight.touched !== controls.touched) flight = null; // a hand on the camera ends the flight
       if (flight && !controls.gliding) arrive();
     }
+    { const { x, y, z } = camera.position; lift.visit(flight?.at === garage || view === VIEWS.garage || inGarage(x, y, z)); if (lift.step(dt / 1000)) { engine.move(leaf, garageDoor(lift.up)); wake(); } }
     labelButton();
     // the birds are only worth a picture when one can see them
     const idle = t > awake, near = camera.position.distanceTo(AVIARY) < 34;
@@ -446,6 +460,6 @@ function start(engine, open) {
   else { mark('overview'); go(VIEWS.overview, 0); }
   if (q.has('evening')) toggle('evening', true);
   requestAnimationFrame(frame);
-  window.__model = { spin, engine, renderer, camera, controls, scene, st, fine, card, idle: () => performance.now() > awake && st.cut === st.cutT && st.eve === st.eveT && sharp, put: (eye, target, fov = 50) => { flight = null; walk.leave(); endSpin(); view = null; controls.set({ eye, target, fov: THREE.MathUtils.degToRad(fov) }); }, get ratio() { return ratio; }, get slow() { return slow; }, walk, inside, focus, setView };
+  window.__model = { spin, engine, renderer, camera, controls, scene, st, fine, card, idle: () => performance.now() > awake && st.cut === st.cutT && st.eve === st.eveT && sharp, put: (eye, target, fov = 50) => { flight = null; walk.leave(); endSpin(); view = null; controls.set({ eye, target, fov: THREE.MathUtils.degToRad(fov) }); }, get ratio() { return ratio; }, get slow() { return slow; }, walk, inside, focus, setView, lift };
 
 }

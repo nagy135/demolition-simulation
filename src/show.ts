@@ -12,6 +12,8 @@ import { Splinters } from './physics/chips'
 import { silence } from './track'
 import { Ears, Solver, Tape } from './physics/solver'
 import type { Place } from './props'
+import { Geo } from './props/geo'
+import { sectional } from './props/home/parking/door'
 import { loaded } from './render/charges'
 import type { Renderer } from './render/renderer'
 import { razes, type Demolition, type Model } from './scenes/scene'
@@ -52,6 +54,17 @@ export class Show {
   private doors?: Place['doors']
 
   private open = false
+  private lifted = 0
+  /** The door of the garage, 0 shut to 1 open. */
+  lift(renderer: Renderer, up: number) {
+    if (this.doors?.garage === undefined || up === this.lifted) return
+    this.lifted = up
+    const g = new Geo(2048)
+    sectional(g, up)
+    renderer.updateVertices(this.doors.garage, g.finish().vertices)
+  }
+  /** whether there is a door to lift */
+  get garage() { return this.doors?.garage !== undefined }
   openDoors(renderer: Renderer, on: boolean) {
     if (!this.doors || on === this.open) return
     this.open = on

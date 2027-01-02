@@ -9,9 +9,9 @@ export const CELL = 0.2
 export interface Room { lo: [number, number, number]; n: [number, number, number]; /** first layer in the picture */ from: number }
 const grid = (lo: [number, number, number], hi: [number, number, number]) => ({ lo, n: hi.map((v, i) => Math.round((v - lo[i]) / CELL) + 1) as [number, number, number] })
 const boxes = [
-  // the three floors with the wing behind the upper two; the long building beside the parking
+  // the three floors with the wing behind the upper two; the long building beside the parking, from the floor of the garage
   grid([-5.1, 3.65, -11.3], [5.3, 12.85, 0.1]),
-  grid([-10.35, 0.95, -3.3], [-7.15, 4.55, 7.9]),
+  grid([-10.35, 0.12, -3.3], [-7.15, 4.92, 7.9]),
 ]
 /** Their grids lie one behind the other in one picture. */
 export const ROOMS: Room[] = boxes.map((b, i) => ({ ...b, from: boxes.slice(0, i).reduce((s, q) => s + q.n[2], 0) }))

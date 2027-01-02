@@ -3,6 +3,7 @@ import { rng } from '../../math'
 import { MAT, paint, Geo } from '../geo'
 import { Forest } from '../nature'
 import { DOORS, garage, gateway, terrace, yard } from './front'
+import { sectional } from './parking'
 import { first, gazebo, lawn, mast, tiers } from './garden'
 import { Plot, apart, type Apart } from './kit'
 import { back, court, left, passage, rockery } from './rear'
@@ -83,5 +84,8 @@ export function plot(g: Geo, forest: Forest, seed: number, razed = false) {
     g.stamp(door, 0, 0, 0)
     open.at(x, 0, z, yaw, () => open.stamp(door, -x, 0, -z))
   })
-  return { offset, closed: g.u.buffer.slice(offset, g.nv * VERTEX_STRIDE) as ArrayBuffer, open: open.finish().vertices }
+  // the door of the garage comes last: it has a place of its own, as it may hang anywhere between shut and open
+  const closed = g.u.buffer.slice(offset, g.nv * VERTEX_STRIDE) as ArrayBuffer, garageDoor = razed ? undefined : g.nv * VERTEX_STRIDE
+  if (!razed) sectional(g, 0)
+  return { offset, closed, open: open.finish().vertices, garage: garageDoor }
 }

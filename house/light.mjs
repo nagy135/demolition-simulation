@@ -17,12 +17,13 @@ async function main() {
   process.chdir(new URL('..', import.meta.url).pathname);
   const t0 = Date.now(), say = (s) => console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(6) + ' s', s);
   const bundle = async (code) => { const r = await build({ stdin: { contents: code, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, platform: 'node', format: 'esm', tsconfigRaw: '{}' }); return import('data:text/javascript;base64,' + Buffer.from(r.outputFiles[0].text).toString('base64')); };
-  const { parts, ROOMS, CELL, TABLE, MAT, LAMPS } = await bundle(`export { build as parts } from './house/model'; export * from './src/light'; export { TABLE } from './house/materials.js'; export { MAT } from './src/contracts'; export { LAMPS } from './house/lamps.js'`);
+  const { parts, garageDoor, ROOMS, CELL, TABLE, MAT, LAMPS } = await bundle(`export { build as parts, garageDoor } from './house/model'; export * from './src/light'; export { TABLE } from './house/materials.js'; export { MAT } from './src/contracts'; export { LAMPS } from './house/lamps.js'`);
   // triangles of the buildings: corners, what they reflect, what they give off
   const tris = [], base = {}; for (const k in MAT) base[MAT[k]] = (TABLE[k] ?? TABLE.CONCRETE).slice(4, 7);
   const linear = (v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
-  let count = 0; const list = [];
-  for (const { mesh, around, name } of parts(1)) { if (around || /lawn|aviary|hut/.test(name)) continue; list.push(mesh); count += mesh.ni / 3; }
+  let count = 0; const list = []; // without the shut door of the garage: that is lit through the open one
+  for (const { mesh, around, name } of parts(1)) { if (around || /lawn|aviary|hut|garageDoor/.test(name)) continue; list.push(mesh); count += mesh.ni / 3; }
+  { const open = garageDoor(1); list.push(open); count += open.ni / 3; }
   const shared = (n, T = Float32Array) => new T(new SharedArrayBuffer(n * T.BYTES_PER_ELEMENT)), P = shared(count * 9), C = shared(count * 6), two = shared(count, Uint8Array);
   let n = 0;
   for (const m of list) for (let i = 0; i < m.ni; i += 3) {

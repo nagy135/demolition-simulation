@@ -738,7 +738,9 @@ const EVERYWHERE: { room: Rect; y: P2; free: [number, number, number, number, nu
   { room: [-1.27, -4.93, 4.65, -0.85], y: [F2 - 0.05, 15], free: [[1.4, 0.6, F2 + 1, -2.4, 1.4], [1.46, 3.3, F2 + 0.9, -2.6, 1.4]] },
   // the pottery from the hall to the street
   { room: [-10.2, -3.05, -8.4, -1.9], y: [1.65, 6], free: [[1.62, -9, 2.5, -2.4, 1.2]] },
-  { room: [-10.2, -1.9, -7.27, 7.6], y: [0.95, 6], free: [[1.66, -8.4, 1.9, 0.4, 1.5], [1.72, -9.3, 2, 1.5, 1.3], [1.78, -8.5, 2.8, 3.4, 1.5], [1.84, -8.9, 2.5, 5.2, 1.6], [1.9, -8.3, 2.7, 6.9, 1.4]] },
+  { room: [-10.2, -1.9, -7.27, 6.4], y: [1.03, 6], free: [[1.66, -8.4, 2, 0.4, 1.5], [1.72, -9.3, 2.2, 1.3, 1.3], [1.78, -8.5, 3.2, 3.2, 1.5], [1.84, -8.9, 3.2, 5, 1.6]] },
+  // the garage below it, out to the door
+  { room: [-10.2, 1.98, -7.27, 7.71], y: [0, 2.2], free: [[1.8, -9.45, 0.9, 3, 1.5], [1.87, -8.4, 0.5, 4.9, 1.9], [1.93, -8.6, 1.2, 7.1, 1.5]] },
   // the gate at the street
   { room: [5.5, 5.1, 8, 7.8], y: [0, 6], free: [[2.02, 6.75, 1.2, 6.5, 1.6], [2.06, 6.7, 2.4, 6.9, 1.4]] },
   // ground floor: the rooms on the street, kitchen, television, bath, vestibule
@@ -976,11 +978,11 @@ function charge(b: Site, pattern: string): Blast[] {
       // the garage from the back to the street
       const late = (z: number) => 1.64 + (z + 3.2) * 0.026, { x0, x1, z0, z1 } = GARAGE
       garage(1.63)
-      for (let z = 7.1; z > -1.9; z -= 0.72) for (const y of z > 2.5 ? [0.6, 1.5, 2.55, 3.95] : [2.6, 3.95]) hole([x1 - 0.1, y, z], X, late(z), 1, 0.24)
-      for (let z = 7.2; z > -3; z -= 0.8) for (const y of [1.55, 2.8]) hole([x0 + 0.06, y, z], [-1, 0, 0], late(z), 1, 0.24)
-      for (const [x, y] of [[-9.95, 0.7], [-9.95, 1.7], [-7.25, 0.7], [-7.25, 1.7], [-9.9, 2.8], [-9.1, 2.8], [-8.3, 2.8], [-7.5, 2.8], [-8.6, 3.5], [-7.5, 3.8]]) hole([x, y, z1 - 0.2], Z, late(z1), 1.1)
-      for (const [y, z] of [[2.4, -2.5], [3.3, -2.3], [3.4, -2.9]]) hole([HALL.left - 0.1, y, z], X, late(z), 0.9)
-      for (const x of [-9.8, -8.9]) hole([x, 3.65, z0 + 0.08], [0, 0, -1], late(z0), 0.9)
+      for (let z = 7.1; z > -1.9; z -= 0.72) for (const y of z > 2.5 ? [0.6, 1.6, 2.75, 4.35] : [2.75, 4.35]) hole([x1 - 0.1, y, z], X, late(z), 1, 0.24)
+      for (let z = 7.2; z > -3; z -= 0.8) for (const y of z > 2 ? [0.6, 1.7, 3.1] : [1.6, 3.1]) hole([x0 + 0.06, y, z], [-1, 0, 0], late(z), 1, 0.24)
+      for (const [x, y] of [[-10.1, 0.7], [-10.1, 1.7], [-7.3, 0.7], [-7.3, 1.7], [-9.9, 2.9], [-9.1, 2.9], [-8.3, 2.9], [-7.5, 2.9], [-9.4, 3.8], [-8.5, 3.9], [-7.5, 4.25]]) hole([x, y, z1 - 0.2], Z, late(z1), 1.1)
+      for (const [y, z] of [[2.4, -2.5], [3.5, -2.3], [3.6, -2.9]]) hole([HALL.left - 0.1, y, z], X, late(z), 0.9)
+      for (const x of [-9.8, -8.9]) hole([x, 3.8, z0 + 0.08], [0, 0, -1], late(z0), 0.9)
       // the rendered wall of the gate
       for (const z of [7.3, 6.5, 5.7]) for (const y of [0.5, 1.3, 2.1]) hole([7.77, y, z], X, 2.03 + (7.7 - z) * 0.02, 0.9)
       down(1.9)
@@ -1185,6 +1187,7 @@ export const hillsideScene: Demolition = {
     'First floor': { eye: [1.68, 8.42, -3.72], target: [2.48, 7.88, -0.95], fov: 1.25 },
     'Second floor': { eye: [-1.72, 11.45, -8.05], target: [-0.6, 10.75, -5.2], fov: 1.25 },
     Workshop: { eye: [-7.72, 3.4, -1.75], target: [-8.75, 2.3, 2.6], fov: 1.2 },
+    Garage: { eye: [-9.3, 1.66, 9.6], target: [-8.72, 1.45, 4], fov: 1.0 },
   },
   film: [[0, 'Street'], [1.3, 'Living room'], [1.98, 'Gate'], [4.4, 'Street'], [7, 'Above'], [10.4, 'Yard'], [12.8, 'Garden'], [14.8, 'Street']],
   dust: { min: [-30, -0.3, -30], cells: [224, 88, 184], cell: 0.27, wind: [0.6, 0, -1.8], albedo: [0.66, 0.6, 0.545], rooms: POTTERY, rough: 1, gloom: 0.7, tuning: { swirl: 0.34, stir: 0.4, warmth: 2.4, emitDrag: 4, crowd: 0.7, fallout: 0.05, clumps: 1.5 } },

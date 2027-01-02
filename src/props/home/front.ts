@@ -4,7 +4,8 @@ import { patch } from '../ground'
 import { tuft } from '../nature'
 import { manhole } from '../street'
 import { C, mix, smooth, type P2, type Plot } from './kit'
-import { CORNER, GARAGE, HALL, HOUSE, NICHE, PATIO, RIGHT, TERRACE as T, WORKSHOP, garageRoof } from './plan'
+import { parking } from './parking'
+import { BAND, CORNER, GARAGE, HALL, HOUSE, NICHE, PARKING, PATIO, RIGHT, TERRACE as T, WINDOWS, WORKSHOP, garageRoof } from './plan'
 import { workshop } from './workshop'
 
 // Between the street and the house: gravel, the gate and its steps, the garage, the terrace with its path and bed.
@@ -160,28 +161,26 @@ export function terrace(p: Plot) {
 
 /** The long garage on the left: a band of bricks below a roof that rises towards the house. */
 export function garage(p: Plot, leaf = p.g) {
-  const g = p.g, door = p.apart ? new Geo(512) : leaf, shell = p.of('shell'), loose = p.of('loose'), { x0, x1, z0, z1 } = GARAGE, a = 2.95, e = 3.6, low = 3.7, high = 4.54, cream = paint(MAT.RENDER, 0xf0dcbc), W = x1 - x0, L = z1 - z0
+  const g = p.g, door = p.apart ? new Geo(512) : leaf, shell = p.of('shell'), loose = p.of('loose'), { x0, x1, z0, z1 } = GARAGE, [a, e] = BAND, low = garageRoof(x0) + 0.045, high = garageRoof(x1) + 0.045, cream = paint(MAT.RENDER, 0xf0dcbc), W = x1 - x0, L = z1 - z0
   const frame = paint(MAT.PLASTER, 0x7a3f28), side = (z: number, y0: number, y1: number, w: typeof cream, zb: number) => shell.quad(w, x1, y0, z, x1, y0, zb, x1, y1, zb, x1, y1, z, y0 < 0.1 ? 0.6 : 1)
   g.rnd = 60
   side(z1, 0, a, cream, CORNER.z1); side(CORNER.z1, CORNER.y1, a, cream, HALL.front); side(z1, e, garageRoof(x1), cream, HALL.front)
-  const wins = [2.2, 4.1, 6.1].map(q => z1 - q), pane = 0.62
-  { let z = z1; for (const w of wins) { side(z, a, e, C.brick, w + 0.62); side(w + 0.62, a, a + 0.06, C.brick, w - 0.62); z = w - 0.62 } side(z, a, e, C.brick, HALL.front) }
-  p.into(shell, () => { for (const w of wins) shell.at(x1, 0, w, Math.PI / 2, () => p.window(-0.62, 0.62, a + 0.06, e, { sashes: 3, bars: 0, band: 0, dark: true, frame, trim: frame, deep: 0.2 })) })
+  const { z: wins, half: pane } = WINDOWS
+  { let z = z1; for (const w of wins) { side(z, a, e, C.brick, w + pane); side(w + pane, a, a + 0.06, C.brick, w - pane); z = w - pane } side(z, a, e, C.brick, HALL.front) }
+  p.into(shell, () => { for (const w of wins) shell.at(x1, 0, w, Math.PI / 2, () => p.window(-pane, pane, a + 0.06, e, { sashes: 3, bars: 0, band: 0, dark: true, frame, trim: frame, deep: 0.2 })) })
   p.into(loose, () => p.pot(C.terracotta, x1 + 0.2, a - 0.18, wins[2], 0.1, 0.16))
-  // street front with the door
-  const g0 = 0.72, g1 = 2.86
+  // street front with the opening for the door
+  const g0 = PARKING.door.x0 - x0, g1 = PARKING.door.x1 - x0
   shell.at(x0, 0, z1, 0, () => {
-    const g = shell, h = 2.2
+    const g = shell, h = PARKING.door.h
     g.box(cream, 0, 0, -0.3, g0, a, 0, F.PZ | F.PX, 0.6); g.box(cream, g1, 0, -0.3, W, a, 0, F.PZ | F.NX, 0.6); g.box(cream, g0, h, -0.3, g1, a, 0, F.PZ | F.NY)
     g.quad(C.brick, 0, a, 0, W, a, 0, W, e, 0, 0, e, 0); g.poly(cream, [[0, e, 0], [W, e, 0], [W, high - 0.1, 0], [0, low - 0.05, 0]])
   })
-  p.body(x0 + g0, x0 + g1, 0, 2.2, z1 - 0.3, z1 - 0.256, 'wood', 0.6)
   p.into(loose, () => loose.at(x0, 0, z1, 0, () => {
-    const g = loose, rose = paint(MAT.PLASTER, 0xb87f66)
-    for (let i = 0; i < 5; i++) { p.rnd(); g.box(shade(rose, 0.97 + 0.05 * p.r()), g0, 0.03 + i * 0.434, -0.3, g1, 0.03 + (i + 1) * 0.434 - 0.006, -0.26, F.PZ | F.PY | F.NY, 0.95); g.box(shade(rose, 0.93), g0, 0.24 + i * 0.434, -0.262, g1, 0.25 + i * 0.434, -0.256, F.PZ | F.PY | F.NY) }
-    for (const [u, v] of [[0, g0], [g1, W]]) g.box(C.brick, u, 0, 0.002, v, 0.62, 0.03, F.ALL & ~F.NZ, 0.6)
+    const g = loose
+    for (const [u, v] of [[0, g0], [g1, W]]) g.box(C.brick, u, 0, 0.002, v, 0.7, 0.03, F.ALL & ~F.NZ, 0.6)
     const blue = paint(MAT.METAL, 0x2458a8), white = paint(MAT.METAL, 0xf4f4f0)
-    g.box(blue, 0.3, 2.62, 0.002, 0.58, 2.82, 0.014, F.ALL & ~F.NZ); for (let i = 0; i < 4; i++) g.box(white, 0.335 + i * 0.055, 2.67, 0.014, 0.37 + i * 0.055, 2.77, 0.017, F.PZ)
+    g.box(blue, 0.08, 2.85, 0.002, 0.36, 3.05, 0.014, F.ALL & ~F.NZ); for (let i = 0; i < 4; i++) g.box(white, 0.115 + i * 0.055, 2.9, 0.014, 0.15 + i * 0.055, 3.0, 0.017, F.PZ)
   }))
   shell.quad(cream, x0, 0, z0, x0, 0, z1, x0, low, z1, x0, low, z0, 0.6)
   // roof: boarded underneath, brown fascia, tiles
@@ -216,6 +215,7 @@ export function garage(p: Plot, leaf = p.g) {
     // what is to be blown up stands open already: nothing that moves belongs to it
     if (p.apart) { const { x, z, yaw } = DOORS[2]; loose.at(x, 0, z, yaw, () => loose.stamp(door, -x, 0, -z)); p.body(WORKSHOP.x1 - 0.06, WORKSHOP.x1 - 0.01, y + 0.02, y + dh - 0.05, z + 0.05, z + d1 - d0 - 0.05, 'wood', 0.6) } }
   workshop(p, wins.map(w => [w - pane, w + pane]), a + 0.06, e)
+  parking(p)
   if (p.apart) remains(p)
   // All one with the roof on top, and each step reaches on below the higher ones: rubble would work its way in where two
   // solids meet. Beyond the walls there is only the roof.
@@ -225,7 +225,7 @@ export function garage(p: Plot, leaf = p.g) {
   shell.solid(x0, 0, front, CORNER.x0, CORNER.y1 + 0.3, z1); shell.solid(x0, 0, front, x1, y, z1); shell.solid(x0, 0, CORNER.z1, x1, CORNER.y1 + 0.3, z1)
   slope(X0, x0, 1, Z0, Z1); slope(x1, X1, 1, Z0, Z1); slope(x0, x1, 3, z1, Z1); slope(x0, left, 2, Z0, z0); slope(left, x1, 2, Z0, front)
   // drive with two red stripes, pillar with the meters, planter and post on the other side
-  behaton(p, -10.3, 8.02, -6.95, 9.74, 0.012, undefined, [[-9.75, -9.5], [-7.7, -7.45]])
+  behaton(p, -10.3, 8.02, -6.95, 9.74, 0.012, undefined, [[-10.02, -9.8], [-7.72, -7.45]])
   p.block(C.brick, -6.62, 0, 8.2, -5.72, 1.42, 8.62, F.SIDES, 0.6); p.cope([[-6.66, 1.42, 8.41], [-5.68, 1.42, 8.41]], 0.52, 0.06, C.coping, 1)
   g.box(C.white, -6.55, 0.02, 8.62, -6.25, 1.3, 8.72); g.box(C.steel, -6.22, 0.8, 8.62, -5.8, 1.32, 8.7); g.tube(C.dark, [-6.4, 1.12, 8.72], [-6.4, 1.12, 8.725], 0.07, 0.07, 12)
   p.block(C.brick, -11.3, 0, 7.9, -10.36, 0.62, 8.7, F.SIDES | F.PY, 0.6, C.bed); p.cope([[-11.32, 0.62, 8.66], [-10.34, 0.62, 8.66]], 0.2, 0.05, C.copingDark, 1); p.stems(-10.85, 0.6, 8.25, 1.15, 0.4, 14, 0x9a4a3c); p.berries(-10.8, 1.2, 8.3, 0.7, 6, 0.5, 0.5, 0.2)
@@ -235,18 +235,17 @@ export function garage(p: Plot, leaf = p.g) {
 /** What is left of the garage when it has been blown up: its floors on their foundations, and the walls that hold back the terrace
  *  and the patio. Seen only then. */
 function remains(p: Plot) {
-  const g = p.g, { x0, x1, z0, z1 } = GARAGE, { x0: W, x1: E, z0: S, z1: N, pit, up, rail, landing, down, climb, store } = WORKSHOP
+  const g = p.g, { x0, x1, z0, z1 } = GARAGE, { x0: W, x1: E, z0: S, pit, up, rail, landing, down, climb, store } = WORKSHOP, back = PARKING.z0
   const cream = paint(MAT.RENDER, 0xf0dcbc), white = paint(MAT.RENDER, 0xfaf8f4), raw = C.oldConcrete, e = 0.003, edge = 2.41 // where the terrace ends
   g.rnd = 90
   const box = (c: typeof raw, a: number, b: number, y0: number, y1: number, c0: number, c1: number, faces: number, top = raw) => { g.box(c, a, y0, c0, b, y1, c1, faces, 0.7, top); g.solid(a, y0, c0, b, y1, c1) }
-  box(cream, x0, W, 0, pit - e, z0, N, F.NX | F.PY | F.PZ) // foot of the wall on the left
-  box(raw, W + e, E - e, 0, pit - 0.01, S, rail, F.PX | F.NX)
-  box(raw, W + e, E - e, 0, up - 0.01, rail, N - e, F.PX | F.NX | F.PZ)
+  box(cream, x0, W, 0, pit - e, z0, back, F.NX | F.PY | F.PZ) // foot of the wall on the left
+  box(raw, W + e, E - e, 0, pit - 0.01, S, back - e, F.PX | F.NX | F.PY)
   box(raw, W + e, store.x1, 0, NICHE - 0.01, store.z0, S, F.NX); box(raw, store.x1, HALL.left, 0, NICHE - e, z0, S, F.PY)
   box(raw, landing.x0, E, 0, NICHE - 0.01, HALL.front, landing.z1, 0)
-  box(white, E, x1 + 0.05, pit - 0.1, T - e, CORNER.z1, edge - e, F.NX | F.PZ | F.NZ | F.PY)
+  box(white, E, x1 + 0.05, pit - 0.1, T - e, CORNER.z1, back, F.NX | F.NZ | F.PY); box(white, E, x1 + 0.05, 0, T - e, back, edge - e, F.NX | F.PZ | F.PY)
   box(cream, x0, store.x1, 0, PATIO - e, z0, store.z0, F.ALL)
-  g.quad(raw, x0, e, z1, x1, e, z1, x1, e, N, x0, e, N); g.quad(raw, E, e, N, x1, e, N, x1, e, edge, E, e, edge)
+  g.solid(x0, -0.3, back, x1, PARKING.y, z1) // the floor of the garage
   for (let i = 1; i < down.n; i++) g.solid(landing.x0 - i * down.run, 0, S, landing.x0, NICHE - ((NICHE - pit) * i) / down.n, landing.z1)
   for (let i = 0; i + 1 < climb.n; i++) g.solid(W, 0, climb.z0 + ((rail - climb.z0) * i) / (climb.n - 1), climb.x1, pit + ((up - pit) * (i + 1)) / climb.n, rail)
 }

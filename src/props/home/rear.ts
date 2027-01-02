@@ -3,7 +3,7 @@ import { F, MAT, noise, paint, shade } from '../geo'
 import { leaf } from '../nature'
 import { C, across, leafy, mix, smooth, type P2, type Plot } from './kit'
 import { handrail } from './front'
-import { BED, ANNEX, COURT, DAISY, GARAGE, GARAGE_STEPS, HALL, HOUSE, LANDING, LAWN, LEFT, NICHE, OLD, PATIO, PLANTER, PLOT, TERRACE as T, WORKSHOP, old, slope, veg } from './plan'
+import { BED, ANNEX, COURT, DAISY, GARAGE, GARAGE_STEPS, HALL, HOUSE, LANDING, LAWN, LEFT, NICHE, OLD, PATIO, PLANTER, PLOT, TERRACE as T, WORKSHOP, garageRoof, old, slope, veg } from './plan'
 
 // Left of the house and behind it: old steps along the boundary, the vegetable bed below the lawn, the court with its
 // planter, rock gardens on both sides of it.
@@ -71,7 +71,7 @@ export function passage(p: Plot) {
   for (const [a, b, c, d] of [[HALL.left, E, HALL.left + 0.012, S - 0.6], [HALL.left, S - 0.612, WORKSHOP.door.x0, S - 0.6], [x1 - 0.012, -2.16, x1, S - 0.6]]) g.box(umber, a, NICHE, b, c, NICHE + 0.09, d)
   g.box(C.dark, -6.75, NICHE, -2.62, -6.1, NICHE + 0.004, -2.5, F.PY); for (let i = 0; i < 20; i++) g.box(C.steel, -6.74 + i * 0.032, NICHE + 0.004, -2.615, -6.725 + i * 0.032, NICHE + 0.008, -2.505, F.PY)
   // wall at the end: tiles, a wooden ledge, frosted glass up to the roof
-  const roof = (x: number) => 3.66 + ((x + 10.32) * 0.84) / 3.27, top = NICHE + 2.18
+  const roof = (x: number) => garageRoof(x) + 0.005, top = NICHE + 2.18
   g.box(C.clay, x0, 1.4, E - 0.18, x1, top, E - 0.007, F.PZ | F.NZ | F.PY, 0.8); g.solid(x0, 0, E - 0.18, x1, top, E)
   g.at(x0, NICHE, E - 0.007, 0, () => whirl(p, x1 - x0, 2.16)); g.box(C.darkWood, x0, top, E - 0.2, x1, top + 0.035, E + 0.05)
   { const bright = paint(MAT.PLASTER, 0xc4ccd0), dim = paint(MAT.PLASTER, 0x4c4a4c), g = p.of('loose'), a = x0 + 0.12, b = x1 - 0.06, y0 = top + 0.06, ya = y0 + 0.12, yb = y0 + 0.5

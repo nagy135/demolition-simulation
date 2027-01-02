@@ -8,15 +8,16 @@ import { Renderer } from './render/renderer'
 import { SCENES } from './scenes'
 import { LOOK } from './dust/painter'
 import { GATE } from './props/home/front'
-import { indoors } from './props/home/plan'
-import { sub } from './math'
+import { inGarage, indoors, onDrive } from './props/home/plan'
+import { add as plus, cross, mul, norm, sub } from './math'
 import type { Demolition } from './scenes/scene'
 import { Show } from './show'
 import { FilmBar, GAP } from './ui/film'
+import { Lift, aimed, barred } from './ui/lift'
 import { Orbit } from './ui/orbit'
 import { Sound } from './ui/sound'
 import { UI } from './ui/ui'
-import { apartmentStart, garden, groundFloorStart, rear, secondFloorStart, street, walker, workshop } from './ui/walk'
+import { apartmentStart, garage, garden, groundFloorStart, rear, secondFloorStart, street, walker, workshop } from './ui/walk'
 import './ui/walk.css'
 
 const canvas = document.createElement('canvas')
@@ -88,14 +89,31 @@ const walk = walker(canvas, () => {
     case 'First floor': return apartmentStart
     case 'Second floor': return secondFloorStart
     case 'Workshop': return workshop
+    case 'Garage': return garage
     default: return street
   }
-}, on => ui.setWalking(on))
+}, on => ui.setWalking(on), undefined, { tap: (x, y) => { if (onDoor(x, y)) lift.toggle() }, bars: (x, z, to) => scene.id === 'hillside' && !!show?.garage && !lift.passable && barred(x, z, to) })
 const currentCamera = () => led?.camera ?? (walk.active ? walk.camera : orbit.camera)
-/** The doors stand open for a visitor on foot, for a film that leads inside or through the gate, and for whoever looks at the workshop from within. */
-const inside = ({ eye }: Camera) => scene.id === 'hillside' && indoors(...eye)
+/** The doors stand open for a visitor on foot, for a film that leads inside or through the gate, and for whoever looks at the workshop
+ *  from within or into the garage from its drive. */
+const inside = ({ eye }: Camera) => scene.id === 'hillside' && (indoors(...eye) || onDrive(...eye))
 const atGate = ({ eye: [x, y, z] }: Camera) => scene.id === 'hillside' && x > GATE.in0 && x < GATE.in1 && z > GATE.z0 && z < GATE.z1 && y < 2.4
 const doors = () => walk.active || (filming || led?.camera ? bar.film.points.some(p => inside(p.camera) || atGate(p.camera)) : inside(currentCamera()))
+/** The door of the garage goes up and down by a click on it or on the opening it has left. A film that leads there finds it open. */
+const lift = new Lift()
+const raised = () => ((filming || led?.camera) && bar.film.points.some(({ camera: { eye } }) => inGarage(...eye) || onDrive(...eye)) ? 1 : lift.up)
+function onDoor(x: number, y: number) {
+  if (!show?.garage || filming || document.body.classList.contains('zoomed')) return false
+  const { eye, target, fov } = currentCamera(), r = canvas.getBoundingClientRect(), t = Math.tan(fov / 2), f = norm(sub(target, eye)), right = norm(cross(f, [0, 1, 0])), up = cross(right, f)
+  const dir = plus(f, plus(mul(right, (((x - r.left) * 2) / r.width - 1) * t * (r.width / r.height)), mul(up, (1 - ((y - r.top) * 2) / r.height) * t)))
+  return aimed(eye, dir, lift.up) < Infinity
+}
+{
+  let from: [number, number] | null = null
+  canvas.addEventListener('pointerdown', e => { from = e.isPrimary && e.button === 0 ? [e.clientX, e.clientY] : null })
+  canvas.addEventListener('pointerup', e => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 5 && onDoor(e.clientX, e.clientY)) { lift.toggle(); canvas.title = lift.title } from = null })
+  canvas.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') return; const on = onDoor(e.clientX, e.clientY); canvas.title = on ? lift.title : ''; canvas.style.cursor = on ? 'pointer' : 'grab' })
+}
 /** Ends the flight where it is; the hand goes on from there. */
 function land() {
   if (!led) return
@@ -130,6 +148,7 @@ const debug = {
   hold: false, state, orbit, sound, scenes: SCENES,
   get camera() { return currentCamera() },
   get show() { return show },
+  lift,
   get actions() { return actions },
   get device() { return device },
   get sharp() { return sharp },
@@ -148,6 +167,7 @@ const actions = {
     walk.leave()
     film = name === FILM ? performance.now() : 0
     if (!film) orbit.set(scene.views[name], 1.6)
+    if (name === 'Garage') lift.set(true)
   },
   dust(on: boolean) { if (bar.on) bar.turn('smoke', on); else state.dust = on },
   charges(on: boolean) {
@@ -350,6 +370,8 @@ function tick(now: number) {
   if (bar.on) asFilmed()
   smoke = drift(smoke, state.dust, dt)
   const { eye, target, fov } = currentCamera()
+  lift.visit(scene?.id === 'hillside' && !led && !film && inGarage(...eye))
+  lift.step(dt)
   if (led) sound.update(state.time, led.playing && !!s, bar.flow.stuck(bar.at) ? 0 : bar.flow.speed(bar.at), eye, sub(target, eye))
   else sound.update(state.time, state.playing && !live && !!s, state.speed, eye, sub(target, eye))
   ui.update(state)
@@ -357,7 +379,7 @@ function tick(now: number) {
   // while the rest is still being computed every second picture will do
   if (s.done < s.frames && !debug.hold && now - drawn < 30) return
   // the same picture twice would only cost power, but one that stands still gets all the pixels there are
-  const sight = [state.time, smoke, state.charges, doors(), s.done === 1, fov, ...eye, ...target].join()
+  const sight = [state.time, smoke, state.charges, doors(), raised(), s.done === 1, fov, ...eye, ...target].join()
   if (sight !== seen) { seen = sight; since = now }
   still = now - since > 250
   const ratio = Math.min(2, devicePixelRatio) * (still ? 1 : sharp)
@@ -401,6 +423,7 @@ function picture(camera = currentCamera(), rays = still ? 2 : sharp) {
   const { eye, target, fov } = camera
   const q = s.shake(state.time, eye)
   s.openDoors(renderer, doors())
+  s.lift(renderer, raised())
   const far = Math.hypot(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2])
   s.seek(enc, state.time, renderer.sunDir, smoke)
   s.dust.painter.look.rays = LOOK.rays * rays // a picture with fewer pixels needs fewer rays, too

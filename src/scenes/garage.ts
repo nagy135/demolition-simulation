@@ -5,20 +5,21 @@ import { MAT, type Vec3 } from '../contracts'
 import { mad, sub } from '../math'
 import { toHalf, type Surface } from '../mesh'
 import { pottery } from '../props/home'
-import { CORNER, GARAGE, HALL, HOUSE, NICHE, PATIO, TERRACE, WORKSHOP, garageRoof } from '../props/home/plan'
+import { END, POST } from '../props/home/parking'
+import { BAND, CORNER, GARAGE, HALL, HOUSE, NICHE, PARKING, PATIO, TERRACE, WINDOWS, WORKSHOP, garageRoof } from '../props/home/plan'
 import type { Site } from './hillside'
 
-// The long garage on the left with the pottery in it, in pieces. It stands among the surroundings in most demolitions; this is
+// The long building on the left with the garage and the pottery in it, in pieces. It stands among the surroundings in most demolitions; this is
 // the same building for the one that takes it along. What is in it is drawn by the same code and divided among its bodies.
 
-const { x0, x1, z0, z1 } = GARAGE, { x0: W, x1: E, z0: S, z1: N, pit, rail, store } = WORKSHOP
+const { x0, x1, z0, z1 } = GARAGE, { x0: W, x1: E, z0: S, pit, store } = WORKSHOP, { y: FLOOR, z0: BACK, z1: N, door } = PARKING
 /** where the terrace ends in front of it */
 const EDGE = 2.41
 /** lower side of the roof, its thickness, and how far it reaches */
 const under = (x: number) => garageRoof(x) + 0.005, DECK = 0.24, SLOPE = garageRoof(1) - garageRoof(0)
 const paint = (mat: number, hex: number): Surface => ({ mat, tint: [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255], rand: 0.5 })
 const cream = paint(MAT.RENDER, 0xf0dcbc), white = paint(MAT.RENDER, 0xfaf8f4), clay = paint(MAT.RENDER, 0xe6bd98), brick = paint(MAT.CLINKER, 0xffffff), dark = paint(MAT.METAL, 0x2c2b2d), boards = paint(MAT.WOOD, 0xa0603f), ceiling = paint(MAT.GLOW, 0x282726)
-const BAND: P2 = [2.95, 3.6], FRAME: Vec3 = [0.478, 0.247, 0.157]
+const FRAME: Vec3 = [0.478, 0.247, 0.157]
 
 export function annexe(b: Site) {
   const first = b.pieces.length
@@ -33,7 +34,7 @@ export function annexe(b: Site) {
   const look = (foot: number) => ({ out: banded, inside, marks: { u: [], v: BAND.map(y => y - foot) } })
 
   // towards the terrace, with the windows; its foot is hidden behind the terrace
-  const panes: P2[] = [2.2, 4.1, 6.1].map(q => [z1 - q - 0.62, z1 - q + 0.62]), sill = BAND[0] + 0.06, top = 4.3
+  const panes = WINDOWS.z.map((z): P2 => [z - WINDOWS.half, z + WINDOWS.half]), sill = BAND[0] + 0.06, top = garageRoof(E) - 0.13
   const east: Wall = { O: [x1, 0, N], A: [0, 0, -1], W: X }
   b.wall(east, { ...look(0), size: [N - HALL.front, top], t: x1 - E, grain: 0.5, holes: [[N - EDGE, -1, 99, TERRACE], [N - CORNER.z1, -1, 99, CORNER.y1], ...panes.map(([a, e]): Rect => [N - e, sill, N - a, BAND[1]])], reveal: (u, v) => (u > N - HALL.front - 0.01 ? banded([0, v, 0]) : paint(MAT.PLASTER, 0x7a3f28)) })
   plate(E, x1, top, HALL.front, N, cream, white)
@@ -43,11 +44,16 @@ export function annexe(b: Site) {
     b.window([x1 - 0.155, (sill + BAND[1]) / 2, a + (i + 0.5) * w], [w / 2, (BAND[1] - sill) / 2, 0.026], FRAME, [[0, 0, -1], Y, X])
   }
   // to the left
-  b.wall({ O: [x0, pit, store.z0], A: Z, W: [-1, 0, 0] }, { size: [N - store.z0, 3.55 - pit], t: W - x0, grain: 0.5, out: () => cream, inside, reveal: () => cream })
-  plate(x0, W, 3.55, store.z0, N, white, cream)
-  foot(x0, W, pit, store.z0, N)
+  const ledge = garageRoof(x0) - 0.1
+  b.wall({ O: [x0, 0, store.z0], A: Z, W: [-1, 0, 0] }, { size: [N - store.z0, ledge], t: W - x0, grain: 0.5, holes: [[-1, -1, BACK - store.z0, pit]], out: () => cream, inside, reveal: () => cream })
+  plate(x0, W, ledge, store.z0, N, white, cream)
+  foot(x0, W, pit, store.z0, BACK); foot(x0, W, 0, BACK, N)
+  // the frame under the studio stands on the floor of the garage; on its white beam the wall between the studio and the door
+  for (const a of [W, E - POST.t]) for (const z of POST.z) foot(a, a + POST.t, FLOOR, z, z + POST.t)
+  foot(W, E, pit, WORKSHOP.rail, BACK)
+  b.wall({ O: [W, END.y, END.z], A: X, W: Z }, { size: [E - W, under(E)], t: END.z - WORKSHOP.z1, grain: 0.4, out: () => white, inside, trim: [[0, under(W) - END.y, -SLOPE, 1]], reveal: () => white })
   // the street front with the door
-  b.wall({ O: [x0, 0, z1], A: X, W: Z }, { ...look(0), size: [x1 - x0, under(x1)], t: z1 - N, grain: 0.5, holes: [[0.72, -1, 2.86, 2.2]], trim: [[0, under(x0), -SLOPE, 1]], reveal: () => cream })
+  b.wall({ O: [x0, 0, z1], A: X, W: Z }, { ...look(0), size: [x1 - x0, under(x1)], t: z1 - N, grain: 0.5, holes: [[door.x0 - x0, -1, door.x1 - x0, door.h]], trim: [[0, under(x0), -SLOPE, 1]], reveal: () => cream })
   foot(x0, x1, 0, N, z1)
   // the back above the patio, the wall between store and hall, and what is above the white door
   b.wall({ O: [store.x1, PATIO, z0], A: [-1, 0, 0], W: [0, 0, -1] }, { size: [store.x1 - x0, 1], t: store.z0 - z0, out: () => cream, inside, trim: [[0, under(store.x1) - PATIO, SLOPE, 1]], reveal: () => cream })

@@ -9,7 +9,7 @@ export interface Collider { c: Vec3; h: Vec3; yaw: number }
 export interface Place {
   mesh: MeshData
   colliders: Collider[]
-  doors?: { offset: number; closed: ArrayBuffer; open: ArrayBuffer }
+  doors?: { offset: number; closed: ArrayBuffer; open: ArrayBuffer; /** where the door of the garage lies, unless it is blown up with the rest */ garage?: number }
 }
 export interface PlaceOptions { /** without what the demolition takes along */ razed?: boolean; clear: { x: number; z: number }; seed?: number }
 

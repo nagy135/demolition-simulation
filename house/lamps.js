@@ -1,4 +1,4 @@
-// Lamps that go on in the evening. Those in rooms come first; light.mjs lets them light the rooms, with shadows; those marked `day` burn faintly by day too, where little daylight comes in.
+// Lamps that go on in the evening. Those in rooms come first; light.mjs lets them light the rooms, with shadows; those marked `day` burn faintly by day too, where little daylight comes in. Those marked `within` shine into their room only: outside they would be seen through the walls.
 const warm = [1, .62, .30], room = [1, .70, .42], white = [1, .9, .8];
 export const LAMPS = [
   // ground floor: the two rooms on the street, television, kitchen, bath, vestibule, lavatory
@@ -12,6 +12,8 @@ export const LAMPS = [
   // under the roof: hall, guest room, bedroom, kitchen, craft room, store
   { at: [-0.5, 12.0, -6.3], reach: 3.6, color: room, power: 1.5 }, { at: [-3.4, 12.0, -6.4], reach: 3.6, color: room, power: 1.5 }, { at: [-3.5, 12.0, -3.2], reach: 3.2, color: room, power: 1.3 },
   { at: [2.4, 12.0, -2.9], reach: 4.4, color: room, power: 2 }, { at: [2.8, 12.0, -6.1], reach: 4.4, color: room, power: 2.2 }, { at: [3.4, 11.5, -9.7], reach: 3, color: room, power: 0.9 },
+  // the garage: strip lights under the beams, floodlight behind the door
+  { at: [-8.72, 1.94, 3], day: 1, within: 1, reach: 4, color: white, power: 2.4 }, { at: [-8.72, 1.94, 4.8], day: 1, within: 1, reach: 4, color: white, power: 2.4 }, { at: [-7.45, 3.42, 6.95], day: 1, within: 1, reach: 4.5, color: room, power: 2 },
   // outside: gate, entrance, passage beside the garage, terrace, court, steps, summer house, aviary
   { at: [6.75, 2.35, 7.0], reach: 5, color: warm, power: 5 }, { at: [6.35, 5.7, -5.7], reach: 5.5, color: warm, power: 6 }, { at: [-6.2, 4.0, -1.5], reach: 5.5, color: warm, power: 9 }, { at: [-6.3, 4.1, 0.9], reach: 4.5, color: warm, power: 6 },
   { at: [2.5, 9.35, -11.75], reach: 7, color: warm, power: 9 }, { at: [6.5, 7.9, -11.1], reach: 5, color: warm, power: 4 }, { at: [6.4, 9.6, -18.6], reach: 5.5, color: warm, power: 5 }, { at: [10.6, 9.7, -15.2], reach: 6, color: warm, power: 10 },

@@ -3,7 +3,7 @@
 import { MAT } from '../src/contracts';
 import { TABLE } from './materials.js';
 import { CELL, PANES, ROOMS, SIZE } from '../src/light';
-import { ANNEX, HOUSE } from '../src/props/home/plan.ts';
+import { ANNEX, HOUSE, garageRoof } from '../src/props/home/plan.ts';
 
 const consts = Object.entries(MAT).map(([k, v]) => `const int ${k} = ${v};`).join('\n');
 const other = [4, 1 / 1.2, 1, 0, .48, .455, .41, .7, .6, .4];
@@ -99,7 +99,7 @@ float roomAt(vec3 p, out int r) {
     if (p.y > 9.62) d = min(d, min(4.8 - abs(p.x), max(p.z + 8.5, p.x - ${f(ANNEX + 0.15)}))); // under the roof the walls stand further in
     return saturate(d * 14.0);
   }
-  r = 1; a = p - vec3(-10.29, .9, -3.17); b = vec3(-7.09, 0, 7.97) - p; d = min(min(min(a.x, a.y), min(b.x, b.z)), min(a.z, 3.655 + (p.x + 10.32) * .2569 - p.y));
+  r = 1; a = p - vec3(-10.29, -.06, -3.17); b = vec3(-7.09, 0, 7.97) - p; d = min(min(min(a.x, a.y), min(b.x, b.z)), min(a.z, ${f(garageRoof(-10.32))} + (p.x + 10.32) * .2569 - p.y));
   return saturate(d * 14.0);
 }
 struct Bounce { vec3 c; vec3 way; };

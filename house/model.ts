@@ -5,6 +5,7 @@ import { Geo } from '../src/props/geo'
 import { Forest } from '../src/props/nature'
 import { BIRDS, PARTS, PLOT, bed, buildPart, parrot } from '../src/props/home'
 import { DOORS } from '../src/props/home/front'
+import { sectional } from '../src/props/home/parking'
 import { CELLAR, HOUSE } from '../src/props/home/plan'
 import { Plot } from '../src/props/home/kit'
 import { around } from '../src/props/hillside'
@@ -65,6 +66,9 @@ function interiors(g: Geo) {
 
 const seed = 29
 /** Builds one part per step, so that the page can draw in between. */
+/** The door of the garage, 0 shut to 1 open. */
+export function garageDoor(up: number) { const g = new Geo(2048); sectional(g, up); return g }
+
 export function* build(fine: number): Generator<Part> {
   const trees = new Trees(rng(seed + 1), fine < 0.5 ? 2 : fine < 1 ? 1.4 : 1)
   const h = untouched(fine < 0.5 ? 5 : fine < 1 ? 8 : 14)
@@ -81,6 +85,7 @@ export function* build(fine: number): Generator<Part> {
     if (PARTS[i + 1]?.place !== part.place) yield { name: part.place, around: part.place === 'around', mesh: g }
   }
   for (const [i, door] of DOORS.entries()) yield { name: door.name, around: false, mesh: doors[i] }
+  yield { name: 'garageDoor', around: false, mesh: garageDoor(0) }
   const rooms = new Geo(1 << 14); interiors(rooms)
   yield { name: 'rooms', around: false, mesh: rooms }
   const g = new Geo(1 << 20)
@@ -109,7 +114,7 @@ export function block(X: number) {
 
 /** What a click hits, and what stands in front of a pin: simple boxes. 0 = nothing with a number. */
 export const BOXES: Box[] = ([
-  [1, -10.5, 0, -3.3, -7.0, 3.6, 8.4], [2, -5.6, 2, -9.3, 5.6, 10, 0.3], [2, -6.1, 10, -9.8, 6.1, 13.5, 0.7], [2, -0.2, 6.5, -12, 5.5, 11.2, -9], [2, -1, 12, -5, 1, 14.8, -3.8],
+  [1, -10.5, 0, -3.3, -7.0, 4.5, 8.4], [2, -5.6, 2, -9.3, 5.6, 10, 0.3], [2, -6.1, 10, -9.8, 6.1, 13.5, 0.7], [2, -0.2, 6.5, -12, 5.5, 11.2, -9], [2, -1, 12, -5, 1, 14.8, -3.8],
   [3, -8.6, 8, -18.3, -4.4, 10.9, -15.3], [4, -4.8, 7.4, -21.5, 5.2, 9.45, -18.2], [4, 7.6, 7.4, -21.5, 13, 9.45, -18.2],
   [5, -4.8, 9.4, -25, 4.5, 13.9, -21.4], [6, -4.9, 11.4, -30.4, 4.7, 15.4, -24.9], [7, 0.2, 16.4, -39.5, 5.4, 20, -36.4],
   [0, 5.5, 0, 5.1, 8, 3.3, 7.8], [0, 7.9, 7, -17.8, 13, 10.8, -12.6], [0, 9.5, 0, -14, 26, 8.5, 2.4], [0, -23.4, 2, -9, -11, 7.6, -1], [0, 7.6, 11, -30.4, 14.4, 14, -22],
