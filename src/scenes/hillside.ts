@@ -156,12 +156,18 @@ export class Site extends Mason {
   }
 }
 
+/** A wall or floor: a corner of its middle plane, its two directions, length, width, thickness, openings, and the slopes it ends at. */
+export type Solid = Pick<CastOptions, 'at' | 'u' | 'v' | 'size' | 'holes' | 'trim'>
+
 /** The house nobody has touched: walls and slabs in as few faces as their openings and colours allow. */
 class Untouched extends Site {
   override breaks = false
+  /** every wall and floor once more as a plain body, from which a cut can be worked out */
+  plates: Solid[] = []
   override cast(o: CastOptions) { return this.plain(o) }
   override panel(o: PanelOptions) { return this.plain(o) }
   private plain(o: Omit<PanelOptions, 'grain' | 'edge'> & Pick<CastOptions, 'edge' | 'paint' | 'trim'>) {
+    this.plates.push(o)
     const [U, V, H] = o.size, n = cross(o.u, o.v), holes = o.holes ?? [], stuff = stuffId(o.stuff), own: Surface = { mat: STUFF[stuff].mat, tint: STUFF[stuff].tint, rand: 0.5 }
     const map = (p: P2, w: number) => mad(mad(mad(o.at, o.u, p[0]), o.v, p[1]), n, w), S = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]
     const id = this.convex(S.map(s => map([((s[0] + 1) / 2) * U, ((s[1] + 1) / 2) * V], (s[2] * H) / 2)), [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 4, 7, 3]], stuff, 0), com = this.pieces[id].com
@@ -1112,7 +1118,7 @@ export function untouched(rolls = 14) {
   assemble(b)
   const mesh = b.mesh.finish(), f = new Float32Array(mesh.vertices), u = new Uint32Array(mesh.vertices)
   for (let o = 0; o < f.length; o += 8) { const c = b.pieces[u[o + 3]].com; f[o] += c[0]; f[o + 1] += c[1]; f[o + 2] += c[2] }
-  return mesh
+  return { ...mesh, plates: b.plates }
 }
 
 /** The bit of the garage that can be blown out: blocks below the render, cream outside and white in the workshop. */

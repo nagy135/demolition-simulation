@@ -6,9 +6,9 @@ import { DOORS } from '../src/props/home/front.ts';
 import { apartmentStart, aviary, birdhouse, garage, garden, gardenHouse, groundFloorStart, rear, secondFloorStart, shop, standing, street, terrace as firstTerrace, walker, workshop } from '../src/ui/walk.ts';
 import { Engine } from './engine.js';
 import { LAMPS } from './lamps.js';
-import { BOXES, Openness, birds as flock, block, build, garageDoor } from './model.ts';
+import { CUTS, FLOORS } from './cuts.ts';
+import { BOXES, Openness, birds as flock, block, build, garageDoor, pit, section } from './model.ts';
 
-const CUT_X = 2.15, CUT_RANGE = [-9.4, 14]; // where the hill is cut open at first, and how far the cut can be dragged
 const $ = (s) => document.querySelector(s), q = new URLSearchParams(location.search);
 if (q.get('embed') === '1') document.body.classList.add('embed');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -45,8 +45,8 @@ const VIEWS = {
   plan: [[0.2, 7, -16.5], 0, 89.4, 118, 32, .63],
   cutTall: [[0, 7.4, -15.6], 58, 19, 74, 30, 1.46],
   cut: [[0, 8.4, -14.6], 62, 14, 78, 30, 1.55],
+  cutTop: [[0, 6.6, -4.6], 24, 52, 34, 34, 0.82],
 };
-const FLOORS = [['Underground', 1.9], ['Ground floor', 5.2], ['First floor', 8.2], ['Second floor', 11.1]];
 
 const AVIARY = new THREE.Vector3(0, 12.5, -23);
 let renderer;
@@ -68,7 +68,7 @@ const progress = (v) => { $('#load i').style.transform = `scaleX(${v})`; return 
   await progress(0.2);
   let n = 0;
   for (const part of build(fine)) { open.add(part.mesh); engine.add(part.mesh, part.name, part.around); await progress(0.2 + 0.06 * ++n); }
-  engine.setOpenness(open, open.sweep(), open.sweep(CUT_X));
+  engine.setOpenness(open, open.sweep(), open.sweep(CUTS.cut.at));
   await progress(0.98);
   start(engine, open);
   document.body.classList.add('ready');
@@ -86,17 +86,22 @@ function start(engine, open) {
   engine.setLamps(LAMPS);
 
   /* ----- section cut and evening ----- */
-  const st = { cut: 0, eve: 0, cutT: 0, eveT: 0 }; let clipping = false, planeX = 21, cutX = CUT_X, litX = CUT_X;
+  const st = { cut: 0, top: 0, eve: 0, cutT: 0, topT: 0, eveT: 0 };
+  /** Where the two cuts are wanted, and the planes on their way there: null while nothing is cut. */
+  const want = { cut: CUTS.cut.at, top: CUTS.top.at }, plane = { cut: null, top: null }; let lit = `cut ${want.cut}`;
+  /** The cut that is open. */
+  const way = () => (st.topT ? 'top' : st.cutT ? 'cut' : '');
   const applyState = () => {
-    const c = walk.active ? 0 : st.cut; planeX = 21 + (cutX - 21) * c; clipping = c > 0.001;
-    engine.slice(clipping, planeX); engine.earth(clipping ? block(planeX - 0.004) : null); engine.light(st.eve, c);
+    for (const k in plane) { const s = walk.active ? 0 : st[k], { off } = CUTS[k]; plane[k] = s > 0.001 ? off + (want[k] - off) * s : null; }
+    engine.slice(plane.cut, plane.top); engine.earth(plane.cut === null ? null : block(plane.cut - 0.004)); engine.earth(plane.top === null ? null : pit(plane.top), 'pit'); engine.faces(plane.top === null ? null : section(plane.top));
+    engine.light(st.eve, plane.cut === null ? 0 : st.cut, plane.top === null ? 0 : st.top);
   };
 
   /* ----- camera ----- */
   const controls = new Orbit(renderer.domElement);
   controls.limits.maxDistance = 360;
   controls.limits.maxPitch = THREE.MathUtils.degToRad(VIEWS.plan[2]);
-  controls.earth = (x, z) => clipping && x > planeX ? 0 : ground(x, z);
+  controls.earth = (x, z) => plane.cut !== null && x > plane.cut ? 0 : ground(x, z);
   controls.onChange = ({ eye, target, fov }) => {
     camera.position.fromArray(eye);
     camera.lookAt(...target);
@@ -128,8 +133,8 @@ function start(engine, open) {
       el = Math.asin((3 - t[1]) / dist) * 180 / Math.PI;
     }
     const a = az * Math.PI / 180, e = el * Math.PI / 180, asp = innerWidth / innerHeight, T = new THREE.Vector3(...t);
-    if (t === VIEWS.cut[0] || t === VIEWS.cutTall[0]) { // the whole section beside the panel, on an upright screen below it
-      const left = t === VIEWS.cut[0] ? beside() : 0, d = dist * Math.max(1, need * innerHeight / (innerWidth - left));
+    if (t === VIEWS.cut[0] || t === VIEWS.cutTall[0] || t === VIEWS.cutTop[0]) { // the whole section beside the panel, on an upright screen below it
+      const left = t === VIEWS.cutTall[0] ? 0 : beside(), d = dist * Math.max(1, need * innerHeight / (innerWidth - left));
       const aside = left / innerHeight * d * Math.tan(fov * Math.PI / 360);
       T.x -= Math.cos(a) * aside; T.z += Math.sin(a) * aside;
       return { T, a, e, d, fov };
@@ -143,7 +148,7 @@ function start(engine, open) {
     const eye = new THREE.Vector3().setFromSphericalCoords(d, Math.PI / 2 - e, a).add(T);
     controls.set({ eye: eye.toArray(), target: T.toArray(), fov: THREE.MathUtils.degToRad(fov) }, seconds);
   };
-  const cutView = () => VIEWS[innerWidth < innerHeight * 1.1 ? 'cutTall' : 'cut'];
+  const cutView = (n) => VIEWS[n === 'top' ? 'cutTop' : innerWidth < innerHeight * 1.1 ? 'cutTall' : 'cut'];
   const go = (v, ms = 850) => {
     flight = null;
     if (walk.active) { // from where the visitor stands
@@ -172,7 +177,7 @@ function start(engine, open) {
   const spin = (deg) => {
     if (!Number.isFinite(deg)) return;
     walk.leave();
-    setActive(0); mark(''); if (st.cutT) toggle('cut', false, true); st.cut = 0; st.eve = st.eveT; applyState();
+    setActive(0); mark(''); close(); st.cut = st.top = 0; st.eve = st.eveT; applyState();
     view = null; flight = null; spinning = deg; document.body.classList.add('bare'); for (const k in poles) poles[k].visible = false;
     camera.setViewOffset(innerWidth, innerHeight, 0, 0, innerWidth, innerHeight);
     const { T, d, e } = spinFit(); put({ T, d, e, a: (36 + deg) * Math.PI / 180, fov: 30 }); draw(1); wake(400);
@@ -197,7 +202,7 @@ function start(engine, open) {
       $('#hill').append(row);
     }
   }
-  FLOORS.forEach(([t, y]) => { const f = el(`<div class="floor">${t}</div>`); $('#pins').append(f); floors.push({ f, p: new THREE.Vector3(CUT_X, y, -4.6) }); });
+  FLOORS.forEach(([t, , y]) => { const f = el(`<div class="floor">${t}</div>`); $('#pins').append(f); floors.push({ f, y }); });
   const pinPos = Object.fromEntries(Object.entries(PLACES).map(([k, p]) => [k, new THREE.Vector3(...p.pin)]));
   const mark = (name) => { document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === name)); title(); };
   const title = () => { const now = $('#list button[aria-pressed=true]'), name = (now?.querySelector('span') ?? now)?.textContent ?? ''; $('#more small').textContent = name; $('#more').setAttribute('aria-label', 'Places and views' + (name && `, ${name}`)); };
@@ -208,15 +213,15 @@ function start(engine, open) {
     title();
   };
   const focus = (k) => { if (!PLACES[k]) return; setActive(k); mark(''); go([...PLACES[k].view, 34, 1.15]); };
-  const setView = (n) => { if (!Object.hasOwn(VIEWS, n) || n.startsWith('cut')) return; setActive(0); if (st.cutT) toggle('cut', false, true); mark(n); go(VIEWS[n]); };
+  const setView = (n) => { if (!Object.hasOwn(VIEWS, n) || n.startsWith('cut')) return; setActive(0); close(); mark(n); go(VIEWS[n]); };
   // Into a place and on from there on foot. Leaving the walk shows again what was seen before, Reset flies back to the start.
   let flight = null;
   const inside = (at, keyboard) => {
     if (walk.active) go(view ?? VIEWS.overview, 0);
     endSpin();
-    flight = { at, keyboard, place: active, mark: $('#panel [aria-pressed=true][data-view]')?.dataset.view ?? '', view: controls.touched === viewTouched ? view : null, cut: st.cutT, camera: structuredClone(controls.camera) };
+    flight = { at, keyboard, place: active, mark: $('#panel [aria-pressed=true][data-view]')?.dataset.view ?? '', view: controls.touched === viewTouched ? view : null, cut: way(), camera: structuredClone(controls.camera) };
     view = null;
-    if (st.cutT) toggle('cut', false, true);
+    close();
     setActive(0); mark('');
     const { eye, target, fov } = standing(at);
     controls.set({ eye, target, fov }, 2.4);
@@ -227,21 +232,27 @@ function start(engine, open) {
     const { at, view: before, cut, camera: from, keyboard, place, mark: marked } = flight; flight = null;
     controls.set(from, 0, true);
     view = before; viewTouched = controls.touched;
-    if (cut) toggle('cut', true, true);
+    if (cut) toggle(cut, true, true);
     setActive(place); mark(marked);
     walk.enter(at);
     if (keyboard) $('#labels').focus();
   };
   function toggle(n, on, quiet) {
-    if (n === 'cut') { st.cutT = +on; document.body.classList.toggle('cut', on); if (!quiet) { if (on) moveCut(CUT_X); setActive(0); mark(on ? '' : 'overview'); go(on ? cutView() : VIEWS.overview); } }
-    else { st.eveT = +on; document.body.classList.toggle('evening', on); }
+    if (n === 'evening') { st.eveT = +on; document.body.classList.toggle('evening', on); }
+    else {
+      if (on) close(); // one cut at a time
+      st[n + 'T'] = +on; document.body.classList.toggle(n, on); if (on) describe();
+      if (!quiet) { if (on) moveCut(CUTS[n].at); setActive(0); mark(on ? '' : 'overview'); go(on ? cutView(n) : VIEWS.overview); }
+    }
     $(`[data-t=${n}]`).setAttribute('aria-pressed', on); title();
-    if (calm) { st.cut = st.cutT; st.eve = st.eveT; applyState(); } wake();
+    if (calm) { st.cut = st.cutT; st.top = st.topT; st.eve = st.eveT; applyState(); } wake();
   }
+  /** Puts back what is cut away, without moving the camera. */
+  function close() { const n = way(); if (n) toggle(n, false, true); }
   $('[data-t=evening]').onclick = () => toggle('evening', !st.eveT);
   const unfold = (on) => {
     document.body.classList.toggle('menu', on); $('#more').setAttribute('aria-expanded', on);
-    if (view === VIEWS.cut && controls.touched === viewTouched && !walk.active) put(pose(view), 0.45); // the section takes the room there is
+    if ((view === VIEWS.cut || view === VIEWS.cutTop) && controls.touched === viewTouched && !walk.active) put(pose(view), 0.45); // the section takes the room there is
     wake();
   };
   tight.onchange = () => unfold(!tight.matches);
@@ -269,20 +280,21 @@ function start(engine, open) {
 
   /* ----- the handle that moves the cut ----- */
   const grip = $('#grip'), foot = new THREE.Vector3(), ahead = new THREE.Vector3(); let pulled = null, cutDirty = false;
-  const moveCut = (x) => {
-    cutX = THREE.MathUtils.clamp(x, ...CUT_RANGE); cutDirty = true;
-    grip.setAttribute('aria-valuenow', cutX.toFixed(1)); grip.setAttribute('aria-valuetext', `${(cutX - CUT_RANGE[0]).toFixed(1)} metres from the left edge`);
-    wake();
+  /** The floor that lies open below the cut from above. */
+  const storey = () => (want.top < CUTS.top.to ? FLOORS.findLast(([, y]) => y < want.top) : undefined)?.[0];
+  const describe = () => {
+    const n = way() || 'cut', { from, to } = CUTS[n], top = n === 'top';
+    for (const [k, v] of Object.entries({ label: top ? 'Height of the cut' : 'Position of the cross-section', orientation: top ? 'vertical' : 'horizontal', valuemin: from.toFixed(1), valuemax: to.toFixed(1), valuenow: want[n].toFixed(1), valuetext: top ? storey() ?? 'Whole house' : `${(want.cut - from).toFixed(1)} metres from the left edge` })) grip.setAttribute('aria-' + k, v);
   };
-  grip.setAttribute('aria-valuemin', CUT_RANGE[0]); grip.setAttribute('aria-valuemax', CUT_RANGE[1]);
+  const moveCut = (to) => { const n = way() || 'cut'; want[n] = THREE.MathUtils.clamp(to, CUTS[n].from, CUTS[n].to); cutDirty = true; describe(); wake(); };
   const onScreen = (p) => { p.project(camera); p.x = (p.x + 1) / 2 * innerWidth; p.y = (1 - p.y) / 2 * innerHeight; return p; };
-  /** Where the handle is, on the bare earth of the section, and the way of one metre from there in pixels. */
-  const alongCut = () => { onScreen(foot.set(planeX, 5.5, -25)); onScreen(ahead.set(planeX + 0.5, 5.5, -25)); return [(ahead.x - foot.x) * 2, (ahead.y - foot.y) * 2]; };
+  /** Where the handle is, on the bare earth of the section or beside the house, and the way of one metre from there in pixels. */
+  const alongCut = () => { if (way() === 'top') { const y = plane.top ?? want.top; foot.set(-6.9, y, 0.4); ahead.set(-6.9, y + 0.5, 0.4); } else { const x = plane.cut ?? want.cut; foot.set(x, 5.5, -25); ahead.set(x + 0.5, 5.5, -25); } onScreen(foot); onScreen(ahead); return [(ahead.x - foot.x) * 2, (ahead.y - foot.y) * 2]; };
   const placeGrip = () => {
-    const [x, y] = alongCut(), side = beside(), panel = $('#panel').getBoundingClientRect(), shown = panel.height > 0;
+    const [x, y] = alongCut(), side = beside(), wide = way() === 'top' ? 44 : 84, panel = $('#panel').getBoundingClientRect(), shown = panel.height > 0;
     const top = shown && !side && !sheet.matches ? panel.bottom + 46 : 110, low = shown && sheet.matches ? panel.top - 68 : innerHeight - 74;
     const clampTo = (a, lo, hi) => Math.min(Math.max(a, lo), Math.max(lo, hi));
-    grip.style.transform = `translate(${clampTo(foot.x, side + 84, innerWidth - 84).toFixed(1)}px,${clampTo(foot.y, top, low).toFixed(1)}px)`;
+    grip.style.transform = `translate(${clampTo(foot.x, side + wide, innerWidth - wide).toFixed(1)}px,${clampTo(foot.y, top, low).toFixed(1)}px)`;
     grip.firstChild.style.transform = `rotate(${(Math.atan2(y, x) * 180 / Math.PI).toFixed(1)}deg)`;
   };
   grip.onpointerdown = (e) => { if (e.button !== 0 || pulled) return; grip.setPointerCapture(e.pointerId); pulled = { id: e.pointerId, x: e.clientX, y: e.clientY }; };
@@ -290,18 +302,18 @@ function start(engine, open) {
     if (e.pointerId !== pulled?.id) return;
     const [x, y] = alongCut(), long = Math.hypot(x, y) || 1, by = ((e.clientX - pulled.x) * x + (e.clientY - pulled.y) * y) / long;
     pulled.x = e.clientX; pulled.y = e.clientY;
-    if (by) { grip.classList.add('used'); moveCut(cutX + by / Math.max(long, 6)); } // seen from the front a metre is next to nothing
+    if (by) { grip.classList.add('used'); moveCut(want[way() || 'cut'] + by / Math.max(long, 6)); } // seen from the front a metre is next to nothing
   };
   grip.onpointerup = grip.onpointercancel = grip.onlostpointercapture = (e) => { if (e.pointerId === pulled?.id) { pulled = null; wake(); } };
   grip.onkeydown = (e) => {
-    const to = { ArrowLeft: cutX - 0.5, ArrowDown: cutX - 0.5, ArrowRight: cutX + 0.5, ArrowUp: cutX + 0.5, PageDown: cutX - 3, PageUp: cutX + 3, Home: CUT_RANGE[0], End: CUT_RANGE[1] }[e.key];
+    const { step, from, to: end } = CUTS[way() || 'cut'], now = want[way() || 'cut'], to = { ArrowLeft: now - step, ArrowDown: now - step, ArrowRight: now + step, ArrowUp: now + step, PageDown: now - 6 * step, PageUp: now + 6 * step, Home: from, End: end }[e.key];
     if (to === undefined || e.metaKey || e.ctrlKey || e.altKey) return;
     e.preventDefault(); grip.classList.add('used'); moveCut(to);
   };
 
   /* ----- click the buildings themselves ----- */
   const ray = new THREE.Raycaster(), slab = new THREE.Box3(), at = new THREE.Vector3();
-  const reach = (b, far = Infinity) => { slab.min.set(...b.lo); slab.max.set(...b.hi); if (clipping) { if (slab.min.x >= planeX) return Infinity; slab.max.x = Math.min(slab.max.x, planeX); } const p = ray.ray.intersectBox(slab, at); const d = p ? p.distanceTo(ray.ray.origin) : Infinity; return d < far ? d : Infinity; };
+  const reach = (b, far = Infinity) => { slab.min.set(...b.lo); slab.max.set(...b.hi); if (plane.cut !== null) { if (slab.min.x >= plane.cut) return Infinity; slab.max.x = Math.min(slab.max.x, plane.cut); } if (plane.top !== null && b.place === 2) { if (slab.min.y >= plane.top) return Infinity; slab.max.y = Math.min(slab.max.y, plane.top); } const p = ray.ray.intersectBox(slab, at); const d = p ? p.distanceTo(ray.ray.origin) : Infinity; return d < far ? d : Infinity; };
   const hit = (e) => {
     ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
     let best = Infinity, place = 0; for (const b of BOXES) { const d = reach(b); if (d < best) { best = d; place = b.place; } } return place;
@@ -310,7 +322,7 @@ function start(engine, open) {
   const lift = new Lift(), leaf = scene.getObjectByName('garageDoor');
   const onDoor = (e) => {
     ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
-    const o = ray.ray.origin, d = aimed(o.toArray(), ray.ray.direction.toArray(), lift.up); if (d === Infinity || (clipping && o.x + ray.ray.direction.x * d > planeX)) return false;
+    const o = ray.ray.origin, d = aimed(o.toArray(), ray.ray.direction.toArray(), lift.up); if (d === Infinity || (plane.cut !== null && o.x + ray.ray.direction.x * d > plane.cut)) return false;
     return inGarage(o.x, o.y, o.z) || BOXES.every((b) => b.place === 1 || reach(b, d) === Infinity);
   };
   const toggleDoor = () => { lift.toggle(); wake(); };
@@ -348,7 +360,7 @@ function start(engine, open) {
   // One button: at the start it shows the places, from anywhere else it leads back there, where they are shown already.
   let home = null;
   const atStart = () => {
-    if (walk.active || flight || spinning !== null || st.cutT) return false;
+    if (walk.active || flight || spinning !== null || way()) return false;
     if (view === VIEWS.overview && controls.touched === viewTouched) return true;
     const { T, a, e, d } = pose(VIEWS.overview), { eye, target } = controls.camera;
     return T.distanceTo(v.set(...target)) < 1.5 && v.setFromSphericalCoords(d, Math.PI / 2 - e, a).add(T).distanceTo(at.set(...eye)) < 1.5;
@@ -365,7 +377,7 @@ function start(engine, open) {
   $('#labels').onclick = () => {
     if (atStart()) { const on = !document.body.classList.contains('labels'); showLabels(on); if (tight.matches) unfold(on); return; }
     const far = walk.active || flight;
-    setActive(0); if (st.cutT) toggle('cut', false, true); mark('overview'); go(VIEWS.overview, far ? 2200 : 1100);
+    setActive(0); close(); mark('overview'); go(VIEWS.overview, far ? 2200 : 1100);
     if (tight.matches) unfold(false);
     showLabels(true);
   };
@@ -397,7 +409,7 @@ function start(engine, open) {
     }
     engine.shadowDirty = true;
     for (const k in poles) poles[k].visible = !on && document.body.classList.contains('labels');
-    if (st.cut || clipping) applyState();
+    if (st.cut || st.top) applyState();
   }, controls.onChange, { tap: (clientX, clientY) => { if (onDoor({ clientX, clientY })) toggleDoor(); }, bars: (x, z, to) => !lift.passable && barred(x, z, to) });
   $('.tools').prepend(walk.button);
 
@@ -433,9 +445,10 @@ function start(engine, open) {
     const gap = t - lastDraw; lastDraw = t;
     if (!idle && gap < 200) { slow += (gap - slow) * 0.12; if (slow > 26 && quick > best * 0.4) { most = quick * 0.94; quick = Math.max(best * 0.4, quick * 0.86); slow = 18; } else if (slow < 18.5 && quick < most) quick = Math.min(most, quick * 1.004); }
     const step = (k, sp) => { if (st[k] !== st[k + 'T']) { const df = st[k + 'T'] - st[k], s = dt * sp; st[k] = Math.abs(df) <= s ? st[k + 'T'] : st[k] + Math.sign(df) * s; applyState(); wake(); } };
-    if (cutDirty) { cutDirty = false; if (clipping) applyState(); }
-    else if (cutX !== litX && !pulled && st.cutT) { engine.relight(open.sweep(litX = cutX)); wake(); } // the rooms opened now get their daylight
-    step('cut', 0.0009); step('eve', 0.0013);
+    const n = way(), at = n && `${n} ${want[n]}`;
+    if (cutDirty) { cutDirty = false; if (st.cut || st.top) applyState(); }
+    else if (n && at !== lit && !pulled) { lit = at; engine.relight(n === 'top' ? open.sweep(undefined, want.top) : open.sweep(want.cut)); wake(); } // the rooms opened now get their daylight
+    step('cut', 0.0009); step('top', 0.0009); step('eve', 0.0013);
     if (!calm) for (const b of birds) {
       const s = t * 0.001 * b.sp + b.ph, w = b.wings;
       if (b.fly) { const f = (s * 0.8) % 6.283; b.o.position.set(b.x + Math.cos(f) * 0.3, b.y - 0.45 + Math.sin(f * 2) * 0.18, b.z + 0.2 + Math.sin(f) * 0.5); b.o.rotation.y = -f; const q = Math.sin(t * 0.03) * 0.9; w[0].rotation.z = -0.9 - q; w[1].rotation.z = 0.9 + q; }
@@ -444,23 +457,27 @@ function start(engine, open) {
     sharp = idle; if (draw(idle ? best : quick)) wake(100);
     if (walk.active) return;
     for (const k in pins) { // a pin keeps to what the cut has left of its building
-      const x = clipping ? Math.min(0, planeX - 0.3 - anchors[k].x) : 0, gone = clipping && planeX < LEFTMOST[k] + 0.5;
+      const X = plane.cut ?? Infinity, x = Math.min(0, X - 0.3 - anchors[k].x), gone = X < LEFTMOST[k] + 0.5 || (+k === 2 && plane.top !== null);
       poles[k].position.x = x; poles[k].visible = !gone && document.body.classList.contains('labels'); pins[k].style.display = gone ? 'none' : '';
       place(pins[k], spot.copy(pinPos[k]).setX(pinPos[k].x + x), '-50%', '-36px');
     }
     if (document.body.classList.contains('labels') && t - occT > 220) { occT = t; for (const k in pins) { v.copy(anchors[k]).setX(anchors[k].x + poles[k].position.x).sub(camera.position); const d = v.length(); ray.set(camera.position, v.normalize()); const h = BOXES.some((b) => reach(b, d - 0.6) < Infinity); pins[k].classList.toggle('behind', h); } }
-    if (st.cutT) { const open = Math.abs(planeX) < 5.2; floors.forEach(({ f, p }) => { f.style.display = open ? '' : 'none'; p.x = planeX; place(f, p, '-50%', '-50%'); }); placeGrip(); }
+    if (n) { // in the section every floor has its name, from above the one that lies open
+      const x = plane.cut ?? want.cut, now = storey();
+      for (const { f, y } of floors) { f.style.display = (n === 'top' ? f.textContent === now : Math.abs(x) < 5.2) ? '' : 'none'; place(f, n === 'top' ? spot.set(0, plane.top ?? want.top, 0.2) : spot.set(x, y, -4.6), '-50%', '-50%'); }
+      placeGrip();
+    }
   };
   unfold(!tight.matches); applyState(); resize();
   const s0 = q.get('spin');
   const v0 = q.get('view'), f0 = +q.get('focus');
-  if (q.has('cutaway')) { toggle('cut', true); go(cutView(), 0); }
+  if (q.has('cutaway')) { const n = q.get('cutaway') === 'top' ? 'top' : 'cut'; toggle(n, true); go(cutView(n), 0); }
   else if (s0 !== null) spin(+s0);
   else if (PLACES[f0]) { focus(f0); go(view, 0); }
   else if (v0 && VIEWS[v0]) { setView(v0); go(view, 0); }
   else { mark('overview'); go(VIEWS.overview, 0); }
   if (q.has('evening')) toggle('evening', true);
   requestAnimationFrame(frame);
-  window.__model = { spin, engine, renderer, camera, controls, scene, st, fine, card, idle: () => performance.now() > awake && st.cut === st.cutT && st.eve === st.eveT && sharp, put: (eye, target, fov = 50) => { flight = null; walk.leave(); endSpin(); view = null; controls.set({ eye, target, fov: THREE.MathUtils.degToRad(fov) }); }, get ratio() { return ratio; }, get slow() { return slow; }, walk, inside, focus, setView, lift };
+  window.__model = { spin, engine, renderer, camera, controls, scene, st, fine, card, idle: () => performance.now() > awake && st.cut === st.cutT && st.top === st.topT && st.eve === st.eveT && sharp, put: (eye, target, fov = 50) => { flight = null; walk.leave(); endSpin(); view = null; controls.set({ eye, target, fov: THREE.MathUtils.degToRad(fov) }); }, get ratio() { return ratio; }, get slow() { return slow; }, walk, inside, focus, setView, lift };
 
 }

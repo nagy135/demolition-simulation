@@ -1,15 +1,17 @@
 // Everything the page shows, built from the same parts as the "Orange House" scene of the demolition project.
 import { F, MAT, paint } from '../src/props/geo'
-import { rng } from '../src/math'
+import { cross, rng } from '../src/math'
 import { Geo } from '../src/props/geo'
 import { Forest } from '../src/props/nature'
 import { BIRDS, PARTS, PLOT, bed, buildPart, parrot } from '../src/props/home'
 import { DOORS } from '../src/props/home/front'
 import { sectional } from '../src/props/home/parking'
-import { CELLAR, HOUSE } from '../src/props/home/plan'
-import { Plot } from '../src/props/home/kit'
+import { CELLAR, COURT, HOUSE } from '../src/props/home/plan'
+import { Plot, type P2 } from '../src/props/home/kit'
+import { ABOVE } from './cuts'
 import { around } from '../src/props/hillside'
-import { untouched } from '../src/scenes/hillside'
+import { keep } from '../src/build/mason'
+import { untouched, type Solid } from '../src/scenes/hillside'
 
 type Vec3 = [number, number, number]
 export interface Mesh { f: Float32Array; u: Uint32Array; idx: Uint32Array; nv: number; ni: number }
@@ -65,6 +67,7 @@ function interiors(g: Geo) {
 }
 
 const seed = 29
+let plates: Solid[] = []
 /** Builds one part per step, so that the page can draw in between. */
 /** The door of the garage, 0 shut to 1 open. */
 export function garageDoor(up: number) { const g = new Geo(2048); sectional(g, up); return g }
@@ -72,6 +75,7 @@ export function garageDoor(up: number) { const g = new Geo(2048); sectional(g, u
 export function* build(fine: number): Generator<Part> {
   const trees = new Trees(rng(seed + 1), fine < 0.5 ? 2 : fine < 1 ? 1.4 : 1)
   const h = untouched(fine < 0.5 ? 5 : fine < 1 ? 8 : 14)
+  plates = h.plates
   yield { name: 'house', around: false, mesh: { f: new Float32Array(h.vertices), u: new Uint32Array(h.vertices), idx: h.indices, nv: h.vertices.byteLength / 32, ni: h.indices.length } }
   const groups = new Map<string, Geo>()
   const doors = DOORS.map(() => new Geo(512))
@@ -109,6 +113,55 @@ export function block(X: number) {
     for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) { const a = from + i * 3 + k; idx.push(a, a + 1, a + 3, a + 3, a + 1, a + 4) }
   }
   face(520, t => [x1, z0 + (z1 - z0) * t], [1, 0, 0]); face(60, t => [x0 + (x1 - x0) * t, z0], [0, 0, 1]); face(60, t => [x1 + (x0 - x1) * t, z1], [0, 0, -1]); face(160, t => [x0, z1 + (z0 - z1) * t], [-1, 0, 0])
+  return { pos, nor, top, idx }
+}
+
+/** The faces a cut from above leaves of the walls and floors of the house at height y. */
+export function section(y: number) {
+  const pos: number[] = [], nor: number[] = [], surface: number[] = [], idx: number[] = []
+  const lay = (mat: number, p: Vec3[]) => {
+    const o = pos.length / 3, mid = [0, 2].map(k => p.reduce((s, q) => s + q[k], 0) / p.length), up = p.reduce((s, q, i) => { const r = p[(i + 1) % p.length]; return s + q[2] * r[0] - r[2] * q[0] }, 0) > 0
+    if (!ABOVE.some(([v, x0, z0, x1, z1]) => y > v && mid[0] > x0 && mid[1] > z0 && mid[0] < x1 && mid[1] < z1)) return
+    for (const q of p) { pos.push(q[0], y - 0.002, q[2]); nor.push(0, 1, 0); surface.push(mat / 255, 0, 1, 0.5) }
+    for (let i = 2; i < p.length; i++) idx.push(o, ...(up ? [o + i - 1, o + i] : [o + i, o + i - 1]))
+  }
+  for (const { at, u, v, size: [U, V, H], holes = [], trim = [] } of plates) {
+    const n = cross(u, v), lines = (L: number, l: number[]) => [0, ...l.filter(x => x > 1e-3 && x < L - 1e-3), L].sort((a, b) => a - b), put = (a: number, b: number, w: number): Vec3 => [0, 1, 2].map(k => at[k] + u[k] * a + v[k] * b + n[k] * w) as Vec3
+    const open = (a: number, b: number) => holes.some(h => a > h[0] && a < h[2] && b > h[1] && b < h[3]), us = lines(U, holes.flatMap(h => [h[0], h[2]]))
+    if (Math.abs(v[1]) > 0.999) { // a wall: what stands between its openings at this height
+      const b = (y - at[1]) / v[1]; if (b <= 0 || b >= V) continue
+      for (let i = 0; i + 1 < us.length; i++) {
+        if (us[i + 1] - us[i] < 1e-3 || open((us[i] + us[i + 1]) / 2, b)) continue
+        let q: P2[] = [[us[i], b], [us[i + 1], b], [us[i + 1], b + 1e-4], [us[i], b + 1e-4]]
+        for (const t of trim) q = keep(q, t[0], t[1], t[2], t[3])
+        if (q.length > 2) { const a = q.map(p => p[0]), lo = Math.min(...a) - 0.004, hi = Math.max(...a) + 0.004; /* so that no seam is left between two walls */ lay(MAT.BRICKWORK, [put(lo, b, -H / 2), put(hi, b, -H / 2), put(hi, b, H / 2), put(lo, b, H / 2)]) }
+      }
+    } else if (Math.abs(n[1]) > 0.999 && Math.abs(y - at[1]) < H / 2) { // a floor
+      const vs = lines(V, holes.flatMap(h => [h[1], h[3]]))
+      for (let j = 0; j + 1 < vs.length; j++) for (let i = 0; i + 1 < us.length; i++) if (!open((us[i] + us[i + 1]) / 2, (vs[j] + vs[j + 1]) / 2)) lay(MAT.CONCRETE, [put(us[i], vs[j], 0), put(us[i + 1], vs[j], 0), put(us[i + 1], vs[j + 1], 0), put(us[i], vs[j + 1], 0)])
+    }
+  }
+  return { pos, nor, surface, idx }
+}
+
+/** The soil around the house where the cut from above goes below the ground: the sides of the pit the house stands in, a strip
+ *  at the height of the cut up to its walls, and the ground below the wing, which has no cellar. */
+export function pit(y: number) {
+  const pos: number[] = [], nor: number[] = [], top: number[] = [], idx: number[] = [], [, x0, z0, x1, z1] = ABOVE[0], [, a, b] = ABOVE[1], low = Math.min(y, COURT - 0.2) - 0.004
+  const corners: P2[] = [[x0, z1], [x0, z0], [a, z0], [a, b], [x1, b], [x1, z1]], base = CELLAR - 0.3
+  const put = (x: number, v: number, z: number, n: number[], t: number) => { pos.push(x, v, z); nor.push(...n); top.push(t) }
+  corners.forEach((p, k) => {
+    const q = corners[(k + 1) % corners.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], n = Math.ceil(l / 0.1), from = pos.length / 3, side = [-u[1], 0, u[0]]
+    for (let i = 0; i <= n; i++) {
+      const x = p[0] + (u[0] * l * i) / n, z = p[1] + (u[1] * l * i) / n, h = Math.max(base, bed(x + u[1] * 0.1, z - u[0] * 0.1) - 0.03), s = Math.min(h, y - 0.004)
+      put(x, h, z, side, 1); put(x, Math.max(base, h - 0.6), z, side, 0); put(x, base, z, side, 0)
+      put(x, s, z, [0, 1, 0], 0); put(x + side[0] * 0.18, s, z + side[2] * 0.18, [0, 1, 0], 0)
+    }
+    for (let i = 0; i < n; i++) for (const k of [0, 1, 3]) { const o = from + i * 5 + k; idx.push(o, o + 1, o + 5, o + 5, o + 1, o + 6) }
+  })
+  const o = pos.length / 3
+  for (const [x, z] of [[a, b], [a, HOUSE.rear], [x1, HOUSE.rear], [x1, b]]) put(x, low, z, [0, 1, 0], 0)
+  idx.push(o, o + 1, o + 2, o, o + 2, o + 3)
   return { pos, nor, top, idx }
 }
 
@@ -155,10 +208,15 @@ export class Openness {
       }
     }
   }
-  /** rgba8: where the light comes from, and how much of it there is, when everything right of x = `cut` is taken away */
-  sweep(cut = Infinity): Uint8Array {
+  /** rgba8: where the light comes from, and how much of it there is, when everything right of x = `cut` is taken away, and of the house what
+   *  lies above `top` */
+  sweep(cut = Infinity, top = Infinity): Uint8Array {
     const [nx, ny, nz] = this.n, count = this.whole, left = Array.from({ length: nx }, (_, x) => Math.min(1, Math.max(0, (cut - this.lo[0]) / this.cell - x))), out = new Uint8Array(nx * ny * nz * 4), D = DIRECTIONS.length
-    const pass = new Float32Array(nx * ny * nz); for (let i = 0; i < pass.length; i++) pass[i] = Math.exp((-1.7 * count[i] * left[i % nx] * AREA) / (this.cell * this.cell))
+    const pass = new Float32Array(nx * ny * nz); const over = (x: number, y: number, z: number) => ABOVE.some(([v, x0, z0, x1, z1]) => y > v && x > x0 && z > z0 && x < x1 && z < z1)
+    for (let y = 0, i = 0; y < ny; y++) for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++, i++) {
+      const [X, Y, Z] = [x, y, z].map((v, k) => this.lo[k] + (v + 0.5) * this.cell), low = Y + this.cell / 2 > top && over(X, Y, Z) ? Math.max(0, (top - Y) / this.cell + 0.5) : 1
+      pass[i] = Math.exp((-1.7 * count[i] * left[x] * low * AREA) / (this.cell * this.cell))
+    }
     const through = (x: number, y: number, z: number) => (x < 0 || z < 0 || x >= nx || z >= nz ? 1 : pass[(y * nz + z) * nx + x])
     let up = new Float32Array(nx * nz * D).fill(1), now = new Float32Array(nx * nz * D)
     for (let y = ny - 1; y >= 0; y--) {

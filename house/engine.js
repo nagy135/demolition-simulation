@@ -82,13 +82,13 @@ export class Engine {
       envDay: u(day.env), envEve: u(eve.env), baseDay: u(day.base), baseEve: u(eve.base), detailDay: u(maps.detailDay), detailEve: u(maps.detailEve), colors: u(maps.colors), normals: u(maps.normals), noise: u(noiseVolume()),
       openness: u(one), opennessCut: u(one), openLo: u(v3()), openDims: u(v3(1, 1, 1)), openCell: u(1), shadowMap: u(depth), shadowMatrix: u(new THREE.Matrix4()), shadowTexel: u(0.02),
       shDay: u(A.day.sh.map((s) => v3(...s))), shEve: u(A.evening.sh.map((s) => v3(...s))), eve: u(0), turnDay: u(0), turnEve: u(-1.33), haze: u(1 / 2600), gain: u(1), exposure: u(new THREE.Vector2(EXPOSURE, EXPOSURE * 0.36)),
-      eye: u(v3()), sunDir: u(v3(0, 1, 0)), sunColor: u(v3(1, 1, 1)), size: u(new THREE.Vector2(1, 1)), cut: u(0), cutX: u(1e4), grow: u(0), lamps: u(0),
+      eye: u(v3()), sunDir: u(v3(0, 1, 0)), sunColor: u(v3(1, 1, 1)), size: u(new THREE.Vector2(1, 1)), cut: u(0), cutX: u(1e4), cutY: u(1e4), plain: u(0), grow: u(0), lamps: u(0),
       lampAt: u(Array.from({ length: LAMPS }, () => new THREE.Vector4())), lampColor: u(Array.from({ length: LAMPS }, () => v3())), unproject: u(new THREE.Matrix4()), rows: u(A.day.rows), bounceColor: u(maps.bounce.color), bounceWay: u(maps.bounce.way), glassMap: u(null), glassMatrix: u(new THREE.Matrix4()), glassAt: u(new THREE.Vector4()), glassTall: u(v3()), paneAt: u(PANES.map((p) => new THREE.Vector4(p.axis, p.at, p.a, p.e))), paneTall: u(PANES.map((p) => v3(p.y0, p.y1, p.floor))), paneRoom: u(PANES.map((p) => new THREE.Vector4(...p.room))), groundColor: u(v3(0.2, 0.185, 0.16)),
     };
     const fragment = FRAGMENT(A.means), make = (defines, o = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.uniforms, vertexShader: VERTEX, fragmentShader: fragment, defines: { LAMPS, PANES: PANES.length, TAPS: lite ? 6 : 12, ...(lite ? { LITE: 1 } : {}), ...defines }, ...o });
     const pane = { side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
-    this.materials = { earth: make({ EARTH: 1 }), solid: make({ THIN: 1 }, { side: THREE.DoubleSide }), thin: make({ THIN: 1 }, { side: THREE.DoubleSide }), pane: make({ PANE: 1, THIN: 1 }, pane), solidCut: make({ CUT: 1 }), thinCut: make({ CUT: 1, THIN: 1 }, { side: THREE.DoubleSide }), paneCut: make({ CUT: 1, PANE: 1, THIN: 1 }, pane), cap: make({ CUT: 1, CAP: 1 }, { side: THREE.BackSide }) };
-    this.depthMaterial = new THREE.ShaderMaterial({ vertexShader: DEPTH_VERTEX, fragmentShader: DEPTH_FRAGMENT, uniforms: { cutX: this.uniforms.cutX }, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 });
+    this.materials = { earth: make({ EARTH: 1 }), solid: make({ THIN: 1 }, { side: THREE.DoubleSide }), thin: make({ THIN: 1 }, { side: THREE.DoubleSide }), pane: make({ PANE: 1, THIN: 1 }, pane), solidCut: make({ CUT: 1 }), thinCut: make({ CUT: 1, THIN: 1 }, { side: THREE.DoubleSide }), paneCut: make({ CUT: 1, PANE: 1, THIN: 1 }, pane), cap: make({ CUT: 1, CAP: 1 }, { side: THREE.BackSide }), face: make({ CAP: 1 }) };
+    this.depthMaterial = new THREE.ShaderMaterial({ vertexShader: DEPTH_VERTEX, fragmentShader: DEPTH_FRAGMENT, uniforms: { cutX: this.uniforms.cutX, cutY: this.uniforms.cutY }, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 });
     const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.sky = new THREE.Mesh(tri, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.uniforms, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT(A.means), depthWrite: false }));
     this.sky.frustumCulled = false; this.sky.renderOrder = 5; this.scene.add(this.sky);
@@ -162,25 +162,33 @@ export class Engine {
   /** the same for another place of the cut */
   relight(cut) { const t = this.uniforms.opennessCut.value; t.image.data = cut; t.needsUpdate = true; }
   setLamps(all) { const list = all.filter((l) => !l.within); list.slice(0, LAMPS).forEach((l, i) => { this.uniforms.lampAt.value[i].set(...l.at, l.reach); this.uniforms.lampColor.value[i].set(...l.color).multiplyScalar(l.power); }); this.uniforms.lamps.value = Math.min(LAMPS, list.length); }
-  /** evening 0..1, cut 0..1: when the right side is taken away the sun comes round to light the opened rooms */
-  light(eve, cut) {
+  /** evening 0..1, cut 0..1: when the right side is taken away the sun comes round to light the opened rooms; top 0..1: when the house is opened from above */
+  light(eve, cut, top = 0) {
     const u = this.uniforms, [x, y, z] = A.day.sun, az = Math.atan2(x, z), want = ((30 + 34 * cut) * Math.PI) / 180, h = Math.hypot(x, z), low = 1 - 0.18 * cut;
     u.turnDay.value = az - want; u.sunDir.value.set(Math.sin(want) * h, y * low, Math.cos(want) * h).normalize(); u.sunColor.value.set(...A.day.sunColor).multiplyScalar(EXPOSURE * (1 - eve) ** 2);
-    u.eve.value = eve; u.grow.value = eve * eve; u.cut.value = cut; u.rows.value = A.day.rows; this.shadowDirty = true;
+    u.eve.value = eve; u.grow.value = eve * eve; u.cut.value = Math.max(cut, top); u.plain.value = cut; u.rows.value = A.day.rows; this.shadowDirty = true;
   }
-  /** what is left of the plane x is drawn */
-  slice(on, x) {
-    this.uniforms.cutX.value = on ? x : 1e4;
-    if (on === this.cutting) return; this.cutting = on;
-    for (const p of this.parts) { if (p.around) p.group.visible = !on; for (const m of p.group.children) { if (m.userData.cap) m.visible = on; else if (m.userData.key) m.material = this.materials[m.userData.key + (on ? 'Cut' : '')]; } }
+  /** what is left of the plane x is drawn, and of the house what is below y; null where nothing is cut */
+  slice(x, y) {
+    this.uniforms.cutX.value = x ?? 1e4; this.uniforms.cutY.value = y ?? 1e4;
+    for (const p of this.parts) if (p.around) p.group.visible = x === null;
+    const on = x !== null || y !== null, how = `${x !== null} ${y !== null}`; if (how === this.how) return; this.how = how; this.cutting = on;
+    for (const p of this.parts) { if (p.around) continue; for (const m of p.group.children) { if (m.userData.cap) m.visible = x !== null || (on && p.name === 'house'); else if (m.userData.key) m.material = this.materials[m.userData.key + (on ? 'Cut' : '')]; } }
   }
-  /** the hill below the cut, as a block: `b` gives its corners */
-  earth(b) {
-    if (!this.hill) { const g = new THREE.BufferGeometry(); this.hill = new THREE.Mesh(g, this.materials.earth); this.hill.frustumCulled = false; this.scene.add(this.hill); }
-    this.hill.visible = !!b; if (!b) return;
-    const g = this.hill.geometry, set = (k, a, n) => { const old = g.getAttribute(k); if (old && old.array.length === a.length) { old.array.set(a); old.needsUpdate = true; } else g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), n)); };
+  /** the hill below the cut, as a block, or the pit the house stands in: `b` gives the corners */
+  earth(b, name = 'hill') {
+    if (!this[name]) { const g = new THREE.BufferGeometry(); this[name] = new THREE.Mesh(g, this.materials.earth); this[name].frustumCulled = false; this.scene.add(this[name]); }
+    this[name].visible = !!b; if (!b) return;
+    const g = this[name].geometry, set = (k, a, n) => { const old = g.getAttribute(k); if (old && old.array.length === a.length) { old.array.set(a); old.needsUpdate = true; } else g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), n)); };
     set('position', b.pos, 3); set('normal', b.nor, 3);
     if (!g.index) { set('tint', new Array(b.pos.length).fill(1), 3); const s = new Float32Array(b.top.length * 4); b.top.forEach((t, i) => { s[i * 4 + 2] = t; }); g.setAttribute('surface', new THREE.BufferAttribute(s, 4)); g.setIndex(b.idx); }
+  }
+  /** the faces the cut from above leaves of walls and floors */
+  faces(b) {
+    if (!this.cutFaces) { this.cutFaces = new THREE.Mesh(new THREE.BufferGeometry(), this.materials.face); this.cutFaces.frustumCulled = false; this.scene.add(this.cutFaces); }
+    const m = this.cutFaces; m.visible = !!b; if (!b) return;
+    m.geometry.dispose(); const g = (m.geometry = new THREE.BufferGeometry()), set = (k, a, n) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), n));
+    set('position', b.pos, 3); set('normal', b.nor, 3); set('surface', b.surface, 4); set('tint', new Array(b.pos.length).fill(1), 3); g.setIndex(b.idx);
   }
   shadows() {
     const c = this.sunCamera, d = this.uniforms.sunDir.value, mid = new THREE.Vector3(1, 4, -17), r = 39;

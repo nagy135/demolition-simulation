@@ -40,7 +40,7 @@ body:not(.full) .plate div{display:none}
 .panel .head{position:relative;flex:none;min-height:42px;padding:0 12px 0 14px;border-radius:14px;font-weight:700;text-align:left;touch-action:none;user-select:none;-webkit-user-select:none}.head:focus-visible{outline-offset:-3px}
 .head small{flex:1;width:0;overflow:hidden;text-overflow:ellipsis;text-align:right;font-size:13px;font-weight:500;color:var(--dim)}.menu .head small{visibility:hidden}
 .head svg{flex:none;transition:transform .28s}.menu .head svg{transform:rotate(180deg)}
-.views{display:grid;grid-template-columns:1fr 1fr;gap:0 2px;margin:5px 0 0;padding:5px 0 10px;border-top:1px solid var(--line)}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:0 2px;margin:5px 0 0;padding:5px 0 24px;border-top:1px solid var(--line)}
 .views button{padding:3px 11px}.views [data-t]{grid-column:1/-1}.views svg{flex:none}
 #pins{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .pin{position:absolute;left:0;top:0;pointer-events:auto;padding:0;will-change:transform}
@@ -52,14 +52,16 @@ body:not(.full) .plate div{display:none}
 .walk .pin.behind:not(.on){opacity:0;pointer-events:none}
 .pin:hover,.pin.on{z-index:3}
 .floor{position:absolute;left:0;top:0;font-weight:700;font-size:13px;color:#22302f;background:rgba(255,255,255,.92);padding:2px 8px;border-radius:5px;white-space:nowrap;opacity:0;transition:opacity .3s}
-.cut .floor{opacity:1}
+:is(.cut,.top) .floor{opacity:1}
 /* the handle of the cross-section: an arrow along the way the cut can go */
 .grip{position:fixed;left:0;top:0;width:150px;height:76px;margin:-38px 0 0 -75px;display:grid;place-items:center;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;z-index:2}
 .grip:active{cursor:grabbing}.grip:focus-visible{outline:0}.grip:focus-visible path{stroke:var(--plate)}
 .grip svg{display:block;overflow:visible;filter:drop-shadow(0 3px 7px #0007)}.grip path{fill:var(--red);stroke:#fff;stroke-width:3;stroke-linejoin:round;transition:fill .15s}.grip:hover path,.grip:active path{fill:#c95a35}
 .grip em{position:absolute;top:calc(100% + 4px);left:50%;transform:translateX(-50%);font-style:normal;font-weight:700;font-size:13px;white-space:nowrap;background:var(--glass);color:var(--ink);padding:3px 10px;border-radius:6px;pointer-events:none}.grip.used em{display:none}
-@media(max-width:640px){.grip{width:116px;margin-left:-58px}.grip svg{width:100px;height:41px}}
-body:not(.cut) .grip,:is(.walking,.bare) .grip{display:none}
+@media(max-width:640px){.grip{width:116px;margin-left:-58px}.grip svg{width:100px;height:41px}.top .grip em{left:0;transform:none}}
+/* from above the cut goes up and down */
+.top .grip{width:76px;height:150px;margin:-75px 0 0 -38px}
+body:not(.cut,.top) .grip,:is(.walking,.bare) .grip{display:none}
 .card{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translate(-50%,8px);width:min(430px,calc(100% - 24px));background:var(--glass);border-radius:12px;padding:12px 44px 13px 16px;opacity:0;visibility:hidden;transition:opacity .25s,transform .25s,visibility .25s}
 .card.show{opacity:1;visibility:visible;transform:translate(-50%,0)}
 .card h2{font-size:17px;font-weight:700;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.card h2 small{font-size:13px;font-weight:500;color:var(--dim)}
@@ -128,6 +130,7 @@ body:not(.cut) .grip,:is(.walking,.bare) .grip{display:none}
 <div class="views">
 <button data-view="overview">Overview</button><button data-view="street">Street</button><button data-view="steps">Front stairs</button><button data-view="turns">Side stairs</button><button data-view="entry">Landing</button><button data-view="rear">Back door</button><button data-view="garden">Garden</button><button data-view="uphill">Uphill</button><button data-view="workshop">Workshop</button><button data-view="plan">Plan</button>
 <button data-t="cut" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3v18M12 5H4v14h8"/><path d="M12 5h8v14h-8" stroke-dasharray="2.5 3"/></svg>Cutaway</button>
+<button data-t="top" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 13h18M5 13v7h14v-7"/><path d="M5 13v-3l7-6 7 6v3" stroke-dasharray="2.5 3"/></svg>Cutaway from above</button>
 </div>
 </div></div>
 </nav>

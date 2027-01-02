@@ -4,10 +4,14 @@ import { MAT } from '../src/contracts';
 import { TABLE } from './materials.js';
 import { CELL, PANES, ROOMS, SIZE } from '../src/light';
 import { ANNEX, HOUSE, garageRoof } from '../src/props/home/plan.ts';
+import { ABOVE } from './cuts.ts';
 
 const consts = Object.entries(MAT).map(([k, v]) => `const int ${k} = ${v};`).join('\n');
 const other = [4, 1 / 1.2, 1, 0, .48, .455, .41, .7, .6, .4];
 const f = (v) => (Number.isInteger(v) ? v + '.' : String(+v.toFixed(5)));
+/** What the cuts take away. */
+const GONE = /* glsl */ `uniform float cutX, cutY;
+bool gone(vec3 p) { return p.x > cutX || p.y > cutY && (${ABOVE.map(([y, x0, z0, x1, z1]) => `p.y > ${f(y)} && p.x > ${f(x0)} && p.z > ${f(z0)} && p.x < ${f(x1)} && p.z < ${f(z1)}`).join(' || ')}); }`;
 const byId = Array.from({ length: 32 }, (_, i) => TABLE[Object.keys(MAT).find((k) => MAT[k] === i)] ?? other);
 const table = (a, b) => `vec4[32](${byId.map((m) => `vec4(${[...m, 0, 0].slice(a, b).map(f).join(',')})`).join(',')})`;
 
@@ -82,7 +86,8 @@ uniform sampler3D noise, openness, opennessCut;
 uniform sampler2DShadow shadowMap;
 uniform mat4 shadowMatrix;
 uniform vec3 shDay[9], shEve[9];
-uniform vec3 openLo, openDims; uniform float openCell, cut, cutX, shadowTexel;
+uniform vec3 openLo, openDims; uniform float openCell, cut, shadowTexel;
+${GONE}
 uniform int lamps; uniform vec4 lampAt[LAMPS]; uniform vec3 lampColor[LAMPS];
 uniform float grow; // share of the light that lamps give
 uniform sampler3D bounceColor, bounceWay; // light in the rooms, from house/light.mjs: by day, behind it in the evening
@@ -223,7 +228,7 @@ const mat3 ODD = mat3(vec3(0.47860, 0.79810, -0.36603), vec3(-0.60726, 0.60197, 
 
 void main() {
 #ifdef CUT
-  if (vWorld.x > cutX) discard;
+  if (gone(vWorld)) discard;
 #endif
   int m = vMat.x; bool thin = (vMat.y & 2) != 0; float rand = vRand;
   vec3 p = vWorld, dx = dFdx(p), dy = dFdy(p), toEye = eye - p;
@@ -242,7 +247,7 @@ void main() {
 #ifdef CAP
   // a solid seen from inside: that is where it was sawn through
   vec3 raw = m == FOLIAGE ? vec3(.055, .065, .03) : m == GRASS || m == LITTER || m == DIRT || m == PEBBLE ? vec3(.20, .15, .105) : m == WOOD || m == BARK ? vec3(.36, .22, .12) : m == CONCRETE ? vec3(.33, .30, .27) : m == METAL ? vec3(.12) : vec3(.42, .22, .15);
-  color = vec4(shown(raw * (0.75 * mix(exposure.x * 1.1, exposure.y * 1.5, eve)) + raw * grow * 0.1), 1);
+  color = vec4(shown(raw * (0.75 * mix(exposure.x * 1.1, exposure.y * 1.5, eve)) + raw * grow * 0.1), cutY < 1e3 ? 0.0 : 1.0); // from above these faces lie in one plane: no corners in them
   return;
 #endif
   float foot = log2(max(max(length(dx), length(dy)), 1e-4) * 64.0);
@@ -257,7 +262,7 @@ void main() {
     // far away the scans would show that they repeat
     float plain = smoothstep(-1.2, 1.4, foot); e.col = mix(e.col, MEAN[12], plain * 0.9); st.col = mix(st.col, MEAN[3], plain * 0.75);
     vec3 soil = mix(vec3(.120, .078, .050), vec3(.225, .155, .098), tone) * mix(vec3(1), e.col / MEAN[12], 0.75);
-    vec2 q2 = abs(rn.x) > 0.5 ? p.zy : p.xy; float px = exp2(foot) / 64.0, stones = 0.0; vec3 lean = vec3(0), U = abs(rn.x) > 0.5 ? vec3(0, 0, 1) : vec3(1, 0, 0);
+    bool lying = abs(rn.y) > 0.5; vec2 q2 = lying ? p.xz : abs(rn.x) > 0.5 ? p.zy : p.xy; float px = exp2(foot) / 64.0, stones = 0.0; vec3 lean = vec3(0), U = abs(rn.x) > 0.5 ? vec3(0, 0, 1) : vec3(1, 0, 0), W = lying ? vec3(0, 0, 1) : vec3(0, 1, 0);
     for (int k2 = 0; k2 < 2; k2++) {
       float cell = k2 == 0 ? 0.74 : 0.31; vec2 g = q2 / cell + float(k2) * 7.3; g.x += 0.37 * floor(g.y); vec2 id = floor(g), f = g - id - 0.5;
       uint key = uint(int(id.x) + 4096) * 1973u + uint(int(id.y) + 4096) * 9277u + uint(k2) * 77u; float a = hash1(key), b = hash1(key + 11u), c = hash1(key + 23u);
@@ -265,7 +270,7 @@ void main() {
       vec2 r = vec2(0.13 + 0.2 * b, 0.10 + 0.12 * c), w = f - (vec2(b, c) - 0.5) * 0.36; float t2 = (c - 0.5) * 1.2; w = mat2(cos(t2), sin(t2), -sin(t2), cos(t2)) * w / r;
       float d = length(w) + (cloudy(vec3(q2 * 1.1, c * 9.0), foot + 0.1).r - 0.5) * 0.5, aa = 0.05 + px / (cell * 0.18), on = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);
       on *= 1.0 - smoothstep(0.35, 1.2, px / (cell * 0.2));
-      if (on > stones) { stones = on; lean = (U * w.x + vec3(0, 1, 0) * w.y) * 0.55; soil = mix(soil, mix(vec3(.17, .15, .13), vec3(.36, .32, .27), b) * st.col / MEAN[3], on); }
+      if (on > stones) { stones = on; lean = (U * w.x + W * w.y) * 0.55; soil = mix(soil, mix(vec3(.17, .15, .13), vec3(.36, .32, .27), b) * st.col / MEAN[3], on); }
     }
     float humus = smoothstep(0.35, 0.8, vAo + (mid.a - 0.5) * 0.7); soil = mix(soil, vec3(.105, .072, .046) * e.col / MEAN[12], humus * step(0.02, vAo));
     vec3 nn = normalize(rn + mix(e.bump * 0.9, st.bump * 0.5 + lean, stones));
@@ -416,8 +421,8 @@ void main() {
 #endif
 }`;
 
-export const DEPTH_VERTEX = /* glsl */ `varying float x; void main() { vec4 w = modelMatrix * vec4(position, 1.0); x = w.x; gl_Position = projectionMatrix * viewMatrix * w; }`;
-export const DEPTH_FRAGMENT = /* glsl */ `varying float x; uniform float cutX; void main() { if (x > cutX) discard; gl_FragColor = vec4(1); }`;
+export const DEPTH_VERTEX = /* glsl */ `varying vec3 at; void main() { vec4 w = modelMatrix * vec4(position, 1.0); at = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+export const DEPTH_FRAGMENT = /* glsl */ `varying vec3 at; ${GONE} void main() { if (gone(at)) discard; gl_FragColor = vec4(1); }`;
 
 export const SKY_VERTEX = /* glsl */ `
 out vec2 ndc;
@@ -425,7 +430,7 @@ void main() { ndc = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }`;
 export const SKY_FRAGMENT = (means) => /* glsl */ `
 ${COMMON(means)}
 in vec2 ndc; out vec4 color;
-uniform sampler2D baseDay, detailDay, baseEve, detailEve; uniform float cut;
+uniform sampler2D baseDay, detailDay, baseEve, detailEve; uniform float plain; // 1: no sky, only a backdrop
 uniform mat4 unproject; uniform float rows; uniform vec3 groundColor;
 vec3 dome(sampler2D base, sampler2D detail, vec3 d, float turn) {
   vec2 uv = skyUv(turned(d, turn)) * vec2(1, 1.0 / rows), e = 0.5 / vec2(textureSize(base, 0)), at = vec2(uv.x, min(uv.y, 1.0 - 4.0 * e.y));
@@ -441,7 +446,7 @@ void main() {
   c = mix(c, low, 1.0 - smoothstep(-0.01, 0.10, d.y) * (1.0 - exp(-max(d.y, 0.0) / max(haze * 900.0, 0.01))));
   c = mix(c, groundColor * mix(exposure.x, exposure.y, eve) * 0.6 + low * 0.35, smoothstep(-0.02, -0.35, d.y));
   vec3 s = shown(c); vec2 at = (ndc - vec2(0.0, 0.2)) * vec2(0.75, 0.8);
-  s = mix(s, mix(mix(vec3(.875, .905, .90), vec3(.69, .755, .755), smoothstep(0.0, 1.3, length(at))), mix(vec3(.30, .355, .47), vec3(.105, .13, .20), smoothstep(0.0, 1.3, length(at))), eve), cut);
+  s = mix(s, mix(mix(vec3(.875, .905, .90), vec3(.69, .755, .755), smoothstep(0.0, 1.3, length(at))), mix(vec3(.30, .355, .47), vec3(.105, .13, .20), smoothstep(0.0, 1.3, length(at))), eve), plain);
   color = vec4(s, 0);
 }`;
 
