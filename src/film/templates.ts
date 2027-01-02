@@ -5,7 +5,7 @@ import { blank, type Film, type Point, type Switch } from './flow'
 /** A film that is ready to be recorded, or to be changed first. */
 export interface Template {
   id: string
-  /** that of its pattern */
+  /** that of its pattern, if it is the one for it */
   name: string
   /** one short line for the menu */
   blurb: string
@@ -36,7 +36,8 @@ const switches = (on: boolean, ...at: number[]): Switch[] => [0, ...at].map((s, 
 /** The points give the speed, so that the line has nothing to add. */
 const film = (length: number, points: Point[], shown: Partial<Pick<Film, 'smoke' | 'charges'>> = {}): Film => ({ ...blank(length), points, ...shown })
 
-/** By scene. The house has one for each pattern, with its name and in the same order. The first charges go off at 1.7 s, and at
+/** By scene. The house has one for each pattern, with its name and in the same order, and then
+ *  a flight over the neighbourhood. The first charges go off at 1.7 s, and at
  *  9 s it lies there; in between every pattern has moments of its own, which its film is built around. */
 export const TEMPLATES: Record<string, Template[]> = {
   hillside: [
@@ -384,6 +385,42 @@ export const TEMPLATES: Record<string, Template[]> = {
         gaze(52.4, [-0.6, 10.8, 18.4], [0, 5.4, -3], 0.88, 8.8),
         gaze(56, [-0.6, 10.8, 17.6], [0, 5, -3], 0.88, 10.4),
       ], { smoke: switches(false, 44, 51) }),
+    },
+    {
+      id: 'eagle',
+      pattern: 'all',
+      name: 'Eagle eye',
+      blurb: 'A flight over the whole neighbourhood, to the flats and back, then close past the house as it blows up',
+      film: film(74, [
+        // from above the wood behind the house, over its roof and out over the gardens across the street
+        shot(0, [16, 56, -82], [2, 6, 30], 0.92, 0),
+        shot(6, [26, 36, -22], [30, 5, 48], 0.94),
+        shot(10.5, [50, 27, 42], [58, 9, 112], 0.96),
+        // round the yellow block and in between it and the long row
+        shot(14.5, [98, 40, 96], [88, 20, 138], 0.98),
+        shot(18.5, [108, 36, 150], [60, 21, 152], 1.02),
+        shot(23, [38, 30, 149], [-20, 19, 149], 1.05),
+        // along the long row, and down to the houses with the terraces
+        shot(27, [-16, 29, 134], [-70, 17, 145], 1),
+        shot(31, [-60, 31, 122], [-92, 12, 92], 0.98),
+        shot(35, [-66, 24, 76], [-26, 4, 36], 0.95),
+        // over the garages and the parked cars to the house
+        shot(39, [-31, 13, 47], [-15, 2, 24], 0.95),
+        shot(42, [-17, 10.5, 25], [-6, 5, 2], 0.96),
+        // up past the pottery to the birds, and to the old house at the top of the garden
+        shot(45, [-17, 14.5, -2], [-1, 11.5, -22], 0.98),
+        shot(48.5, [-12, 21.5, -32], [2.6, 17.4, -38], 0.95),
+        shot(53.5, [9, 30, -42], [0.5, 9, -8], 0.92, 1.3),
+        // down past the house as one room after another goes off
+        shot(56, [14.5, 17, -20], [0.2, 8, -5], 0.95, 1.72),
+        shot(58.4, [13, 15.8, -3.5], [0, 7.5, -4], 1, 2.3),
+        shot(61, [8, 11.6, 10.5], [-0.6, 6.6, -2.5], 1.02, 3.1),
+        // along the front: the garage goes, and the house comes down
+        shot(63.4, [-4, 8.8, 14], [-2.6, 5, -1], 1.05, 4),
+        shot(66.4, [-18, 14, 17.5], [-2, 4.6, -2], 0.92, 5.8),
+        // and away over the roofs, where the air clears
+        shot(74, [-30, 36, 36], [0, 3, -2], 0.86, 13),
+      ], { charges: switches(false, 52, 56.4), smoke: switches(true, 71) }),
     },
   ],
 }

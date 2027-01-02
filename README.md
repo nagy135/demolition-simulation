@@ -40,7 +40,7 @@ In Orange House, choose **Walk** at the top to start on the street, or select **
 5. The two lines at the bottom say when **smoke** and **charges** are seen: filled where they are on. The smoke takes 1.2 seconds to clear and 0.8 to billow back, which its line shows as a slope from the switch on. Press a line where it should switch, drag the grips, or remove one with Delete. The buttons in front of the lines switch at the playhead, and so do **Smoke** (D) and **Charges** (C) while the recorder is open, even while the film is playing.
 6. **Record** writes the whole length as an MP4 into your downloads.
 
-**Templates** in the same bar holds camera paths that are ready to record: for the Orange House one for each pattern, with the name of that pattern. Choosing one replaces the film with a copy and chooses the pattern along with it: change whatever you like, choose it again to get the original back, or press **Undo** right after for the film you had.
+**Templates** in the same bar holds camera paths that are ready to record: for the Orange House one for each pattern, with the name of that pattern, and **Eagle eye**, which shows the neighbourhood. Choosing one replaces the film with a copy and chooses the pattern along with it: change whatever you like, choose it again to get the original back, or press **Undo** right after for the film you had.
 
 | Template | What the camera does |
 |---|---|
@@ -53,6 +53,7 @@ In Orange House, choose **Walk** at the top to start on the street, or select **
 | From the top down | Down like a lift with the charges, up again in reverse, then on the ground floor while it goes off overhead, and out of the window just before the charges there |
 | Everything explodes | In at the living room window, through the first floor and up the stairs while each room goes off, out through the hole in the roof, down to the garage and back to the street; then once more from outside |
 | Car | Behind the car up the ramp and to the hole it leaves, then back in time and into the room to see it come in |
+| Eagle eye | Over the gardens to the flats, between them and back past the garages, the pottery and the birds, then down past the house as everything explodes, and up again over the rubble |
 
 Templates are written in `src/film/templates.ts`, one line for each camera point.
 
