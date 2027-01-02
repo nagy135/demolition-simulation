@@ -233,8 +233,19 @@ export interface DustPainter {
   draw(enc: GPUCommandEncoder, t: DustTarget): void
 }
 
+/** What a cross section can take away: a plane slides through this box from its right side (x) to the left, and whatever lies
+ *  to the right of it is gone. */
+export interface Section {
+  lo: Vec3
+  hi: Vec3
+  /** height of the ground where the box reaches below it */
+  ground?: (x: number, z: number) => number
+}
+
 export interface DrawFrame {
   camera: Camera
+  /** a cross section that has come to x = `at` */
+  section?: { box: Section; at: number }
   poses: GPUBuffer
   rest: GPUBuffer
   time: number

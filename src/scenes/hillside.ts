@@ -11,7 +11,7 @@ import { groundFloor } from '../props/home/ground'
 import { ENTRANCE, FLUE, SPINE, THROUGH } from '../props/home/ground/plan'
 import { CEILING, POSTS, STORE, THICK, WING, storeDoor, windows } from '../props/home/upstairs/plan'
 import { GATE } from '../props/home/front'
-import { ANNEX, CELLAR, CORE, CORNER, COURT, ENTRY, GARAGE, HALL, HOUSE, NICHE, POTTERY, SHAFT, TERRACE, WALL, ground as earth } from '../props/home/plan'
+import { ANNEX, CELLAR, CORE, CORNER, COURT, ENTRY, GARAGE, HALL, HOUSE, NICHE, PLOT, POTTERY, SHAFT, TERRACE, WALL, bed, ground as earth } from '../props/home/plan'
 import { thuja } from '../props/nature'
 import { drive, motor, stunt } from './car'
 import { annexe } from './garage'
@@ -1200,6 +1200,8 @@ export const hillsideScene: Demolition = {
   fallout: { from: [-4, -3], to: [4, -3], start: 2.6, lasts: 9, reach: 15, strength: 0.75 },
   place: { kind: 'hillside', clear: { x: 9, z: 12 } },
   earth,
+  // from the far side of the neighbour's house to this side of the pottery
+  section: { lo: [-10.2, -1.7, PLOT.z0 + 0.2], hi: [27, 60, 9.3], ground: bed },
   build: (_, pattern) => build(pattern),
   solver: ({ marks }) => ({ quiet: 1.6, calm: 0.1, eject: marks ? 24 : 8, settle: 320, define: { STAND: 0.98, SPRAY: 0.5, GRIT: 0.62, SHARP: 9 }, ...(marks && { movers: drive(marks) }) }),
 }

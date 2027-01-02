@@ -1,6 +1,6 @@
 import type { Camera, PlayerState, Vec3 } from './contracts'
-import { blank, drift, isOn, shareAt, type Film } from './film/flow'
-import { along, flight } from './film/path'
+import { blank, cutAt, drift, isOn, shareAt, type Film } from './film/flow'
+import { flight, led as filmed } from './film/path'
 import { frame, record } from './film/record'
 import { TEMPLATES } from './film/templates'
 import { openGPU } from './gpu'
@@ -44,7 +44,10 @@ let own = { dust: true, charges: false }
 function asFilmed(at = bar.at) {
   state.dust = isOn(bar.film.smoke, at)
   state.charges = isOn(bar.film.charges, at)
+  cut = cutAt(bar.film.cut, at)
 }
+/** How far the cross section has come, 0 .. 1. Only a film has one. */
+let cut = 0
 /** How much of the smoke is there, 0 .. 1. It goes after `state.dust`, but takes its time. */
 let smoke = 1
 let filming: AbortController | null = null // a film is being written
@@ -53,7 +56,7 @@ const bar = new FilmBar({
   open(on) {
     film = 0
     if (on) own = { dust: state.dust, charges: state.charges }
-    else { land(); Object.assign(state, own) }
+    else { land(); Object.assign(state, own); cut = 0 }
   },
   add,
   update(p) {
@@ -134,9 +137,8 @@ function look() {
 function follow() {
   if (!led) return
   state.time = Math.min(bar.flow.time(bar.at), state.ready)
-  const { points } = bar.film
-  if (!points.length) return
-  led.camera = along(points, bar.at, scene.earth)
+  if (!bar.film.points.length) return
+  led.camera = filmed(bar.film, bar.at, scene.earth)
   if (!walk.active) orbit.set(led.camera, 0, true)
 }
 /** whether another moment of the simulation has been picked than the film has at its head */
@@ -153,7 +155,7 @@ const debug = {
   get device() { return device },
   get sharp() { return sharp },
   get renderer() { return renderer },
-  draw(t: number, share = +state.dust) { live = false; state.playing = false; state.time = t; smoke = share; picture(); return device.queue.onSubmittedWorkDone() },
+  draw(t: number, share = +state.dust, open = cut) { live = false; cut = open; state.playing = false; state.time = t; smoke = share; picture(); return device.queue.onSubmittedWorkDone() },
 }
 
 const actions = {
@@ -258,6 +260,7 @@ function kept(id: string): Film {
       const { smoke, charges } = blank()
       film.smoke ??= smoke
       film.charges ??= charges
+      film.cut ??= []
       return film
     }
     // before films had seconds of their own, their points lay at those of the simulation
@@ -271,8 +274,8 @@ async function shootFilm() {
   const s = show
   if (!s || filming || s.done < s.frames || !bar.film.points.length) return
   land()
-  const { points, length } = bar.film, { flow } = bar, mine = (filming = new AbortController())
-  const camera = (at: number) => along(points, at, scene.earth)
+  const { film } = bar, { length } = film, { flow } = bar, mine = (filming = new AbortController())
+  const camera = (at: number) => filmed(film, at, scene.earth)
   live = false
   Object.assign(state, { playing: false, time: flow.time(0) })
   written = null
@@ -382,7 +385,7 @@ function tick(now: number) {
   // while the rest is still being computed every second picture will do
   if (s.done < s.frames && !debug.hold && now - drawn < 30) return
   // the same picture twice would only cost power, but one that stands still gets all the pixels there are
-  const sight = [state.time, smoke, state.charges, doors(), raised(), s.done === 1, fov, ...eye, ...target].join()
+  const sight = [state.time, smoke, state.charges, cut, doors(), raised(), s.done === 1, fov, ...eye, ...target].join()
   if (sight !== seen) { seen = sight; since = now }
   still = now - since > 250
   const ratio = Math.min(2, devicePixelRatio) * (still ? 1 : sharp)
@@ -431,7 +434,7 @@ function picture(camera = currentCamera(), rays = still ? 2 : sharp) {
   s.seek(enc, state.time, renderer.sunDir, smoke)
   s.dust.painter.look.rays = LOOK.rays * rays // a picture with fewer pixels needs fewer rays, too
   renderer.draw(enc, context.getCurrentTexture().createView(), canvas.width, canvas.height, {
-    camera: { eye, target: target.map((x, i) => x + q[i] * far) as Vec3, fov }, poses: s.poses, rest: s.rest, time: state.time, dust: smoke > 0 ? s.dust : undefined, chips: s.chips, ...s.bangs(state.time, eye, smoke > 0), fallout: scene.fallout, charges: state.charges ? s.charges : undefined,
+    camera: { eye, target: target.map((x, i) => x + q[i] * far) as Vec3, fov }, poses: s.poses, rest: s.rest, time: state.time, dust: smoke > 0 ? s.dust : undefined, chips: s.chips, ...s.bangs(state.time, eye, smoke > 0), fallout: scene.fallout, section: s.section(cut), charges: state.charges ? s.charges : undefined,
   })
   device.queue.submit([enc.finish()])
   underway++

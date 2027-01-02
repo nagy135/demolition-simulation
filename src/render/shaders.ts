@@ -27,7 +27,10 @@ struct Frame {
   openLo: vec3f, openCell: f32, openDims: vec3f, pad2: f32,
   right: vec3f, pad3: f32, up: vec3f, pad4: f32,
   fallLine: vec4f, fallout: vec4f, // dust that settles: along which line it falls; how much, from when on, how far
+  cutLo: vec4f, cutHi: vec4f, // the box a section has taken away; w: there is one
 }
+/** Whether a section has taken this place away. */
+fn taken(p: vec3f, lo: vec4f, hi: vec4f) -> bool { return lo.w > 0.0 && all(p > lo.xyz) && all(p < hi.xyz); }
 fn qrot(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
 fn qinv(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(-q.xyz, v); return v + q.w * t + cross(-q.xyz, t); }
 /** Surfaces that lie in one plane would take turns from pixel to pixel. Each is drawn a little in front of where it is,
@@ -92,6 +95,8 @@ struct DustBox { lo: vec3f, cell: f32, dims: vec3f, scale: f32 }
 @group(0) @binding(20) var openness: texture_3d<f32>;
 @group(0) @binding(22) var rooms: texture_3d<f32>;
 struct ChipPose { pos: vec3f, size: f32, q: vec4f }
+const CUT = 16384u; // in a note: a face the section has left
+const SOLID = 14.0; // metres: nothing in the surroundings that is sawn through is thicker
 @group(1) @binding(0) var notes: texture_multisampled_2d<u32>;
 @group(1) @binding(1) var tints: texture_multisampled_2d<f32>;
 @group(1) @binding(2) var depths: texture_depth_multisampled_2d;
@@ -115,7 +120,11 @@ struct V {
   if (body != 0u) { let P = poses[body]; w = P.pos + qrot(P.q, p); m = qrot(P.q, m); }
   o.world = w;
   o.clip = F.viewProj * vec4f(w, 1);
-  o.clip.z *= ahead(F.eye, w, m, s);
+  if (F.cutLo.w > 0.0 && (s.y & BROKEN) == 0u && dot(m, F.eye - w) < 0.0) {
+    // where two things touch, what is seen from inside comes first: between them there is no gap
+    let to = F.eye - w; let h = abs(dot(normalize(m), to));
+    o.clip.z /= 1.0 - 1e-3 / max(h, max(0.03 * length(to), 4e-3));
+  } else { o.clip.z *= ahead(F.eye, w, m, s); }
   o.n = n.xyz * max(f32(s.z) / 255.0, 0.02);
   o.tint = tint.rgb;
   o.body = body;
@@ -146,7 +155,7 @@ fn chipShape(i: u32, look: u32) -> vec3f {
   o.world = at + qrot(P.q, chipShape(i, look) * P.size);
   o.clip = F.viewProj * vec4f(o.world, 1);
   // smaller than a fraction of a pixel: not drawn
-  if (P.size * F.size.y < o.clip.w * F.tan.y * 0.8) { o.clip = vec4f(0, 0, 0, 0); }
+  if (P.size * F.size.y < o.clip.w * F.tan.y * 0.8 || taken(at, F.cutLo, F.cutHi)) { o.clip = vec4f(0, 0, 0, 0); }
   o.n = vec3f(0, 1, 0);
   o.tint = vec3f(1);
   o.body = c;
@@ -336,14 +345,54 @@ fn share(way: vec3f, n: vec3f) -> f32 {
 /** A place on a surface. */
 struct Hit {
   world: vec3f, rn: vec3f, tint: vec3f, vao: f32,
-  body: u32, m: u32, broken: bool, thin: bool, chip: bool, clear: bool, rand: f32,
+  body: u32, m: u32, broken: bool, thin: bool, chip: bool, clear: bool, cut: bool, rand: f32,
   wx: vec3f, wy: vec3f, // how the place moves from pixel to pixel
 }
 /** The noise repeats along its axes. Cut at an odd angle, no floor and no wall shows the same place twice. */
 const ODD = mat3x3f(vec3f(0.47860, 0.79810, -0.36603), vec3f(-0.60726, 0.60197, 0.51853), vec3f(0.63418, -0.02589, 0.77275));
+/** What solids look like where they are sawn through: walls and floors of the building all the same, as in a drawing. */
+fn sawn(m: u32, tint: vec3f) -> vec3f {
+  switch (m) {
+    case BRICK: { return vec3f(.30, .105, .058); }
+    case FOLIAGE: { return vec3f(.055, .065, .03); }
+    case GRASS, LITTER, DIRT, PEBBLE, ASPHALT: { return vec3f(.20, .15, .105); }
+    default: { return material(m, false).base * tint * tint * .8; }
+  }
+}
+fn structural(m: u32) -> bool {
+  switch (m) { case CONCRETE, PLASTER, BRICK, BRICKWORK, CLINKER, MORTAR, RENDER, WALL: { return true; } default: { return false; } }
+}
+struct Soil { col: vec3f, bump: vec3f }
+/** Layers that follow the slope, bent and of uneven thickness, stones in some of them, humus on top. As in house/shaders.js. */
+fn soil(p: vec3f, rn: vec3f, dx: vec3f, dy: vec3f, foot: f32, top: f32) -> Soil {
+  let o = ODD * p;
+  let big = textureSampleLevel(noise, cloudy, p * vec3f(.02, .023, .017), foot - 5.5);
+  let mid = (0.5 * (textureSampleLevel(noise, cloudy, o * .071, foot - 3.8) + textureSampleLevel(noise, cloudy, o.zxy * .23, foot - 2.1)) - 0.5) * 1.35 + 0.5;
+  let l = (p.y + 0.36 * p.z + (big.r - 0.5) * 7.0 + (mid.g - 0.5) * 0.5) * 0.62; let k = floor(l);
+  let h = hash1(u32(i32(k) + 900)); let h2 = hash1(u32(i32(k) + 901)); let tone = mix(h, h2, smoothstep(0.78, 1.0, l - k));
+  let e = scan(12u, p * .5, rn, dx * .5, dy * .5, false); let st = scan(3u, p * .55, rn, dx * .55, dy * .55, false);
+  // far away the scans would show that they repeat
+  let plain = smoothstep(-1.2, 1.4, foot); let ground = mix(e.col / mean(12u), vec3f(1), plain * 0.9); let rock = mix(st.col / mean(3u), vec3f(1), plain * 0.75);
+  var col = mix(vec3f(.120, .078, .050), vec3f(.225, .155, .098), tone) * mix(vec3f(1), ground, 0.75);
+  let lying = abs(rn.y) > 0.5; let side = abs(rn.x) > 0.5;
+  let at = select(select(p.xy, p.zy, side), p.xz, lying); let U = select(vec3f(1, 0, 0), vec3f(0, 0, 1), side); let W = select(vec3f(0, 1, 0), vec3f(0, 0, 1), lying);
+  let px = exp2(foot) / 64.0; var stones = 0.0; var lean = vec3f(0);
+  for (var j = 0u; j < 2u; j++) {
+    let cell = select(0.31, 0.74, j == 0u); var g = at / cell + f32(j) * 7.3; g.x += 0.37 * floor(g.y); let id = floor(g); let f = g - id - 0.5;
+    let key = u32(i32(id.x) + 4096) * 1973u + u32(i32(id.y) + 4096) * 9277u + j * 77u; let b = hash1(key + 11u); let c = hash1(key + 23u);
+    if (lying || hash1(key) > select(0.04, 0.32, h2 > 0.45)) { continue; }
+    let t = (c - 0.5) * 1.2; let d = f - (vec2f(b, c) - 0.5) * 0.36;
+    let w = vec2f(cos(t) * d.x - sin(t) * d.y, sin(t) * d.x + cos(t) * d.y) / vec2f(0.13 + 0.2 * b, 0.10 + 0.12 * c);
+    let r = length(w) + (textureSampleLevel(noise, cloudy, vec3f(at * 1.1, c * 9.0), foot + 0.1).r - 0.5) * 0.5; let edge = 0.05 + px / (cell * 0.18);
+    let on = (1.0 - smoothstep(1.0 - edge, 1.0 + edge, r)) * (1.0 - smoothstep(0.35, 1.2, px / (cell * 0.2)));
+    if (on > stones) { stones = on; lean = (U * w.x + W * w.y) * 0.55; col = mix(col, mix(vec3f(.17, .15, .13), vec3f(.36, .32, .27), b) * rock, on); }
+  }
+  col = mix(col, vec3f(.105, .072, .046) * ground, smoothstep(0.35, 0.8, top + (mid.a - 0.5) * 0.7) * step(0.02, top));
+  return Soil(col * (0.62 + 0.5 * textureSampleLevel(noise, cloudy, o * .31, foot - 1.7).g) * select(0.85, 0.5, lying), mix(e.bump * 0.9, st.bump * 0.5 + lean, stones));
+}
 /** Light leaving it towards the camera, and how much of what lies behind comes through. */
 fn light(i: Hit) -> vec4f {
-  let m = i.m; let broken = i.broken; let thin = i.thin; let rand = i.rand; let rn = i.rn; var vao = i.vao;
+  let m = select(i.m, WALL, i.cut); let broken = i.broken; let thin = i.thin; let rand = i.rand; let rn = i.rn; var vao = i.vao;
   var pos = vec3f(0); var q = vec4f(0, 0, 0, 1); var coat = 0.0; var offset = vec3f(0);
   if (i.chip) {
     let P = chipPoses[i.body];
@@ -369,7 +418,11 @@ fn light(i: Hit) -> vec4f {
   let fine = textureSampleLevel(noise, cloudy, odd * .31 + blotch.x * 0.1, foot - 1.7).rgb;
   var albedo: vec3f; var rough: f32; var bump: vec3f; var metal = mat.metal;
   var hole = 1.0;
-  if (m == GLASS) {
+  if (i.cut) {
+    if (i.m == DIRT && i.tint.b == 0.0) { let s = soil(p, rn, dx, dy, foot, i.tint.r); albedo = s.col; bump = s.bump; }
+    else { albedo = sawn(i.m, i.tint) * (.86 + .28 * fine.g); bump = (fine - 0.5) * 0.25; }
+    rough = 0.95;
+  } else if (m == GLASS) {
     albedo = mat.base; rough = mat.rough.x; metal = 0;
     // panes are never quite flat nor quite parallel
     bump = (vec3f(rand, fract(rand * 7.3), fract(rand * 13.7)) - 0.5) * 0.014 + (fine - 0.5) * 0.01;
@@ -479,9 +532,9 @@ fn light(i: Hit) -> vec4f {
       }
     }
   }
-  albedo *= i.tint * i.tint * (i.tint * 0.305306011 + 0.682171111) + i.tint * 0.012522878;
+  if (!i.cut) { albedo *= i.tint * i.tint * (i.tint * 0.305306011 + 0.682171111) + i.tint * 0.012522878; }
   // weather: wide blotches, and streaks down the walls
-  if (mat.vary > 0.0) {
+  if (mat.vary > 0.0 && !i.cut) {
     var k = (blotch.x - 0.5) * 0.55 + (fine.g - 0.5) * 0.22;
     if (!broken && abs(rn.y) < 0.9) { k += (textureSampleLevel(noise, cloudy, p * vec3f(.42, .035, .42), foot - 1.2).b - 0.55) * 0.5 * (1.0 - abs(rn.y)); }
     albedo *= max(1.0 + k * mat.vary, 0.3);
@@ -490,7 +543,7 @@ fn light(i: Hit) -> vec4f {
   // what the demolition leaves on it
   let soiled = coat;
   var drift = vec2f(0.5); var grit = 1.0;
-  if (i.body == 0u && !i.chip && F.fallout.x > 0.0) {
+  if (i.body == 0u && !i.chip && !i.cut && F.fallout.x > 0.0) {
     // the cloud reaches a place later the further away it is, and takes a while to settle there
     let line = F.fallLine.zw - F.fallLine.xy; let off = i.world.xz - F.fallLine.xy;
     let far = length(off - line * saturate(dot(off, line) / max(dot(line, line), 0.01)));
@@ -557,13 +610,17 @@ fn light(i: Hit) -> vec4f {
   if (m == FOLIAGE) { vis = mix(vis, 1.0, 0.4); vao = sqrt(vao); direct += F.sunColor * diffuse * vec3f(.015, .017, .008) * haze.x; }
   // a ceiling faces the floor of its room, not the ground outside: it gets back what comes in through the windows
   let bounce = saturate(-ng.y) * (1.0 - smoothstep(0.1, 0.4, open.w));
+  // rooms that have been cut open are there to be looked into
+  var near = 0.0;
+  if (F.cutLo.w > 0.0 && i.world.x < F.cutLo.x && all(i.world.yz > F.cutLo.yz) && all(i.world.yz < F.cutHi.yz)) { near = exp((i.world.x - F.cutLo.x) / 6.0); }
+  vis = max(vis, 0.5 * near);
   var ambient = mix(irradiance(n), irradiance(vec3f(n.x, 0.25, n.z)) * vec3f(1.9, 1.76, 1.58), bounce) * diffuse / PI * vis;
   if (thin) { ambient = mix(ambient, irradiance(-n) * diffuse / PI * vis, 0.4); }
   let nv = saturate(dot(n, v));
   let r = reflect(-v, n);
   let mirror = envAt(r, r2) * envBrdf(f0, r2, nv) * saturate(1.0 + dot(r, ng) * 3.0) * openTo(open, r);
   ambient = ambient + mirror;
-  if (F.rooms > 0.0 && !i.chip) {
+  if (F.rooms > 0.0 && !i.chip && !i.cut) {
     // light worked out for the house as it stood holds as long as a thing is in its place and the sky has not come in
     let at = roomAt(p);
     var kept = at.x * (1.0 - smoothstep(0.3, 0.6, open.w));
@@ -571,7 +628,7 @@ fn light(i: Hit) -> vec4f {
     if (kept > 0.0) {
       let b = gather(p, rn, at.y > 0.5); let all = luma(b.c) * F.exposure;
       // the eye gets used to a dark room
-      let c = mix(vec3f(luma(b.c)), b.c, 0.6) * F.exposure * 0.42 * pow(max(all, 1e-3), -0.6);
+      let c = mix(vec3f(luma(b.c)), b.c, 0.6) * F.exposure * 0.42 * pow(max(all, 1e-3), -0.6) * (1.0 + 0.8 * near);
       var soft = c * share(b.way, normalize(rn + bump)) * diffuse;
       if (thin) { soft = mix(soft, c * share(b.way, -rn) * diffuse, 0.4); }
       let back = qinv(q, r);
@@ -632,7 +689,8 @@ fn note(i: V, front: bool) -> Note {
 }
 @fragment fn fsNote(i: V, @builtin(front_facing) front: bool) -> Note { return note(i, front); }
 /** Large cards that stand for many leaves: leaves and gaps are cut out of them. */
-@fragment fn fsSpray(i: V, @builtin(front_facing) front: bool) -> Spray {
+@fragment fn fsSpray(i: V, @builtin(front_facing) front: bool) -> Spray { return fsSpray0(i, front); }
+fn fsSpray0(i: V, front: bool) -> Spray {
   let k = textureSample(noise, cloudy, i.world * 0.62).r + 0.35 * (textureSample(noise, cloudy, i.world * 1.9).g - 0.5);
   let a = saturate((k - 0.47) / max(fwidth(k), 0.02) + 0.5);
   let m = u32(a * 4.0 + 0.5);
@@ -640,7 +698,8 @@ fn note(i: V, front: bool) -> Note {
   let n = note(i, front);
   return Spray(n.what, n.tint, n.pane, select(select(select(1u, 9u, m > 1u), 11u, m > 2u), 15u, m > 3u));
 }
-@fragment fn fsPane(i: V) -> Note {
+@fragment fn fsPane(i: V) -> Note { return pane(i); }
+fn pane(i: V) -> Note {
   let l = length(i.n);
   let broken = ((i.surface >> 8u) & ${FLAG.BROKEN}u) != 0u;
   // nothing shows where a pane will break as long as its pieces are in place
@@ -648,9 +707,51 @@ fn note(i: V, front: bool) -> Note {
     let P = poses[i.body];
     if (distance(P.pos, rests[i.body].xyz) < 0.004 && length(P.q.xyz) < 0.004) { discard; }
   }
-  let r = light(Hit(i.world, i.n / max(l, 1e-3), i.tint, min(l, 1.0), i.body, GLASS, broken, false, false, true, f32(i.surface >> 24u) / 255.0, dpdx(i.world), dpdy(i.world)));
+  let r = light(Hit(i.world, i.n / max(l, 1e-3), i.tint, min(l, 1.0), i.body, GLASS, broken, false, false, true, false, f32(i.surface >> 24u) / 255.0, dpdx(i.world), dpdy(i.world)));
   return Note(vec4u(0), vec4f(0), r);
 }
+
+/** Where a ray from the eye leaves the box that is taken away: how many times its length (0: it never does), and the side. */
+struct Way { t: f32, n: vec3f }
+fn leaves(dir: vec3f) -> Way {
+  if (F.cutLo.w == 0.0) { return Way(0, vec3f(0)); }
+  let d = select(dir, vec3f(1e-6), abs(dir) < vec3f(1e-6));
+  let a = (F.cutLo.xyz - F.eye) / d; let b = (F.cutHi.xyz - F.eye) / d;
+  let n = min(a, b); let f = max(a, b); let t = min(f.x, min(f.y, f.z));
+  if (t <= max(max(n.x, max(n.y, n.z)), 0.0)) { return Way(0, vec3f(0)); }
+  return Way(t, -sign(d) * select(select(vec3f(0, 0, 1), vec3f(0, 1, 0), f.y == t), vec3f(1, 0, 0), f.x == t));
+}
+fn face(n: vec3f, m: u32, tint: vec3f) -> Note {
+  let e = vec2u(round((octa(n) * 0.5 + 0.5) * 4094.0));
+  return Note(vec4u(e, 0u, (m << 6u) | CUT), vec4f(tint, 1), vec4f(0));
+}
+/** With a section. Where the first thing behind it is seen from inside, the section goes through something solid: that
+ *  gets a face there, in the plane of the section. Cracks that haven't opened yet count as inside. Its depth is put right as soon as it is read, see depthAt. */
+@fragment fn fsNoteCut(i: V, @builtin(front_facing) front: bool) -> Note {
+  let plain = note(i, front);
+  if (taken(i.world, F.cutLo, F.cutHi)) { discard; }
+  let flags = (i.surface >> 8u) & 3u; let m = i.surface & 31u;
+  var crack = false;
+  if (front && flags == BROKEN && i.body != 0u) { crack = distance(poses[i.body].pos, rests[i.body].xyz) < 0.03; }
+  if ((front && !crack) || (flags & THIN) != 0u) { return plain; }
+  let w = leaves(i.world - F.eye);
+  var inside = w.t > 0.0 && w.t < 1.001 && w.n.y < 0.5; // where it stands on the ground nothing has been sawn
+  if (i.body == 0u) { inside = inside && (1.0 - w.t) * distance(i.world, F.eye) < SOLID; }
+  // what is further away than the piece is large is only seen through a gap
+  else { inside = inside && distance(F.eye + (i.world - F.eye) * w.t, poses[i.body].pos) < rests[i.body].w * select(1.05, 3.0, crack) + select(0.03, 1.0, crack); }
+  if (!inside) { if (front && (w.t <= 0.0 || w.n.y < 0.5)) { return plain; } discard; }
+  return face(w.n, select(m, BRICK, i.body != 0u && structural(m)), max(i.tint, vec3f(0.02)));
+}
+@fragment fn fsSprayCut(i: V, @builtin(front_facing) front: bool) -> Spray {
+  if (taken(i.world, F.cutLo, F.cutHi)) { discard; }
+  return fsSpray0(i, front);
+}
+@fragment fn fsPaneCut(i: V) -> Note {
+  if (taken(i.world, F.cutLo, F.cutHi)) { discard; }
+  return pane(i);
+}
+/** The ground beside what is taken away. */
+@fragment fn fsSoil(i: V) -> Note { return face(normalize(i.n), DIRT, vec3f(i.tint.r, 0, 0)); }
 
 struct SkyV { @builtin(position) clip: vec4f }
 @vertex fn vsSky(@builtin(vertex_index) i: u32) -> SkyV { return SkyV(vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0, 1)); }
@@ -705,7 +806,7 @@ fn hitAt(what: vec4u, tint: vec4f, depth: f32, px: vec2f) -> Hit {
   let sx = F.right * (2.0 * F.tan.x / F.size.x); let sy = F.up * (-2.0 * F.tan.y / F.size.y);
   let wx = z * (sx - ray * dot(n, sx) / soft); let wy = z * (sy - ray * dot(n, sy) / soft);
   let r = ((what.x >> 12u) << 4u) | (what.y >> 12u);
-  return Hit(F.eye + ray * z, rn, tint.rgb, tint.a * occlusionAt(px, z), body, (what.w >> 6u) & 31u, (what.w & 2048u) != 0u, (what.w & 4096u) != 0u, chip, false, f32(r) / 255.0, wx, wy);
+  return Hit(F.eye + ray * z, rn, tint.rgb, tint.a * occlusionAt(px, z), body, (what.w >> 6u) & 31u, (what.w & 2048u) != 0u, (what.w & 4096u) != 0u, chip, false, (what.w & CUT) != 0u, f32(r) / 255.0, wx, wy);
 }
 fn facing(a: vec4u) -> vec3f {
   let n = unocta(vec2f(a.xy & vec2u(4095u)) / 4094.0 * 2.0 - 1.0);
@@ -716,17 +817,28 @@ fn facing(a: vec4u) -> vec3f {
 /** One shading does for both: the same material facing the same way at the same distance. */
 fn alike(a: vec4u, b: vec4u, za: f32, zb: f32) -> bool {
   if (all(a == b)) { return true; }
-  if ((a.w & 0x3fc0u) != (b.w & 0x3fc0u)) { return false; }
+  if ((a.w & 0x7fc0u) != (b.w & 0x7fc0u)) { return false; }
   let n = dot(facing(a), facing(b));
   if ((a.w & 4096u) != 0u) { return n > 0.5; }
   return n > 0.97 && abs(za - zb) < 0.02 * za;
 }
 const AT = array<vec2f, 4>(vec2f(.375, .125), vec2f(.875, .375), vec2f(.125, .625), vec2f(.625, .875));
+fn depthAt(d: f32, what: vec4u, px: vec2f) -> f32 {
+  if ((what.w & CUT) == 0u) { return d; }
+  let t = leaves(rayAt(px)).t;
+  return select(d, 0.1 / t, t > 0.0);
+}
+/** Nearest depth of every pixel, like the shader below, with a section. */
+@fragment fn fsNearest(i: SkyV) -> @location(0) f32 {
+  let p = vec2i(i.clip.xy); var d = 0.0;
+  for (var k = 0u; k < 4u; k++) { d = max(d, depthAt(textureLoad(depths, p, k), textureLoad(notes, p, k), vec2f(p) + AT[k])); }
+  return d;
+}
 struct Lit { @location(0) all: vec4f, @location(1) behind: vec4f } // behind: what the samples beyond an edge add to it, and their share
 @fragment fn fsLight(i: SkyV) -> Lit {
   let p = vec2i(i.clip.xy);
   var what: array<vec4u, 4>; var depth: array<f32, 4>; var done = 0u;
-  for (var k = 0u; k < 4u; k++) { depth[k] = textureLoad(depths, p, k); what[k] = textureLoad(notes, p, k); }
+  for (var k = 0u; k < 4u; k++) { what[k] = textureLoad(notes, p, k); depth[k] = depthAt(textureLoad(depths, p, k), what[k], vec2f(p) + AT[k]); }
   let nearest = max(max(depth[0], depth[1]), max(depth[2], depth[3]));
   var sum = vec3f(0); var weight = 0.0; var behind = vec4f(0);
   for (var k = 0u; k < 4u; k++) {
@@ -766,21 +878,29 @@ struct Lit { @location(0) all: vec4f, @location(1) behind: vec4f } // behind: wh
 export const depthOnly = /* wgsl */ `
 struct Pose { pos: vec3f, coat: f32, q: vec4f }
 struct ChipPose { pos: vec3f, size: f32, q: vec4f }
-@group(0) @binding(0) var<uniform> M: mat4x4f;
+struct Sun { m: mat4x4f, lo: vec4f, hi: vec4f } // and the box a section has taken away
+@group(0) @binding(0) var<uniform> S: Sun;
 @group(0) @binding(1) var<storage, read> poses: array<Pose>;
 @group(0) @binding(2) var<storage, read> chipPoses: array<ChipPose>;
 fn qrot(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
 @vertex fn vs(@location(0) p: vec3f, @location(1) body: u32) -> @builtin(position) vec4f {
-  if (body == 0u) { return M * vec4f(p, 1); }
-  let P = poses[body];
-  return M * vec4f(P.pos + qrot(P.q, p), 1);
+  return S.m * vec4f(placed(p, body), 1);
 }
+fn placed(p: vec3f, body: u32) -> vec3f {
+  if (body == 0u) { return p; }
+  let P = poses[body];
+  return P.pos + qrot(P.q, p);
+}
+fn taken(p: vec3f) -> bool { return S.lo.w > 0.0 && all(p > S.lo.xyz) && all(p < S.hi.xyz); }
+struct V { @builtin(position) clip: vec4f, @location(0) world: vec3f }
+@vertex fn vsCut(@location(0) p: vec3f, @location(1) body: u32) -> V { let w = placed(p, body); return V(S.m * vec4f(w, 1), w); }
+@fragment fn fsCut(i: V) { if (taken(i.world)) { discard; } }
 // a chip's shadow is a box about its size
 @vertex fn vsChip(@builtin(vertex_index) i: u32, @builtin(instance_index) c: u32) -> @builtin(position) vec4f {
   let P = chipPoses[c];
   let k = vec3f(f32(i & 1u), f32((i >> 1u) & 1u), f32(i >> 2u)) - 0.5;
-  if (P.size < 0.06) { return vec4f(0, 0, 0, 0); }
-  return M * vec4f(P.pos + qrot(P.q, k * P.size * vec3f(.8, .5, .6)), 1);
+  if (P.size < 0.06 || taken(P.pos)) { return vec4f(0, 0, 0, 0); }
+  return S.m * vec4f(P.pos + qrot(P.q, k * P.size * vec3f(.8, .5, .6)), 1);
 }
 `
 
@@ -972,9 +1092,9 @@ struct Charge { off: vec3f, time: f32, body: u32, a: u32, b: u32, c: u32 }
 struct V { @builtin(position) clip: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) r: f32, @location(2) @interpolate(flat) open: f32 }
 @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) k: u32) -> V {
   let n = arrayLength(&charges); let c = charges[k % n]; let p = poses[c.body];
-  let mid = F.viewProj * vec4f(p.pos + qrot(p.q, c.off), 1);
+  let at = p.pos + qrot(p.q, c.off); let mid = F.viewProj * vec4f(at, 1);
   let none = V(vec4f(0, 0, -1, 1), vec2f(0), 0.0, 0.0);
-  if (F.time >= c.time || mid.w < 0.15) { return none; }
+  if (F.time >= c.time || mid.w < 0.15 || taken(at, F.cutLo, F.cutHi)) { return none; }
   let ndc = mid.xy / mid.w;
   if (any(abs(ndc) > vec2f(1.1))) { return none; }
   let px = clamp(vec2i((ndc * vec2f(0.5, -0.5) + 0.5) * F.size), vec2i(0), vec2i(F.size) - 1);

@@ -1,6 +1,6 @@
 import type { Camera, Vec3 } from '../contracts'
 import { mad, norm, sub } from '../math'
-import { blank, type Film, type Point, type Switch } from './flow'
+import { blank, type Cut, type Film, type Point, type Switch } from './flow'
 
 /** A film that is ready to be recorded, or to be changed first. */
 export interface Template {
@@ -33,11 +33,13 @@ const round = (at: number, target: Vec3, turn: number, height: number, away: num
 }
 /** On or off at first, then the other way round at each of these seconds. */
 const switches = (on: boolean, ...at: number[]): Switch[] => [0, ...at].map((s, i) => ({ at: s, on: i % 2 ? !on : on }))
+/** Where the cross section is at these seconds: x in metres, as the box of the house has it. */
+const open = (...to: [at: number, x: number][]): Cut[] => to.map(([at, x]) => ({ at, share: (27 - x) / 37.2 }))
 /** The points give the speed, so that the line has nothing to add. */
-const film = (length: number, points: Point[], shown: Partial<Pick<Film, 'smoke' | 'charges'>> = {}): Film => ({ ...blank(length), points, ...shown })
+const film = (length: number, points: Point[], shown: Partial<Pick<Film, 'smoke' | 'charges' | 'fluid' | 'cut'>> = {}): Film => ({ ...blank(length), points, ...shown })
 
 /** By scene. The house has one for each pattern, with its name and in the same order, and then
- *  a flight over the neighbourhood. The first charges go off at 1.7 s, and at
+ *  a flight over the neighbourhood and one in which the house is cut open. The first charges go off at 1.7 s, and at
  *  9 s it lies there; in between every pattern has moments of its own, which its film is built around. */
 export const TEMPLATES: Record<string, Template[]> = {
   hillside: [
@@ -390,37 +392,41 @@ export const TEMPLATES: Record<string, Template[]> = {
       id: 'eagle',
       pattern: 'all',
       name: 'Eagle eye',
-      blurb: 'A flight over the whole neighbourhood, to the flats and back, then close past the house as it blows up',
-      film: film(74, [
-        // from above the wood behind the house, over its roof and out over the gardens across the street
-        shot(0, [16, 56, -82], [2, 6, 30], 0.92, 0),
-        shot(6, [26, 36, -22], [30, 5, 48], 0.94),
-        shot(10.5, [50, 27, 42], [58, 9, 112], 0.96),
-        // round the yellow block and in between it and the long row
-        shot(14.5, [98, 40, 96], [88, 20, 138], 0.98),
-        shot(18.5, [108, 36, 150], [60, 21, 152], 1.02),
-        shot(23, [38, 30, 149], [-20, 19, 149], 1.05),
-        // along the long row, and down to the houses with the terraces
-        shot(27, [-16, 29, 134], [-70, 17, 145], 1),
-        shot(31, [-60, 31, 122], [-92, 12, 92], 0.98),
-        shot(35, [-66, 24, 76], [-26, 4, 36], 0.95),
-        // over the garages and the parked cars to the house
-        shot(39, [-31, 13, 47], [-15, 2, 24], 0.95),
-        shot(42, [-17, 10.5, 25], [-6, 5, 2], 0.96),
-        // up past the pottery to the birds, and to the old house at the top of the garden
-        shot(45, [-17, 14.5, -2], [-1, 11.5, -22], 0.98),
-        shot(48.5, [-12, 21.5, -32], [2.6, 17.4, -38], 0.95),
-        shot(53.5, [9, 30, -42], [0.5, 9, -8], 0.92, 1.3),
-        // down past the house as one room after another goes off
-        shot(56, [14.5, 17, -20], [0.2, 8, -5], 0.95, 1.72),
-        shot(58.4, [13, 15.8, -3.5], [0, 7.5, -4], 1, 2.3),
-        shot(61, [8, 11.6, 10.5], [-0.6, 6.6, -2.5], 1.02, 3.1),
-        // along the front: the garage goes, and the house comes down
-        shot(63.4, [-4, 8.8, 14], [-2.6, 5, -1], 1.05, 4),
-        shot(66.4, [-18, 14, 17.5], [-2, 4.6, -2], 0.92, 5.8),
-        // and away over the roofs, where the air clears
-        shot(74, [-30, 36, 36], [0, 3, -2], 0.86, 13),
-      ], { charges: switches(false, 52, 56.4), smoke: switches(true, 71) }),
+      blurb: 'Out to the long row of flats and back in ten seconds, past the house as it blows up, and into the garden',
+      film: film(28, [
+        // one long turn to the right: over the roof and the gardens to the row of flats
+        shot(0, [6, 25, -24], [2, 14, 60], 0.98, 0),
+        shot(2.5, [6, 28, 42], [-22, 17, 136], 0.98),
+        shot(5, [-10, 30, 97], [-62, 19, 119], 1),
+        shot(7.5, [-40, 25, 88], [-72, 8, 48], 1),
+        // and back to the house
+        shot(10, [-32, 17, 45], [-9, 5, 0], 0.98, 1.3),
+        // past it on the side of the garage while it goes off
+        shot(13, [-20, 13.5, 19], [-1, 6, -3], 1, 2.3),
+        shot(16, [-17, 14, 3], [-1, 6, -4], 1, 3.9),
+        shot(19, [-14, 16.5, -10], [0, 5, -4], 1, 5.6),
+        // into the garden, where the air clears over the rubble and the street behind it
+        shot(23, [-4, 16.3, -20.5], [0, 4.5, -2], 1, 9),
+        shot(28, [5, 13, -18.6], [0.4, 5.4, 1], 1.02, 13),
+      ], { charges: switches(false, 10, 11.2), smoke: switches(true, 22.5), fluid: true }),
+    },
+    {
+      id: 'section',
+      pattern: 'rooms',
+      name: 'Cross section',
+      blurb: 'The hill and the house are slowly cut open while the camera goes round, and the charges go off in the open rooms',
+      film: film(32, [
+        // from the front round to the side that opens, before anything happens
+        round(0, [0, 6, -4], -28, 16, 31, 0.8, 0),
+        round(5, [0, 6, -4], 14, 20, 29, 0.8),
+        round(10, [0, 6.6, -5], 58, 15, 23, 0.8),
+        round(15, [0, 7.3, -5.5], 92, 7, 19, 0.84, 0.9),
+        // the smoke gives way, and it comes down as if behind glass
+        round(21, [0, 6.6, -5], 84, 9, 19, 0.84, 4),
+        round(26, [0, 5, -4], 56, 20, 23, 0.84, 9),
+        // and is closed again over the rubble
+        round(32, [0, 4, -4], 12, 24, 28, 0.8, 14),
+      ], { cut: open([0.5, 27], [4.5, 8], [13, 2.2], [25, 2.2], [30.5, 27]), charges: switches(false, 12.5, 15.6), smoke: switches(true, 18), fluid: true }),
     },
   ],
 }

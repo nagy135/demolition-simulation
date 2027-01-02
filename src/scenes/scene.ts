@@ -1,5 +1,5 @@
 import type { Built } from '../build/builder'
-import type { Blast, Camera, DustDomain, Engine, Fallout, Look } from '../contracts'
+import type { Blast, Camera, DustDomain, Engine, Fallout, Look, Section } from '../contracts'
 import type { SolverOptions } from '../physics/solver'
 
 export interface Model {
@@ -48,6 +48,8 @@ export interface Demolition {
   dust: DustDomain
   fallout: Fallout
   place: { kind: 'city' | 'industry' | 'suburb' | 'hillside'; clear: { x: number; z: number } }
+  /** what a cross section goes through; otherwise all of the building, down to the ground */
+  section?: Section
   /** height of the ground where it isn't level: a camera doesn't fly into it */
   earth?: (x: number, z: number) => number
   /** runs in a worker: cuts the building into pieces */

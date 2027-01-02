@@ -1,10 +1,45 @@
 import type { Camera, Vec3 } from '../contracts'
 import { clamp, len, sub } from '../math'
 import { eyeOf, toPose, type Pose } from '../ui/orbit'
-import type { Point } from './flow'
+import type { Film, Point } from './flow'
 
 const numbers = (p: Pose) => [...p.target, p.yaw, p.pitch, Math.log(p.dist), p.fov]
 const YAW = 3
+
+/** The speeds at the points that make one curve out of all stretches, on which the acceleration never jumps either. It is
+ *  already under way at the first point and comes to rest at the last. */
+function sweep(at: number[], v: number[]): number[] {
+  const n = at.length, h = at.slice(1).map((t, i) => t - at[i]), rise = h.map((d, i) => (v[i + 1] - v[i]) / d)
+  // three diagonals, solved from the front and back again
+  const over = [0.5], right = [1.5 * rise[0]]
+  for (let i = 1; i < n - 1; i++) {
+    const a = h[i], b = 2 * (h[i - 1] + h[i]), c = h[i - 1], by = b - a * over[i - 1]
+    over.push(c / by)
+    right.push((3 * (h[i] * rise[i - 1] + h[i - 1] * rise[i]) - a * right[i - 1]) / by)
+  }
+  const m = new Array<number>(n).fill(0)
+  for (let i = n - 2; i >= 0; i--) m[i] = right[i] - over[i] * m[i + 1]
+  return m
+}
+
+/** The camera of a film at one of its seconds. */
+export function led({ points, fluid }: Film, at: number, earth?: (x: number, z: number) => number): Camera {
+  const n = points.length
+  if (!fluid || n < 3 || at <= points[0].at || at >= points[n - 1].at) return along(points, at, earth)
+  // where the eye is and which way it looks, not the circle it is on: that is what flies
+  const P = points.map(({ camera }) => { const p = toPose(camera); return [...camera.eye, p.yaw, p.pitch, Math.log(p.dist), p.fov] })
+  for (let i = 1; i < n; i++) { const by = P[i][YAW] - P[i - 1][YAW]; P[i][YAW] = P[i - 1][YAW] + Math.atan2(Math.sin(by), Math.cos(by)) }
+  const times = points.map(p => p.at)
+  let k = 0
+  while (times[k + 1] <= at) k++
+  const h = times[k + 1] - times[k], t = (at - times[k]) / h, u = 1 - t
+  const [x, y, z, yaw, pitch, dist, fov] = P[k].map((a, c) => {
+    const m = sweep(times, P.map(p => p[c]))
+    return a * (1 + 2 * t) * u * u + P[k + 1][c] * t * t * (3 - 2 * t) + h * (m[k] * t * u * u - m[k + 1] * t * t * u)
+  })
+  const eye: Vec3 = [x, earth ? Math.max(y, earth(x, z) + 0.5) : y, z]
+  return { eye, target: sub(eye, eyeOf({ target: [0, 0, 0], yaw, pitch, dist: Math.exp(dist), fov })), fov }
+}
 
 /** The camera on its way through the points, which are in the order of the film. It sets off and arrives gently and passes the
  *  points in between without stopping; between two alike it stands still. */

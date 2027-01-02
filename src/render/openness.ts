@@ -17,7 +17,7 @@ const COUNT = DIRECTIONS.length
 
 const code = /* wgsl */ `
 struct Pose { pos: vec3f, coat: f32, q: vec4f }
-struct Box { lo: vec3f, cell: f32, dims: vec3u, points: u32 }
+struct Box { lo: vec3f, cell: f32, dims: vec3u, points: u32, cutLo: vec4f, cutHi: vec4f } // and what a section has taken away
 @group(0) @binding(0) var<uniform> B: Box;
 @group(0) @binding(1) var<storage, read> poses: array<Pose>;
 @group(0) @binding(2) var<storage, read> points: array<vec4f>;
@@ -34,6 +34,7 @@ fn qrot(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v +
   let body = bitcast<u32>(p.w);
   var w = p.xyz;
   if (body != 0u) { w = poses[body].pos + qrot(poses[body].q, w); }
+  if (B.cutLo.w > 0.0 && all(w > B.cutLo.xyz) && all(w < B.cutHi.xyz)) { return; }
   let c = vec3i(floor((w - B.lo) / B.cell));
   if (any(c < vec3i(0)) || any(c >= vec3i(B.dims))) { return; }
   atomicAdd(&count[(u32(c.y) * ${N}u + u32(c.z)) * ${N}u + u32(c.x)], 1u);
@@ -90,7 +91,7 @@ export class Openness {
     this.texture = device.createTexture({ label: 'openness', size: [N, TALL, N], dimension: '3d', format: 'rgba8unorm', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING })
     this.count = buffer(device, 'surface count', N * N * TALL * 4)
     this.light = buffer(device, 'light passed down', N * N * COUNT * 2 * 4)
-    this.uniforms = buffer(device, 'openness', 32, GPUBufferUsage.UNIFORM)
+    this.uniforms = buffer(device, 'openness', 64, GPUBufferUsage.UNIFORM)
     const steps = new Uint32Array(64 * TALL)
     for (let i = 0; i < TALL; i++) steps[i * 64] = i
     this.layers = buffer(device, 'layers', steps, GPUBufferUsage.UNIFORM)
@@ -158,8 +159,10 @@ export class Openness {
     this.device.queue.writeBuffer(this.uniforms, 0, d)
   }
 
-  run(enc: GPUCommandEncoder, poses: GPUBuffer, timestampWrites?: GPUComputePassTimestampWrites) {
+  /** `cut`: the corners of the box a section has taken away, each followed by 1, or zeros */
+  run(enc: GPUCommandEncoder, poses: GPUBuffer, cut: number[], timestampWrites?: GPUComputePassTimestampWrites) {
     if (!this.points) return
+    this.device.queue.writeBuffer(this.uniforms, 32, new Float32Array(cut))
     enc.clearBuffer(this.count)
     const pass = enc.beginComputePass({ label: 'openness', timestampWrites })
     pass.setBindGroup(0, this.device.createBindGroup({ layout: this.main, entries: [this.uniforms, poses, this.points, this.count, this.light].map((b, binding) => ({ binding, resource: { buffer: b } as GPUBindingResource })).concat({ binding: 5, resource: this.texture.createView() }) }))

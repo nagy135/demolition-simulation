@@ -4,6 +4,7 @@ import { ChargeMarks } from './charges'
 import { cameraMatrices, cross, len, lookAt, mad, matMul, mul, norm, ortho, sub, type Mat4 } from '../math'
 import { GROUND, loadRooms, loadSky, loadTextures, type Sky, type Textures } from './assets'
 import { Openness } from './openness'
+import { soil } from './soil'
 import * as wgsl from './shaders'
 
 const LOOKS: Record<string, string> = {
@@ -67,7 +68,7 @@ export class Renderer {
   private opened = -1 // moment for which the openness was last computed
   private last = -1
   private targets?: Targets
-  private data = new Float32Array(244)
+  private data = new Float32Array(252)
   private uniforms: GPUBuffer
   private shadowUniforms: GPUBuffer[]
   private maps: GPUTexture[]
@@ -75,11 +76,14 @@ export class Renderer {
   private noDust: GPUTexture
   private openness: Openness
   private rooms?: GPUTexture
+  /** the ground beside what a section takes away, and where that stood when it was made */
+  private soil?: { vertices: GPUBuffer; indices: GPUBuffer; count: number }
+  private cut = ''
   private queries?: { set: GPUQuerySet; resolve: GPUBuffer; read: GPUBuffer; busy: boolean; names: string[] }
 
   private constructor(private device: GPUDevice, private textures: Textures, private pipes: Awaited<ReturnType<typeof pipelines>>, private marks: ChargeMarks) {
     this.uniforms = buffer(device, 'frame', this.data.byteLength, GPUBufferUsage.UNIFORM)
-    this.shadowUniforms = [0, 1, 2].map(i => buffer(device, 'shadow ' + i, 64, GPUBufferUsage.UNIFORM))
+    this.shadowUniforms = [0, 1, 2].map(i => buffer(device, 'shadow ' + i, 96, GPUBufferUsage.UNIFORM))
     // near the camera, whole scene, surroundings, and the part of the whole scene that never moves
     this.maps = [0, 1, 2, 3].map(i =>
       device.createTexture({ label: 'sun map ' + i, size: [4096, 4096], format: 'depth16unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST }))
@@ -246,10 +250,25 @@ export class Renderer {
     })
   }
 
+  /** Another place for the section. */
+  private saw(s: DrawFrame['section']) {
+    const key = s ? [s.at, ...s.box.lo, ...s.box.hi].join() : ''
+    if (key === this.cut) return
+    this.cut = key
+    if (this.shadows) this.surroundingsDirty = true
+    this.opened = -1
+    this.soil?.vertices.destroy()
+    this.soil?.indices.destroy()
+    const m = s && soil(s.box, s.at)
+    this.soil = m && { vertices: buffer(this.device, 'soil', new Uint8Array(m.vertices), GPUBufferUsage.VERTEX), indices: buffer(this.device, 'soil corners', m.indices, GPUBufferUsage.INDEX), count: m.indices.length }
+  }
+
   draw(enc: GPUCommandEncoder, target: GPUTextureView, width: number, height: number, f: DrawFrame): void {
     const { device, pipes, sky } = this
     const t = this.targets?.width === width && this.targets.height === height ? this.targets : this.resize(width, height)
     const { camera } = f
+    this.saw(f.section)
+    const s = f.section, box = s ? [s.at, s.box.lo[1], s.box.lo[2], 1, ...s.box.hi, 1] : [0, 0, 0, 0, 0, 0, 0, 0]
     const m = cameraMatrices(camera, width / height)
     const fwd = norm(sub(camera.target, camera.eye))
     const flashes = [...f.flashes].sort((a, b) => b.strength - a.strength).slice(0, FLASHES)
@@ -266,7 +285,7 @@ export class Renderer {
     const d = this.data
     d.set(m.viewProj, 0)
     d.set(m.invViewProj, 16)
-    views.forEach((v, i) => { d.set(v, 32 + i * 16); device.queue.writeBuffer(this.shadowUniforms[i], 0, v as Float32Array<ArrayBuffer>) })
+    views.forEach((v, i) => { d.set(v, 32 + i * 16); device.queue.writeBuffer(this.shadowUniforms[i], 0, v as Float32Array<ArrayBuffer>); device.queue.writeBuffer(this.shadowUniforms[i], 64, new Float32Array(box)) })
     d.set([nearTexel, back * 2, nearOn ? 1 : 0, 4096, (2 * this.radius) / 4096, back * 2, 1, 4096, (2 * this.spread) / 4096, farBack * 2, 1, 4096], 80)
     const tan = Math.tan(camera.fov / 2)
     d.set([...camera.eye, f.time, ...this.sunDir, 1 / (this.look.visibility ?? 6000), ...this.sunColor, this.look.skyTurn ?? 0, ...this.groundColor, (this.look.exposure ?? 1) * EXPOSURE], 92)
@@ -277,6 +296,7 @@ export class Renderer {
     flashes.forEach((x, i) => d.set([...x.pos, x.strength], 156 + i * 4))
     const fall = f.fallout
     d.set(fall ? [...fall.from, ...fall.to, fall.strength, fall.start, fall.reach, fall.lasts] : [0, 0, 0, 0, 0, 0, 1, 1], 236)
+    d.set(box, 244)
     device.queue.writeBuffer(this.uniforms, 0, d)
 
     const q = this.onTimings && this.queries && !this.queries.busy ? this.queries : undefined
@@ -302,9 +322,15 @@ export class Renderer {
         pass.setVertexBuffer(0, this.vertices)
         pass.setIndexBuffer(this.indices!, 'uint32')
         for (const k of [OPAQUE, THIN, SPRAY]) {
-          pass.setPipeline(k === OPAQUE ? pipes.shadow : pipes.shadowThin)
+          pass.setPipeline(s ? pipes.shadowCut : k === OPAQUE ? pipes.shadow : pipes.shadowThin)
           for (const r of [still && this.ranges[k], moving && this.ranges[k + KINDS]]) if (r && r.count) pass.drawIndexed(r.count, 1, r.first)
         }
+      }
+      if (this.soil && still) {
+        pass.setPipeline(pipes.shadowThin)
+        pass.setVertexBuffer(0, this.soil.vertices)
+        pass.setIndexBuffer(this.soil.indices, 'uint32')
+        pass.drawIndexed(this.soil.count)
       }
       if (chips && moving) {
         pass.setPipeline(pipes.shadowChips)
@@ -314,7 +340,7 @@ export class Renderer {
       pass.end()
     }
     // how open the surroundings of a place are changes slowly: during a film it is enough to look 20 times a second
-    if (f.time !== this.opened && (f.time === this.last || this.opened < 0 || Math.abs(f.time - this.opened) > 0.045)) { this.openness.run(enc, f.poses, stamp('openness')); this.opened = f.time }
+    if (f.time !== this.opened && (f.time === this.last || this.opened < 0 || Math.abs(f.time - this.opened) > 0.045)) { this.openness.run(enc, f.poses, box, stamp('openness')); this.opened = f.time }
     this.last = f.time
     if (this.shadows || this.surroundingsDirty) {
       if (this.surroundingsDirty) { shadowPass(2, false, true); shadowPass(3, false, true); this.surroundingsDirty = false }
@@ -355,15 +381,21 @@ export class Renderer {
       main.setIndexBuffer(this.indices!, 'uint32')
       for (const r of parts) main.drawIndexed(r.count, 1, r.first)
     }
-    kind(OPAQUE, pipes.solid)
-    kind(THIN, pipes.thin)
-    kind(SPRAY, pipes.spray)
+    kind(OPAQUE, s ? pipes.solidCut : pipes.solid)
+    kind(THIN, s ? pipes.thinCut : pipes.thin)
+    kind(SPRAY, s ? pipes.sprayCut : pipes.spray)
+    if (this.soil) {
+      main.setPipeline(pipes.soil)
+      main.setVertexBuffer(0, this.soil.vertices)
+      main.setIndexBuffer(this.soil.indices, 'uint32')
+      main.drawIndexed(this.soil.count)
+    }
     if (chips) {
       main.setPipeline(pipes.chips)
       main.setIndexBuffer(pipes.ico, 'uint16')
       main.drawIndexed(60, chips.count)
     }
-    kind(GLASS, pipes.glass)
+    kind(GLASS, s ? pipes.glassCut : pipes.glass)
     main.end()
 
     const full = (label: string, pipeline: GPURenderPipeline, group: GPUBindGroup, view: GPUTextureView, second?: GPUBindGroup, also: GPUTextureView[] = []) => {
@@ -374,7 +406,8 @@ export class Renderer {
       pass.draw(3)
       pass.end()
     }
-    full('nearest', pipes.nearest, t.groups.nearest, t.depth)
+    if (s) full('nearest', pipes.nearestCut, scene, t.depth, t.groups.light)
+    else full('nearest', pipes.nearest, t.groups.nearest, t.depth)
     const ao = enc.beginComputePass({ label: 'occlusion', timestampWrites: stamp('occlusion') })
     ;[pipes.shrink, pipes.occlude, pipes.blur].forEach((p, i) => {
       ao.setPipeline(p)
@@ -426,7 +459,7 @@ export class Renderer {
 
   destroy(): void {
     this.targets?.textures.forEach(t => t.destroy())
-    for (const x of [this.vertices, this.indices, this.uniforms, ...this.shadowUniforms, ...this.maps, this.empty, this.openness, this.rooms, this.noDust, this.textures.colors, this.textures.normals, this.textures.noise, this.sky.detail, this.sky.base, this.sky.env, this.queries?.set, this.queries?.resolve, this.queries?.read]) x?.destroy()
+    for (const x of [this.vertices, this.indices, this.soil?.vertices, this.soil?.indices, this.uniforms, ...this.shadowUniforms, ...this.maps, this.empty, this.openness, this.rooms, this.noDust, this.textures.colors, this.textures.normals, this.textures.noise, this.sky.detail, this.sky.base, this.sky.env, this.queries?.set, this.queries?.resolve, this.queries?.read]) x?.destroy()
   }
 }
 
@@ -460,12 +493,12 @@ async function pipelines(device: GPUDevice, format: GPUTextureFormat, textures: 
     {}, { sampleType: 'unfilterable-float' }, {},
   ] as GPUTextureBindingLayout[]).map((texture, binding) => ({ binding, visibility: FR, texture })) })
   const layout = device.createPipelineLayout({ bindGroupLayouts: [solidLayout] })
-  const solid = (label: string, o: { cull?: GPUCullMode; chips?: boolean; pane?: boolean; spray?: boolean }) =>
+  const solid = (label: string, o: { cull?: GPUCullMode; chips?: boolean; pane?: boolean; spray?: boolean; soil?: boolean; cut?: boolean }) =>
     device.createRenderPipelineAsync({
       label, layout, multisample: { count: 4 },
       vertex: { module: solidModule, entryPoint: o.chips ? 'vsChip' : 'vs', buffers: o.chips ? [] : [VERTEX_LAYOUT] },
       fragment: {
-        module: solidModule, entryPoint: o.pane ? 'fsPane' : o.spray ? 'fsSpray' : 'fsNote', constants: o.chips ? { CHIP: 1 } : {},
+        module: solidModule, entryPoint: o.soil ? 'fsSoil' : (o.pane ? 'fsPane' : o.spray ? 'fsSpray' : 'fsNote') + (o.cut ? 'Cut' : ''), constants: o.chips ? { CHIP: 1 } : {},
         targets: [
           { format: NOTES, writeMask: o.pane ? 0 : 15 }, { format: TINTS, writeMask: o.pane ? 0 : 15 },
           { format: HDR, writeMask: o.pane ? 15 : 0, blend: { color: { srcFactor: 'one', dstFactor: 'src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'src-alpha' } } },
@@ -475,14 +508,20 @@ async function pipelines(device: GPUDevice, format: GPUTextureFormat, textures: 
       depthStencil: { format: 'depth32float', depthWriteEnabled: !o.pane, depthCompare: 'greater' },
     })
   const shadowLayout = device.createBindGroupLayout({ entries: [
-    { binding: 0, visibility: VS, buffer: {} }, { binding: 1, visibility: VS, buffer: storage }, { binding: 2, visibility: VS, buffer: storage },
+    { binding: 0, visibility: VF, buffer: {} }, { binding: 1, visibility: VS, buffer: storage }, { binding: 2, visibility: VS, buffer: storage },
   ] })
-  const shadow = (cullMode: GPUCullMode, chips = false) =>
+  const shadow = (cullMode: GPUCullMode, chips = false, cut = false) =>
     device.createRenderPipelineAsync({
       label: 'sun map', layout: device.createPipelineLayout({ bindGroupLayouts: [shadowLayout] }),
-      vertex: { module: depthModule, entryPoint: chips ? 'vsChip' : 'vs', buffers: chips ? [] : [POSITION_ONLY] },
+      vertex: { module: depthModule, entryPoint: chips ? 'vsChip' : cut ? 'vsCut' : 'vs', buffers: chips ? [] : [POSITION_ONLY] },
+      ...(cut && { fragment: { module: depthModule, entryPoint: 'fsCut', targets: [] } }),
       primitive: { cullMode },
       depthStencil: { format: 'depth16unorm', depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 1.5 },
+    })
+  const late = (label: string, entryPoint: string, formats: GPUTextureFormat[]) =>
+    device.createRenderPipelineAsync({
+      label, layout: device.createPipelineLayout({ bindGroupLayouts: [solidLayout, notesLayout] }),
+      vertex: { module: solidModule, entryPoint: 'vsSky' }, fragment: { module: solidModule, entryPoint, targets: formats.map(format => ({ format })) },
     })
   const screen = (label: string, code: string, f: GPUTextureFormat) => {
     const module = shader(device, label, code)
@@ -498,20 +537,19 @@ async function pipelines(device: GPUDevice, format: GPUTextureFormat, textures: 
     return b
   }
   const linear = { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' } as const
-  const [opaque, thin, spray, chips, glass, light, shadowSolid, shadowThin, shadowChips, nearest, finish, shrink, occlude, blur, bloomFirst, bloomDown, bloomUp] = await Promise.all([
+  const [opaque, thin, spray, chips, glass, light, shadowSolid, shadowThin, shadowChips, nearest, finish, shrink, occlude, blur, bloomFirst, bloomDown, bloomUp, solidCut, thinCut, sprayCut, glassCut, soil, nearestCut, shadowCut] = await Promise.all([
     solid('solid', { cull: 'back' }), solid('thin', {}), solid('spray', { spray: true }), solid('chips', { chips: true, cull: 'back' }), solid('glass', { pane: true, cull: 'back' }),
-    device.createRenderPipelineAsync({
-      label: 'light', layout: device.createPipelineLayout({ bindGroupLayouts: [solidLayout, notesLayout] }),
-      vertex: { module: solidModule, entryPoint: 'vsSky' }, fragment: { module: solidModule, entryPoint: 'fsLight', targets: [{ format: HDR }, { format: HDR }] },
-    }),
+    late('light', 'fsLight', [HDR, HDR]),
     shadow('back'), shadow('none'), shadow('none', true),
     screen('nearest', wgsl.nearest, 'r32float'), screen('finish', wgsl.finish, format),
     compute(gtaoModule, 'shrink'), compute(gtaoModule, 'occlude'), compute(gtaoModule, 'blur'),
     compute(bloomModule, 'down', { FIRST: 1 }), compute(bloomModule, 'down'), compute(bloomModule, 'up'),
+    solid('solid, cut', { cut: true }), solid('thin, cut', { cut: true }), solid('spray, cut', { spray: true, cut: true }), solid('glass, cut', { pane: true, cull: 'back', cut: true }), solid('soil', { soil: true, cull: 'back' }),
+    late('nearest, cut', 'fsNearest', ['r32float']), shadow('none', false, true),
   ])
   return {
     solidLayout, notesLayout, shadowLayout, solid: opaque, thin, spray, chips, glass, light, shadow: shadowSolid, shadowThin, shadowChips,
-    nearest, finish, shrink, occlude, blur, bloomFirst, bloomDown, bloomUp,
+    nearest, finish, shrink, occlude, blur, bloomFirst, bloomDown, bloomUp, solidCut, thinCut, sprayCut, glassCut, soil, nearestCut, shadowCut,
     ico: index([0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1]),
     cube: index([0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]),
     wrap: device.createSampler({ ...linear, addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat', maxAnisotropy: 4 }),

@@ -18,20 +18,30 @@ export interface Switch {
   at: number
   on: boolean
 }
+/** How far the cross section has come at a second of the film: 0 takes nothing away, 1 everything. */
+export interface Cut {
+  at: number
+  share: number
+}
 /** A film has its own seconds, which are not those of the simulation. */
 export interface Film {
   length: number
   /** sorted; the first one there is holds its moment */
   points: Point[]
+  /** the camera flies through its points in one sweep: nowhere does it brake or speed up suddenly, but between two points
+   *  it may swing out a little. Without it every point is met exactly and never overshot, as it has to be in rooms. */
+  fluid?: boolean
   /** sorted, the first at 0 and the last at the end */
   line: Anchor[]
   /** sorted, the first at 0, every one different from the one before */
   smoke: Switch[]
   charges: Switch[]
+  /** sorted; before the first and after the last it stays where that one has it. None: nothing is cut open */
+  cut: Cut[]
 }
 export type Shown = 'smoke' | 'charges'
 export const SPEEDS = [-2, 4] as const
-export const blank = (length = 10): Film => ({ length, points: [], line: [{ at: 0, speed: 1 }, { at: length, speed: 1 }], smoke: [{ at: 0, on: true }], charges: [{ at: 0, on: false }] })
+export const blank = (length = 10): Film => ({ length, points: [], line: [{ at: 0, speed: 1 }, { at: length, speed: 1 }], smoke: [{ at: 0, on: true }], charges: [{ at: 0, on: false }], cut: [] })
 
 export const isOn = (list: Switch[], at: number) => list.findLast(s => s.at <= at + 1e-6)?.on ?? list[0].on
 
@@ -51,6 +61,17 @@ export const shares = (list: Switch[], length: number): [at: number, share: numb
 export const turned = (list: Switch[], at: number, on: boolean, gap: number): Switch[] =>
   [...(at < gap ? [{ at: 0, on }] : [list[0], { at, on }]), ...list.slice(1).filter(s => Math.abs(s.at - at) >= gap)]
     .sort((a, b) => a.at - b.at).filter((s, i, all) => !i || s.on !== all[i - 1].on)
+
+/** Where the cross section is at a second of the film. It starts and ends gently and doesn't stop on the way, but never goes too far. */
+export function cutAt(list: Cut[], at: number) {
+  const n = list.length, k = list.findIndex(c => c.at > at)
+  if (!n || k < 0) return n ? list[n - 1].share : 0
+  if (!k) return list[0].share
+  const rise = (i: number) => (list[i + 1].share - list[i].share) / Math.max(1e-6, list[i + 1].at - list[i].at)
+  const pace = (i: number) => { const a = i ? rise(i - 1) : 0, b = i < n - 1 ? rise(i) : 0; return a * b > 0 ? (2 * a * b) / (a + b) : 0 }
+  const a = list[k - 1], b = list[k], long = b.at - a.at, t = (at - a.at) / long, u = 1 - t
+  return clamp(a.share * (1 + 2 * t) * u * u + pace(k - 1) * long * t * u * u + b.share * (3 - 2 * t) * t * t - pace(k) * long * t * t * u, 0, 1)
+}
 
 const FINE = 120 // steps per second
 const MOST = 2400 // but no more than this

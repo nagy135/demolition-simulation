@@ -37,10 +37,11 @@ In Orange House, choose **Walk** at the top to start on the street, or select **
 2. The white line is the speed of the simulation: 1× is real time, 0 stands still, below that it runs backwards. Press it anywhere (or V) to get a point and pull that up or down. The number under each camera point tells which moment it shows. Behind them you see the charges and impacts, drawn out where time runs slowly: that is where slowing down shows, for the camera itself keeps its pace.
 3. A camera point with a pink underline holds its moment. Between two of them the line is only the shape: slow down one part and the rest makes up for it. Switch **Hold** off and the moment follows from the speeds instead.
 4. Drag points to move them in the film, scroll along the line in both directions to see it, and play it with the button in front of it (Space): from the beginning if you have just worked on a point, otherwise from where you are. **Update** gives a point the camera and the moment you see now, **Remove** (Delete) takes a point away, **Reset all** clears every point, speed and switch at once and can be undone right after. Adding another point without moving on puts it after the time a calm flight there takes. Points can also be stored while walking.
-5. The two lines at the bottom say when **smoke** and **charges** are seen: filled where they are on. The smoke takes 1.2 seconds to clear and 0.8 to billow back, which its line shows as a slope from the switch on. Press a line where it should switch, drag the grips, or remove one with Delete. The buttons in front of the lines switch at the playhead, and so do **Smoke** (D) and **Charges** (C) while the recorder is open, even while the film is playing.
-6. **Record** writes the whole length as an MP4 into your downloads.
+5. The two lines below say when **smoke** and **charges** are seen: filled where they are on. The smoke takes 1.2 seconds to clear and 0.8 to billow back, which its line shows as a slope from the switch on. Press a line where it should switch, drag the grips, or remove one with Delete. The buttons in front of the lines switch at the playhead, and so do **Smoke** (D) and **Charges** (C) while the recorder is open, even while the film is playing.
+6. The line at the bottom is the **cross section**: a plane that slides through the building from the right and takes away what lies beyond it, with the hill at the Orange House. The higher the line, the further the plane has come. Press where it should be how far and drag the marks; between them it slides gently. The button in front of it (X) lets it slide in from the playhead on within six seconds, or out again.
+7. **Record** writes the whole length as an MP4 into your downloads.
 
-**Templates** in the same bar holds camera paths that are ready to record: for the Orange House one for each pattern, with the name of that pattern, and **Eagle eye**, which shows the neighbourhood. Choosing one replaces the film with a copy and chooses the pattern along with it: change whatever you like, choose it again to get the original back, or press **Undo** right after for the film you had.
+**Templates** in the same bar holds camera paths that are ready to record: for the Orange House one for each pattern, with the name of that pattern, **Eagle eye**, which shows the neighbourhood, and **Cross section**, which cuts the house open. Choosing one replaces the film with a copy and chooses the pattern along with it: change whatever you like, choose it again to get the original back, or press **Undo** right after for the film you had.
 
 | Template | What the camera does |
 |---|---|
@@ -53,9 +54,10 @@ In Orange House, choose **Walk** at the top to start on the street, or select **
 | From the top down | Down like a lift with the charges, up again in reverse, then on the ground floor while it goes off overhead, and out of the window just before the charges there |
 | Everything explodes | In at the living room window, through the first floor and up the stairs while each room goes off, out through the hole in the roof, down to the garage and back to the street; then once more from outside |
 | Car | Behind the car up the ramp and to the hole it leaves, then back in time and into the room to see it come in |
-| Eagle eye | Over the gardens to the flats, between them and back past the garages, the pottery and the birds, then down past the house as everything explodes, and up again over the rubble |
+| Eagle eye | Out to the long row of flats and back in ten seconds, past the house as everything explodes, and into the garden to look over the rubble |
+| Cross section | Round the house while the hill and the rooms are slowly cut open; the charges go off room by room, it comes down in section, and the cut closes over the rubble |
 
-Templates are written in `src/film/templates.ts`, one line for each camera point.
+Templates are written in `src/film/templates.ts`, one line for each camera point. One with `fluid: true` flies through its points in a single sweep.
 
 Every picture is drawn for its own moment, 60 for each second, so the film is smooth even where the graphics card is too slow for that. It has the sound as heard from the camera, slowed down or backwards like the picture, unless the sound is off. The film of each scene is kept in the browser. Needs a browser with WebCodecs, such as Chrome or Edge.
 

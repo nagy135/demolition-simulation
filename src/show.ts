@@ -1,5 +1,5 @@
 import type { Order } from './build.worker'
-import { FPS, type Charges, type DrawFrame, type DustView, type SoundTrack, type Vec3 } from './contracts'
+import { FPS, type Charges, type DrawFrame, type DustView, type Section, type SoundTrack, type Vec3 } from './contracts'
 import { Fires } from './blast/fire'
 import { Gas } from './blast/gas'
 import { Sparks } from './blast/sparks'
@@ -53,6 +53,13 @@ export class Show {
   private gone = false
   private doors?: Place['doors']
 
+  private box!: Section
+  /** The cross section when this share of its way is done. */
+  section(share: number): DrawFrame['section'] {
+    const { box } = this
+    return share > 0 ? { box, at: box.hi[0] + (box.lo[0] - box.hi[0]) * share } : undefined
+  }
+
   private open = false
   private lifted = 0
   /** The door of the garage, 0 shut to 1 open. */
@@ -86,13 +93,16 @@ export class Show {
     Show.around = { id: scene.id, razed, lane, place }
     const { built } = model
     let top = 0, side = 0
+    const wide = [0, 0], deep = [0, 0]
     for (let i = 1; i < (model.aside ?? built.count); i++) {
       top = Math.max(top, built.com[i * 4 + 1])
       side = Math.max(side, Math.abs(built.com[i * 4]), Math.abs(built.com[i * 4 + 2]))
+      for (const [span, k] of [[wide, 0], [deep, 2]] as const) { span[0] = Math.min(span[0], built.com[i * 4 + k]); span[1] = Math.max(span[1], built.com[i * 4 + k]) }
     }
     renderer.setBounds([0, top / 2, 0], Math.hypot(side, top / 2) * 1.15)
     renderer.setMeshes([place.mesh, built.mesh])
     const show = new Show(device, scene, model, place, razed ? { ...scene.dust, rooms: undefined } : scene.dust)
+    show.box = scene.section ?? { lo: [wide[0] - 2, 0.02, deep[0] - 4], hi: [wide[1] + 2, top + 30, deep[1] + 4] }
     say(`Weighing ${built.bondCount.toLocaleString('en')} joints`)
     await show.solver.settle()
     if (stop.aborted) { show.destroy(); return null }
