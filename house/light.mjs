@@ -22,7 +22,7 @@ async function main() {
   const tris = [], base = {}; for (const k in MAT) base[MAT[k]] = (TABLE[k] ?? TABLE.CONCRETE).slice(4, 7);
   const linear = (v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
   let count = 0; const list = []; // without the shut door of the garage: that is lit through the open one
-  for (const { mesh, around, name } of parts(1)) { if (around || /lawn|aviary|hut|garageDoor/.test(name)) continue; list.push(mesh); count += mesh.ni / 3; }
+  for (const { mesh, around, name, far } of parts(1)) { if (around || far || /lawn|aviary|hut|garageDoor/.test(name)) continue; list.push(mesh); count += mesh.ni / 3; }
   { const open = garageDoor(1); list.push(open); count += open.ni / 3; }
   const shared = (n, T = Float32Array) => new T(new SharedArrayBuffer(n * T.BYTES_PER_ELEMENT)), P = shared(count * 9), C = shared(count * 6), two = shared(count, Uint8Array);
   let n = 0;

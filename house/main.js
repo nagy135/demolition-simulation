@@ -67,7 +67,7 @@ const progress = (v) => { $('#load i').style.transform = `scaleX(${v})`; return 
   const engine = await Engine.create(renderer, small), open = new Openness();
   await progress(0.2);
   let n = 0;
-  for (const part of build(fine)) { open.add(part.mesh); engine.add(part.mesh, part.name, part.around); await progress(0.2 + 0.06 * ++n); }
+  for (const part of build(fine)) { if (!part.far) open.add(part.mesh); engine.add(part.mesh, part.name, part.around, null, part.far); await progress(0.2 + 0.06 * ++n); }
   engine.setOpenness(open, open.sweep(), open.sweep(CUTS.cut.at));
   await progress(0.98);
   start(engine, open);
@@ -88,7 +88,7 @@ function start(engine, open) {
   /* ----- section cut and evening ----- */
   const st = { cut: 0, top: 0, eve: 0, cutT: 0, topT: 0, eveT: 0 };
   /** Where the two cuts are wanted, and the planes on their way there: null while nothing is cut. */
-  const want = { cut: CUTS.cut.at, top: CUTS.top.at }, plane = { cut: null, top: null }; let lit = `cut ${want.cut}`;
+  const want = { cut: CUTS.cut.at, top: CUTS.top.at }, plane = { cut: null, top: null }; let lit = `cut ${want.cut}`, dawn = null;
   /** The cut that is open. */
   const way = () => (st.topT ? 'top' : st.cutT ? 'cut' : '');
   const applyState = () => {
@@ -180,7 +180,7 @@ function start(engine, open) {
     setActive(0); mark(''); close(); st.cut = st.top = 0; st.eve = st.eveT; applyState();
     view = null; flight = null; spinning = deg; document.body.classList.add('bare'); for (const k in poles) poles[k].visible = false;
     camera.setViewOffset(innerWidth, innerHeight, 0, 0, innerWidth, innerHeight);
-    const { T, d, e } = spinFit(); put({ T, d, e, a: (36 + deg) * Math.PI / 180, fov: 30 }); draw(1); wake(400);
+    const { T, d, e } = spinFit(); put({ T, d, e, a: (36 + deg) * Math.PI / 180, fov: 30 }); draw(1 / best); wake(400);
     if (parent !== window) requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage({ source: 'opus-house', spin: deg }, '*')));
   };
   const endSpin = () => { if (spinning === null) return; spinning = null; document.body.classList.remove('bare'); for (const k in poles) poles[k].visible = true; camera.clearViewOffset(); };
@@ -414,13 +414,17 @@ function start(engine, open) {
   $('.tools').prepend(walk.button);
 
   // while something moves the picture may have fewer pixels, so that it stays fluent; standing still it has all of them
-  const best = Math.min(devicePixelRatio, small || fine === 1 ? 2 : 1.5); let most = best, quick = small ? Math.min(best, 1.25) : best, ratio = 0, sharp = false, slow = 0;
-  const draw = (r) => {
-    if (r !== ratio) { ratio = r; renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight, false); }
-    return engine.render(camera);
+  const best = Math.min(devicePixelRatio, small || fine === 1 ? 2 : 1.5), SHARES = [0.85, 0.72, 0.6, 0.5, 0.42]; if (best < 1.5) SHARES.unshift(1); renderer.setPixelRatio(best);
+  let rung = small ? Math.max(0, SHARES.findIndex((s) => s * best <= 1.3)) : 0, share = 1, sharp = false, slow = 16, late = 0, good = 0, patience = 120, climbed = 1e3, moved = 0;
+  const draw = (s) => engine.render(camera, (share = s));
+  /** Takes the next smaller picture when it stays slow, and tries the larger one again after a good while, later each time that was too much. */
+  const pace = (ms) => {
+    slow += (Math.min(ms, 40) - slow) * 0.12; late = slow > 19 ? late + 1 : 0; good = slow < 18 ? good + 1 : 0; climbed++;
+    if (late > 6 && rung < SHARES.length - 1) { if (climbed < 90) patience = Math.min(patience * 2, 4000); rung++; slow = 16; late = good = 0; }
+    else if (good > patience && rung) { rung--; climbed = good = 0; }
   };
   const resize = () => {
-    ratio = 0; camera.aspect = innerWidth / innerHeight;
+    renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight;
     if (walk.active) { walk.resize(); return; }
     if (spinning !== null) spin(spinning);
     if (view && controls.touched === viewTouched) put(pose(view));
@@ -441,20 +445,21 @@ function start(engine, open) {
     labelButton();
     // the birds are only worth a picture when one can see them
     const idle = t > awake, near = camera.position.distanceTo(AVIARY) < 34;
-    if (idle && sharp && (calm || !near || quick < best * 0.7 || t - lastDraw < (small ? 110 : 60))) return;
+    if (idle && sharp && (calm || !near || SHARES[rung] < 0.7 || t - lastDraw < (small ? 110 : 60))) return;
     const gap = t - lastDraw; lastDraw = t;
-    if (!idle && gap < 200) { slow += (gap - slow) * 0.12; if (slow > 26 && quick > best * 0.4) { most = quick * 0.94; quick = Math.max(best * 0.4, quick * 0.86); slow = 18; } else if (slow < 18.5 && quick < most) quick = Math.min(most, quick * 1.004); }
+    if (idle || sharp) moved = 0; else if (++moved > 3) pace(gap); // the first ones after a rest say nothing
     const step = (k, sp) => { if (st[k] !== st[k + 'T']) { const df = st[k + 'T'] - st[k], s = dt * sp; st[k] = Math.abs(df) <= s ? st[k + 'T'] : st[k] + Math.sign(df) * s; applyState(); wake(); } };
     const n = way(), at = n && `${n} ${want[n]}`;
     if (cutDirty) { cutDirty = false; if (st.cut || st.top) applyState(); }
-    else if (n && at !== lit && !pulled) { lit = at; engine.relight(n === 'top' ? open.sweep(undefined, want.top) : open.sweep(want.cut)); wake(); } // the rooms opened now get their daylight
+    if (n && at !== lit && !dawn) { lit = at; dawn = n === 'top' ? open.steps(undefined, want.top) : open.steps(want.cut); } // the rooms opened now get their daylight
+    if (dawn) { const end = performance.now() + 2.5; let s; do s = dawn.next(); while (!s.done && performance.now() < end); if (s.done) { engine.relight(s.value); dawn = null; } wake(300); }
     step('cut', 0.0009); step('top', 0.0009); step('eve', 0.0013);
     if (!calm) for (const b of birds) {
       const s = t * 0.001 * b.sp + b.ph, w = b.wings;
       if (b.fly) { const f = (s * 0.8) % 6.283; b.o.position.set(b.x + Math.cos(f) * 0.3, b.y - 0.45 + Math.sin(f * 2) * 0.18, b.z + 0.2 + Math.sin(f) * 0.5); b.o.rotation.y = -f; const q = Math.sin(t * 0.03) * 0.9; w[0].rotation.z = -0.9 - q; w[1].rotation.z = 0.9 + q; }
       else { const hop = Math.max(0, Math.sin(s * 1.3) - 0.93) * 2.2; b.o.position.y = b.y + hop; b.o.rotation.y = b.ry + Math.sin(s * 0.6) * 0.5; b.o.rotation.z = Math.sin(s * 2.1) * 0.05; }
     }
-    sharp = idle; if (draw(idle ? best : quick)) wake(100);
+    sharp = idle; if (draw(idle ? 1 : SHARES[rung])) wake(100);
     if (walk.active) return;
     for (const k in pins) { // a pin keeps to what the cut has left of its building
       const X = plane.cut ?? Infinity, x = Math.min(0, X - 0.3 - anchors[k].x), gone = X < LEFTMOST[k] + 0.5 || (+k === 2 && plane.top !== null);
@@ -478,6 +483,6 @@ function start(engine, open) {
   else { mark('overview'); go(VIEWS.overview, 0); }
   if (q.has('evening')) toggle('evening', true);
   requestAnimationFrame(frame);
-  window.__model = { spin, engine, renderer, camera, controls, scene, st, fine, card, idle: () => performance.now() > awake && st.cut === st.cutT && st.top === st.topT && st.eve === st.eveT && sharp, put: (eye, target, fov = 50) => { flight = null; walk.leave(); endSpin(); view = null; controls.set({ eye, target, fov: THREE.MathUtils.degToRad(fov) }); }, get ratio() { return ratio; }, get slow() { return slow; }, walk, inside, focus, setView, lift };
+  window.__model = { spin, engine, renderer, camera, controls, scene, st, fine, card, idle: () => performance.now() > awake && st.cut === st.cutT && st.top === st.topT && st.eve === st.eveT && sharp, put: (eye, target, fov = 50) => { flight = null; walk.leave(); endSpin(); view = null; controls.set({ eye, target, fov: THREE.MathUtils.degToRad(fov) }); }, get ratio() { return share * best; }, get slow() { return slow; }, walk, inside, focus, setView, lift };
 
 }

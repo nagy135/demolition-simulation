@@ -15,17 +15,31 @@ import { untouched, type Solid } from '../src/scenes/hillside'
 
 type Vec3 = [number, number, number]
 export interface Mesh { f: Float32Array; u: Uint32Array; idx: Uint32Array; nv: number; ni: number }
-export interface Part { name: string; around: boolean; mesh: Mesh }
+/** `far`: simpler trees, seen in place of the ones of the same name where these are far away. */
+export interface Part { name: string; around: boolean; mesh: Mesh & { spots?: number[] }; far?: boolean }
 export interface Box { lo: Vec3; hi: Vec3; place: number }
 
-/** Trees near the house in detail, the others ever simpler. */
+/** Trees in world coordinates; `spots` has for each one where its triangles end, and its x and z. */
+class Wood extends Geo {
+  spots: number[] = []
+  stand(t: Geo, rnd: number, ...rest: number[]) { const [x, y, z, yaw, s, r, g, b, sy] = rest; this.rnd = rnd; this.stamp(t, x, y, z, yaw, s, r, g, b, sy); this.spots.push(this.ni, x, z) }
+}
+/** Trees near the house in detail, the others ever simpler. Bare ones with many twigs stand in two woods: `near` is for when they
+ *  are close to the eye, `far` has the same trees with fewer twigs. */
 class Trees extends Forest {
+  rest = new Wood(1 << 16)
+  near = new Wood(1 << 16)
+  far = new Wood(1 << 16)
   constructor(private random: () => number, private level: number) { super(random) }
   override put(g: Geo, kind: string, x: number, z: number, y = 0, scale = 1) {
     const w = g.world(x, y, z), d = Math.hypot(w[0], w[2] + 12) * this.level, detail = d < 45 ? 1 : d < 66 ? 2 : d < 105 ? 3 : 4, r = this.random, span = (a: number, b: number) => a + (b - a) * r()
     const s = scale * span(0.82, 1.18), tone = span(0.86, 1.12), warm = span(0.94, 1.1)
     g.rnd = Math.floor(r() * 256)
-    g.stamp(this.get(kind, Math.floor(r() * (detail < 2 ? 3 : 2)), detail), x, y, z, r() * 6.283, s, tone * warm, tone, tone * 0.98, s * span(0.92, 1.12))
+    const q = g.world(x + 1, y, z), size = Math.hypot(q[0] - w[0], q[2] - w[2]), which = Math.floor(r() * (detail < 2 ? 3 : 2))
+    const at = [...w, r() * 6.283 + Math.atan2(w[2] - q[2], q[0] - w[0]), s * size, tone * warm, tone, tone * 0.98, s * size * span(0.92, 1.12)]
+    const bare = kind === 'winter' && detail < 3
+    ;(bare ? this.near : this.rest).stand(this.get(kind, which, detail), g.rnd, ...at)
+    if (bare) this.far.stand(this.get(kind, which % 2, detail + 1), g.rnd, ...at)
   }
 }
 
@@ -78,6 +92,11 @@ export function* build(fine: number): Generator<Part> {
   plates = h.plates
   yield { name: 'house', around: false, mesh: { f: new Float32Array(h.vertices), u: new Uint32Array(h.vertices), idx: h.indices, nv: h.vertices.byteLength / 32, ni: h.indices.length } }
   const groups = new Map<string, Geo>()
+  function* wood(name: string, around: boolean): Generator<Part> {
+    yield { name, around, mesh: trees.rest }
+    for (const far of [false, true]) yield { name: 'bare ' + name, around, far, mesh: far ? trees.far : trees.near }
+    for (const k of ['rest', 'near', 'far'] as const) trees[k] = new Wood(1 << 16)
+  }
   const doors = DOORS.map(() => new Geo(512))
   for (const [i, part] of PARTS.entries()) {
     let g = groups.get(part.place)
@@ -85,6 +104,7 @@ export function* build(fine: number): Generator<Part> {
     const p = new Plot(g, rng(seed + 2 + i * 17), trees, fine)
     p.birds = false // they are drawn one by one: they move
     p.ceiling = 0x5c5a58
+    if (part.place === 'around' && PARTS[i - 1].place !== 'around') yield* wood('trees', false)
     buildPart(p, part.build, doors)
     if (PARTS[i + 1]?.place !== part.place) yield { name: part.place, around: part.place === 'around', mesh: g }
   }
@@ -95,6 +115,7 @@ export function* build(fine: number): Generator<Part> {
   const g = new Geo(1 << 20)
   around(g, trees, seed, 230)
   yield { name: 'land', around: true, mesh: g }
+  yield* wood('woods', true)
 }
 const SHOULDER = 0.3
 export const birds = () => BIRDS.map(b => {
@@ -210,31 +231,38 @@ export class Openness {
   }
   /** rgba8: where the light comes from, and how much of it there is, when everything right of x = `cut` is taken away, and of the house what
    *  lies above `top` */
-  sweep(cut = Infinity, top = Infinity): Uint8Array {
-    const [nx, ny, nz] = this.n, count = this.whole, left = Array.from({ length: nx }, (_, x) => Math.min(1, Math.max(0, (cut - this.lo[0]) / this.cell - x))), out = new Uint8Array(nx * ny * nz * 4), D = DIRECTIONS.length
-    const pass = new Float32Array(nx * ny * nz); const over = (x: number, y: number, z: number) => ABOVE.some(([v, x0, z0, x1, z1]) => y > v && x > x0 && z > z0 && x < x1 && z < z1)
-    for (let y = 0, i = 0; y < ny; y++) for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++, i++) {
-      const [X, Y, Z] = [x, y, z].map((v, k) => this.lo[k] + (v + 0.5) * this.cell), low = Y + this.cell / 2 > top && over(X, Y, Z) ? Math.max(0, (top - Y) / this.cell + 0.5) : 1
-      pass[i] = Math.exp((-1.7 * count[i] * left[x] * low * AREA) / (this.cell * this.cell))
-    }
-    const through = (x: number, y: number, z: number) => (x < 0 || z < 0 || x >= nx || z >= nz ? 1 : pass[(y * nz + z) * nx + x])
-    let up = new Float32Array(nx * nz * D).fill(1), now = new Float32Array(nx * nz * D)
+  sweep(cut = Infinity, top = Infinity): Uint8Array { const steps = this.steps(cut, top); for (;;) { const s = steps.next(); if (s.done) return s.value } }
+  /** The same a layer at a time, for while something moves. */
+  *steps(cut = Infinity, top = Infinity): Generator<void, Uint8Array> {
+    const [nx, ny, nz] = this.n, { cell, lo, whole: count } = this, D = DIRECTIONS.length, out = new Uint8Array(nx * ny * nz * 4)
+    const left = Array.from({ length: nx }, (_, x) => Math.min(1, Math.max(0, (cut - lo[0]) / cell - x))), middle = (v: number, k: number) => lo[k] + (v + 0.5) * cell
+    // a frame of open air around every layer, so that nothing has to be asked at the edges
+    const W = nx + 6, at = (x: number, z: number) => (z + 3) * W + x + 3, pass = new Float32Array(W * (nz + 6))
+    const wide = DIRECTIONS.reduce((s, d) => s + d[1] + 0.15, 0), ways = DIRECTIONS.map(([dx, dy, dz], d) => {
+      const sx = dx / dy, sz = dz / dy, ix = Math.floor(sx), iz = Math.floor(sz), tx = sx - ix, tz = sz - iz, step = (k: number) => Math.floor(0.5 + sz * k) * W + Math.floor(0.5 + sx * k)
+      return { from: iz * W + ix, a: (1 - tx) * (1 - tz), b: tx * (1 - tz), c: (1 - tx) * tz, d: tx * tz, slant: d > 6, one: step(0.33), two: step(0.67), w: (dy + 0.15) / wide, dx, dy, dz }
+    })
+    let up = ways.map(() => new Float32Array(pass.length).fill(1)), now = ways.map(() => new Float32Array(pass.length).fill(1))
     for (let y = ny - 1; y >= 0; y--) {
-      for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) {
-        let mean = 0, lx = 0, ly = 0, lz = 0, sum = 0
-        for (let d = 0; d < D; d++) {
-          const [dx, dy, dz] = DIRECTIONS[d], sx = dx / dy, sz = dz / dy, qx = x + sx, qz = z + sz, ix = Math.floor(qx), iz = Math.floor(qz), tx = qx - ix, tz = qz - iz
-          const at = (a: number, b: number) => (a < 0 || b < 0 || a >= nx || b >= nz ? 1 : up[(b * nx + a) * D + d])
-          let l = (at(ix, iz) * (1 - tx) + at(ix + 1, iz) * tx) * (1 - tz) + (at(ix, iz + 1) * (1 - tx) + at(ix + 1, iz + 1) * tx) * tz
-          const w = dy + 0.15
-          mean += l * w; lx += l * w * dx; ly += l * w * dy; lz += l * w * dz; sum += w
-          if (d > 6) { l *= through(Math.floor(x + 0.5 + sx * 0.33), y, Math.floor(z + 0.5 + sz * 0.33)); l *= through(Math.floor(x + 0.5 + sx * 0.67), y, Math.floor(z + 0.5 + sz * 0.67)) }
-          now[(z * nx + x) * D + d] = l * through(x, y, z)
-        }
-        const o = ((z * ny + y) * nx + x) * 4
-        out[o] = (lx / sum * 0.5 + 0.5) * 255; out[o + 1] = (ly / sum * 0.5 + 0.5) * 255; out[o + 2] = (lz / sum * 0.5 + 0.5) * 255; out[o + 3] = (mean / sum) * 255
+      const Y = middle(y, 1), high = Y + cell / 2 > top, low = Math.max(0, (top - Y) / cell + 0.5)
+      pass.fill(1)
+      for (let z = 0; z < nz; z++) for (let x = 0, i = (y * nz + z) * nx; x < nx; x++, i++) {
+        if (!count[i]) continue
+        const X = middle(x, 0), Z = middle(z, 2), share = high && ABOVE.some(([v, x0, z0, x1, z1]) => Y > v && X > x0 && Z > z0 && X < x1 && Z < z1) ? low : 1
+        pass[at(x, z)] = Math.exp((-1.7 * count[i] * left[x] * share * AREA) / (cell * cell))
       }
+      const mean = new Float32Array(nx * nz), lx = new Float32Array(nx * nz), ly = new Float32Array(nx * nz), lz = new Float32Array(nx * nz)
+      for (let d = 0; d < D; d++) {
+        const { from, a, b, c, d: e, slant, one, two, w, dx, dy, dz } = ways[d], U = up[d], N = now[d]
+        for (let z = 0, k = 0; z < nz; z++) for (let x = 0, o = at(0, z); x < nx; x++, o++, k++) {
+          const q = o + from, l = U[q] * a + U[q + 1] * b + U[q + W] * c + U[q + W + 1] * e, m = l * w
+          mean[k] += m; lx[k] += m * dx; ly[k] += m * dy; lz[k] += m * dz
+          N[o] = slant ? l * pass[o + one] * pass[o + two] * pass[o] : l * pass[o]
+        }
+      }
+      for (let z = 0, k = 0; z < nz; z++) for (let x = 0, o = (z * ny + y) * nx * 4; x < nx; x++, k++, o += 4) { out[o] = (lx[k] * 0.5 + 0.5) * 255; out[o + 1] = (ly[k] * 0.5 + 0.5) * 255; out[o + 2] = (lz[k] * 0.5 + 0.5) * 255; out[o + 3] = mean[k] * 255 }
       const t = up; up = now; now = t
+      yield
     }
     return out
   }

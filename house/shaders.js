@@ -185,11 +185,7 @@ vec4 openIn(sampler3D map, vec3 p) {
 }
 vec4 openAt(vec3 world, vec3 n) {
   vec3 p = (world + n * openCell * 1.1 - openLo) / openCell;
-#ifdef CUT
-  return mix(openIn(openness, p), openIn(opennessCut, p), cut);
-#else
-  return openIn(openness, p);
-#endif
+  vec4 o = openIn(openness, p); return cut > 0.0 ? mix(o, openIn(opennessCut, p), cut) : o;
 }
 float openTo(vec4 o, vec3 n) { return mix(0.13, 1.0, smoothstep(0.0, 1.0, saturate(o.w + 1.9 * dot(o.xz, n.xz)))); }
 
@@ -226,6 +222,25 @@ float sunlight(vec3 world, vec3 n) {
 }
 const mat3 ODD = mat3(vec3(0.47860, 0.79810, -0.36603), vec3(-0.60726, 0.60197, 0.51853), vec3(0.63418, -0.02589, 0.77275));
 
+#ifdef LEAF
+/** Leaves and twigs from afar: no pattern, no relief, no gloss. The long way round gives nearly the same colour. */
+void main() {
+  vec3 p = vWorld, toEye = eye - p; float dist = length(toEye); vec3 v = toEye / dist, rn = normalize(vN);
+  vec3 diffuse = MB[vMat.x].rgb * (vTint * vTint * (vTint * 0.305306011 + 0.682171111) + vTint * 0.012522878);
+  bool leaf = vMat.x == FOLIAGE; if (leaf) diffuse *= mix(vec3(.7, .8, .7), vec3(1.45, 1.2, 1.1), vRand);
+  vec3 direct = vec3(0); float side = dot(rn, sunDir), sheen = leaf ? 0.016 : 0.03;
+  if (sunColor.g > 0.02) direct = sunColor * (diffuse + sheen) / PI * sunlight(p, side < 0.0 ? -rn : rn) * (side > 0.0 ? vec3(side) : -side * vec3(.78, .78, .36));
+  if (grow > 0.0) for (int k = 0; k < lamps; k++) {
+    vec3 l = lampAt[k].xyz - p; float d2 = dot(l, l), R = lampAt[k].w; if (d2 > R * R) continue;
+    float q = d2 / (R * R); direct += lampColor[k] * grow * (1.0 - q) * (1.0 - q) / (d2 + 0.25) * diffuse * abs(dot(rn, l)) / sqrt(d2 + 1e-4) * 0.8;
+  }
+  vec4 open = openAt(p, rn); float vis = openTo(open, rn), vao = vAo;
+  if (leaf) { vis = mix(vis, 1.0, 0.4); vao = sqrt(vao); direct += sunColor * diffuse * vec3(.015, .017, .008); }
+  vec3 ambient = mix(irradiance(rn), irradiance(-rn), 0.4) * (diffuse + sheen) / PI * vis * vao;
+  float T = exp(-dist * haze);
+  color = vec4(shown((direct + ambient) * T + hazeAt(-v) * (1.0 - T) * mix(1.0, 0.3, eve)), T * luma(ambient) / max(luma(ambient + direct), 1e-5));
+}
+#else
 void main() {
 #ifdef CUT
   if (gone(vWorld)) discard;
@@ -419,10 +434,17 @@ void main() {
   // how much of it the corners may darken
   color = vec4(shown((direct + ambient) * T + air), T * (1.0 - 0.45 * room) * luma(ambient) / max(luma(ambient + direct), 1e-5));
 #endif
-}`;
+}
+#endif`;
 
 export const DEPTH_VERTEX = /* glsl */ `varying vec3 at; void main() { vec4 w = modelMatrix * vec4(position, 1.0); at = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-export const DEPTH_FRAGMENT = /* glsl */ `varying vec3 at; ${GONE} void main() { if (gone(at)) discard; gl_FragColor = vec4(1); }`;
+export const DEPTH_FRAGMENT = /* glsl */ `varying vec3 at; ${GONE}
+void main() {
+#ifdef CUT
+  if (gone(at)) discard;
+#endif
+  gl_FragColor = vec4(1);
+}`;
 
 export const SKY_VERTEX = /* glsl */ `
 out vec2 ndc;
@@ -511,9 +533,9 @@ void main() {
 export const FINISH = /* glsl */ `${AHEAD}
 uniform sampler2D picture, depth, src, ao, spillA, spillB; uniform float strength;
 void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy), top = textureSize(src, 0) - 1; vec4 c = texelFetch(picture, p, 0); float a = 1.0;
+  vec2 P = at01 * vec2(textureSize(picture, 0)) - 0.5; ivec2 p = ivec2(P + 0.5), top = textureSize(src, 0) - 1; vec4 c = texture(picture, at01); float a = 1.0; // it may be smaller than the screen
   if (c.a > 0.004) {
-    float d = texelFetch(depth, p, 0).r, z = metres(d), s = 0.0, w = 0.0; vec2 h = (vec2(p) - 0.5) * 0.5, b = floor(h), t = h - b;
+    float d = texelFetch(depth, p, 0).r, z = metres(d), s = 0.0, w = 0.0; vec2 h = (P - 0.5) * 0.5, b = floor(h), t = h - b;
     for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1), q = clamp(ivec2(b) + o, ivec2(0), top); float g = ((o.x == 1 ? t.x : 1.0 - t.x) * (o.y == 1 ? t.y : 1.0 - t.y) + 0.02) / (abs(texelFetch(src, q, 0).r - z) / z + 0.002); s += texelFetch(ao, q, 0).r * g; w += g; }
     a = s / w; a = mix(1.0, a, c.a * strength);
   }
