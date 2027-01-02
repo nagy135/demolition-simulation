@@ -1,4 +1,5 @@
-import { BATH, HEIGHT, REAR, SHOWER, SIDE, THICK, windows } from './plan'
+import { CORE } from '../plan'
+import { BATH, HEIGHT, REAR, SHOWER, SIDE, windows } from './plan'
 import {
   F, MAT, black, blade, bottle, cable, chalk, diamonds, enamel, face, glass, half, heap, hung, ivory, metal, paint, plain, plate, rng, shade, shell, silk, socket, stand, steel, stoneware, tap, thin, tiled, white, wood,
   type Flat, type Geo, type Paint, type Vec3,
@@ -8,8 +9,8 @@ import {
 
 const WEST = -SIDE,
   EAST = BATH - 0.06,
-  STREET = THICK.z - THICK.t / 2,
-  TUB = -5.46,
+  STREET = CORE.z0,
+  TUB = CORE.z0 - 0.64,
   KERB = -4.16,
   HIGH = 2.05
 const sky = stoneware(0xd3dce7),
@@ -75,7 +76,7 @@ export function bathroom(f: Flat) {
   tubs(f)
   shower(f)
   west(f)
-  east(f)
+  f.shifted(-0.25, () => east(f)) // clear of the tub
   rear(f)
   // round lamp in the middle, coving along the ceiling
   f.trim(-4.1, 2.7, -6.5, g => {
@@ -105,10 +106,10 @@ function walls(f: Flat) {
   face(f, WEST, (w[0] + w[2]) / 2, half, g => {
     const h = (w[2] - w[0]) / 2
     // tiled board and cheeks of the deep reveal
-    g.box(sky, -h, w[1] - 0.004, -0.17, h, w[1] + 0.006, 0.004)
+    g.box(sky, -h, w[1] - 0.004, -0.26, h, w[1] + 0.006, 0.004)
     // frosted panes
-    for (const s of [-1, 1]) g.box(thin(plain(0xd4dcdc)), s < 0 ? -h + 0.09 : 0.035, w[1] + 0.09, -0.098, s < 0 ? -0.035 : h - 0.09, w[3] - 0.09, -0.095, F.PZ | F.NZ)
-    for (const s of [-1, 1]) g.box(sky, s < 0 ? -h : h - 0.006, w[1] + 0.006, -0.17, s < 0 ? -h + 0.006 : h, w[3], 0.004)
+    for (const s of [-1, 1]) g.box(thin(plain(0xd4dcdc)), s < 0 ? -h + 0.09 : 0.035, w[1] + 0.09, -0.298, s < 0 ? -0.035 : h - 0.09, w[3] - 0.09, -0.295, F.PZ | F.NZ)
+    for (const s of [-1, 1]) g.box(sky, s < 0 ? -h : h - 0.006, w[1] + 0.006, -0.26, s < 0 ? -h + 0.006 : h, w[3], 0.004)
   })
   // the door leaves a gap with its casing
   face(f, EAST, c, -half, g => tiled(g, -long / 2, long / 2, 0, HIGH, 0.2, 0.256, sky, joint, [[-8.31 - c, -1, -7.39 - c, 3]]), 1)
@@ -134,7 +135,7 @@ function tubs(f: Flat) {
     g.tube(steel, [-3.8, 0.172, z], [-3.8, 0.176, z], 0.026, 0.026, 18)
   })
   // mixer over the rim, hand shower on its cradle; sponge and bottles
-  face(f, EAST, -5.12, -half, g => {
+  face(f, EAST, (TUB + STREET) / 2, -half, g => {
     for (const u of [-0.075, 0.075]) g.tube(steel, [u, 0.74, 0.006], [u, 0.74, 0.05], 0.014, 0.014, 14)
     g.tube(steel, [-0.11, 0.74, 0.06], [0.11, 0.74, 0.06], 0.021, 0.021, 18)
     g.pipe(steel, [[0, 0.73, 0.07], [0, 0.735, 0.14], [0, 0.72, 0.18], [0, 0.69, 0.19]], 0.012, 10)
@@ -243,7 +244,7 @@ function west(f: Flat) {
 
 function east(f: Flat) {
   // switch beside the door, dressing gown on its hook
-  face(f, EAST, -7.29, -half, g => g.at(0, 0, 0.007, 0, () => plate(g, 0, 1.12, plain(0xe8d6a4), 0.042)), 1)
+  face(f, EAST, -7.2, -half, g => g.at(0, 0, 0.007, 0, () => plate(g, 0, 1.12, plain(0xe8d6a4), 0.042)), 1)
   f.trim(EAST, 1.8, -7.17, g =>
     g.at(EAST - 0.008, 1.92, -7.17, -half, () => {
       g.pipe(plain(0xe9dcc0), [[0, 0.08, 0], [0, 0.09, 0.05], [0, 0.05, 0.085], [0, 0, 0.08], [0, 0.01, 0.06]], 0.013, 10)

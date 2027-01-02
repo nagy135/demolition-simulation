@@ -3,14 +3,14 @@ import { F, MAT, noise, paint, shade } from '../geo'
 import { leaf } from '../nature'
 import { C, across, leafy, mix, smooth, type P2, type Plot } from './kit'
 import { handrail } from './front'
-import { BED, ANNEX, COURT, DAISY, GARAGE, GARAGE_STEPS, HALL, LANDING, LAWN, LEFT, NICHE, OLD, PATIO, PLANTER, PLOT, TERRACE as T, WORKSHOP, old, slope, veg } from './plan'
+import { BED, ANNEX, COURT, DAISY, GARAGE, GARAGE_STEPS, HALL, HOUSE, LANDING, LAWN, LEFT, NICHE, OLD, PATIO, PLANTER, PLOT, TERRACE as T, WORKSHOP, old, slope, veg } from './plan'
 
 // Left of the house and behind it: old steps along the boundary, the vegetable bed below the lawn, the court with its
 // planter, rock gardens on both sides of it.
 
 const PLUM = paint(MAT.RENDER, 0x8a6660)
 /** Back wall of the house and left wall of its rear wing. */
-const WING = ANNEX - 0.005, REAR = -9.005
+const WING = ANNEX - 0.005, REAR = HOUSE.rear - 0.005
 /** The low wall between lawn and vegetable bed. */
 const LOW = -11.68, CAP = LAWN + 0.36
 
@@ -58,8 +58,8 @@ function daisy(p: Plot, x: number, y0: number, y1: number, s: number, lean = 0, 
 
 /** Passage between garage and house: roofed, three tiled steps down to a hall, the mosaic at its end. */
 export function passage(p: Plot) {
-  const g = p.g, x0 = GARAGE.x1, x1 = -5.305, S = -1.45, E = GARAGE.z0, cotto = paint(MAT.PAVING, 0x94705c), umber = paint(MAT.PLASTER, 0x5c3a30)
-  p.slabs(x0, S, x1, 0.005, T, 0.44, 0.48); g.solid(-7.1, 0, S, x1, T, 0.005)
+  const g = p.g, x0 = GARAGE.x1, x1 = -HOUSE.side - 0.005, F0 = HOUSE.front + 0.005, S = -1.45, E = GARAGE.z0, cotto = paint(MAT.PAVING, 0x94705c), umber = paint(MAT.PLASTER, 0x5c3a30)
+  p.slabs(x0, S, x1, F0, T, 0.44, 0.48); g.solid(-7.1, 0, S, x1, T, F0)
   const h = (T - NICHE) / 3
   for (let i = 0; i < 3; i++) { const y = T - (i + 1) * h, z = S - i * 0.3
     for (let k = 0; k < 6; k++) { const a = x0 + ((x1 - x0) * k) / 6, b = x0 + ((x1 - x0) * (k + 1)) / 6; if (i < 2) g.box(p.vary(cotto, 0.75, 1), a + 0.003, y - 0.05, z - 0.3, b - 0.003, y, z, F.PY); g.quad(p.vary(umber, 0.8, 1.1), b - 0.003, y, z - 0.002, a + 0.003, y, z - 0.002, a + 0.003, y + h - 0.002, z - 0.002, b - 0.003, y + h - 0.002, z - 0.002, 0.6) }
@@ -83,7 +83,7 @@ export function passage(p: Plot) {
 }
 
 export function left(p: Plot) {
-  const g = p.g, r = p.r, y = PATIO, E = GARAGE.z0, X = -5.305
+  const g = p.g, r = p.r, y = PATIO, E = GARAGE.z0, X = -HOUSE.side - 0.005
   const cotto = paint(MAT.PAVING, 0x9c7460), umber = paint(MAT.PLASTER, 0x5c3a30), grey = paint(MAT.RENDER, 0xe6e4e0)
   // ---- tiled patio, steps from it down to the hall
   const { x0: s0, x1: s1, top: zt, foot: zb, low, n } = GARAGE_STEPS, h = (y - low) / n, run = (zb - zt) / (n - 1)
@@ -172,7 +172,7 @@ export function back(p: Plot) {
   p.slabs(-5.3, -9.62, WING, REAR, y0, 0.5, 0.6, C.oldConcrete)
   const top = (x: number) => veg(x, BED.z1) + 0.14
   for (let i = 0, w = (WING + 5.42) / 6; i < 6; i++) { const a = -5.42 + i * w, b = a + w; p.wall([a, -9.73], [b, -9.73], y0 - 0.2, top(a), top(b), 0.2, wall); p.cope([[a, top(a), -9.73], [b, top(b), -9.73]], 0.3, 0.05, C.oldConcrete, 0.53) }
-  p.wall([-5.42, -9.02], [-5.42, -9.72], y0 - 0.3, slope(-5.5, -9.1) + 0.12, top(-5.42), 0.16, wall)
+  p.wall([-5.42, REAR - 0.015], [-5.42, -9.72], y0 - 0.3, slope(-5.5, -9.1) + 0.12, top(-5.42), 0.16, wall)
   p.wall([-8.4, -9.95], [-5.42, -9.95], 4, veg(-8.4, -9.95) + 0.06, top(-5.42), 0.18, paint(MAT.RENDER, 0xe6e4e0)); p.cope([[-8.4, veg(-8.4, -9.95) + 0.06, -9.95], [-5.42, top(-5.42), -9.95]], 0.28, 0.05, C.oldConcrete, 0.6)
   // ---- the bed: dark soil, low green, a row of granite blocks, thin concrete kerbs
   p.field(BED.x0, LOW, WING, BED.z1, (x, z) => veg(x, Math.max(z, BED.z0)), (x, z) => (z < -11.1 || noise(x * 1.1, z * 1.6, 8) > 0.12 ? C.lawn : C.soil), 0.3)

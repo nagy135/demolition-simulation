@@ -2,7 +2,7 @@ import type { Vec3 } from '../../contracts'
 import { F, FLAG, MAT, paint, shade } from '../geo'
 import { C, mix, type P2, type Plot } from './kit'
 import { handrail, planter } from './front'
-import { COURT, ENTRY, LANDING, LAWN, RIGHT, SKEW, TERRACE as T, land, right } from './plan'
+import { COURT, ENTRY, HOUSE, LANDING, LAWN, RIGHT, SKEW, TERRACE as T, land, right } from './plan'
 
 // The way up along the right side of the house: steps to the entrance, steps to the landing above it, and a flight
 // that turns round the corner of the house into the court.
@@ -79,7 +79,7 @@ function askew(p: Plot, x0: number, z0: number, x1: number, z1: number, y: numbe
 }
 
 export function side(p: Plot) {
-  const g = p.g, r = p.r, X = 5.305
+  const g = p.g, r = p.r, X = HOUSE.side + 0.005
   const inFrame = (f: () => void) => g.at(RIGHT, 0, 0, -SKEW, f)
   const W2 = 1.24, W3 = 1.12
 
@@ -111,33 +111,35 @@ export function side(p: Plot) {
 
   // ---- green wall, the bed behind it
   g.box(C.oldConcrete, X, T - 0.1, -0.42, 6.44, T + 0.83, -0.212, F.ALL, 0.7)
-  g.at(X, T, -0.212, 0, () => greenWall(p, 1.135, 0.83)); p.cope([[X, T + 0.83, -0.3], [6.35, T + 0.83, -0.3]], 0.28, 0.07, C.coping, 0.56)
-  p.field(X, -3.5, z => right(z) - W2 - 0.11, -0.4, (x, z) => T + 0.76 + 0.03 * Math.sin(x * 7 + z * 5), C.bed, 0.3); p.litter(170, () => [p.span(5.36, 6.4), T + 0.79, p.span(-3.4, -0.5)], 0.05)
+  g.at(X, T, -0.212, 0, () => greenWall(p, 6.44 - X, 0.83)); p.cope([[X, T + 0.83, -0.3], [6.35, T + 0.83, -0.3]], 0.28, 0.07, C.coping, 0.56)
+  p.field(X, -3.5, z => right(z) - W2 - 0.11, -0.4, (x, z) => T + 0.76 + 0.03 * Math.sin(x * 7 + z * 5), C.bed, 0.3); p.litter(170, () => [p.span(5.5, 6.4), T + 0.79, p.span(-3.4, -0.5)], 0.05)
   for (const [x, z, h] of [[5.75, -0.95, 0.75], [6.05, -1.5, 0.8], [5.65, -1.9, 0.7]]) { p.stems(x, T + 0.76, z, h, 0.4, 34, 0x9a5c4c); p.bush(x, T + 0.76 + h * 0.55, z, 0.38, h * 0.42, 0.36, { n: 420, size: 0.045, colours: [0xa8604c, 0x8c4c40, 0xb47860] }) }
   hazel(p, 6.0, T + 0.76, -2.3)
   // front edge of the landing with its railing
-  g.box(C.brick, X, T + 0.6, -3.6, 6.72, ENTRY - 0.05, -3.5, F.PZ, 0.8); for (let i = 0; i < 3; i++) g.box(p.vary(C.pebble, 0.92, 1.02), X + i * 0.47, ENTRY - 0.05, -3.62, X + (i + 1) * 0.47 - 0.006, ENTRY + 0.002, -3.47, F.PZ | F.PY | F.NY)
-  g.at(0, 0, -3.49, 0, () => { railing(p, [[5.42, ENTRY + 0.06], [6.62, ENTRY + 0.06], [6.62, ENTRY + 1.08], [5.42, ENTRY + 1.08]], 11, [6.3, ENTRY + 0.66, 0.15]); for (const x of [5.6, 6.62]) g.tube(C.bronze, [x, ENTRY - 0.25, 0.01], [x, ENTRY + 0.08, 0], 0.018, 0.018, 7) })
-  g.solid(5.4, ENTRY, -3.52, 6.64, ENTRY + 1.08, -3.46)
+  g.box(C.brick, X, T + 0.6, -3.6, 6.72, ENTRY - 0.05, -3.5, F.PZ, 0.8); for (let i = 0; i < 3; i++) g.box(p.vary(C.pebble, 0.92, 1.02), mix(X, 6.715, i / 3), ENTRY - 0.05, -3.62, mix(X, 6.715, (i + 1) / 3) - 0.006, ENTRY + 0.002, -3.47, F.PZ | F.PY | F.NY)
+  g.at(0, 0, -3.49, 0, () => { railing(p, [[5.57, ENTRY + 0.06], [6.62, ENTRY + 0.06], [6.62, ENTRY + 1.08], [5.57, ENTRY + 1.08]], 11, [6.3, ENTRY + 0.66, 0.15]); for (const x of [5.75, 6.62]) g.tube(C.bronze, [x, ENTRY - 0.25, 0.01], [x, ENTRY + 0.08, 0], 0.018, 0.018, 7) })
+  g.solid(5.55, ENTRY, -3.52, 6.64, ENTRY + 1.08, -3.46)
 
   // ---- landing at the entrance
-  g.box(C.oldConcrete, 5.32, ENTRY - 0.2, -3.75, 7.95, ENTRY - 0.012, -3.42, F.PY | F.PZ, 0.7)
+  g.box(C.oldConcrete, X + 0.015, ENTRY - 0.2, -3.75, 7.95, ENTRY - 0.012, -3.42, F.PY | F.PZ, 0.7)
   askew(p, X, -7.05, 7.94, -3.5, ENTRY); g.solid(X, 0, -11.3, 8.4, ENTRY, -3.5)
   { // trough of terracotta, a tall brown pot, chairs
     const y = ENTRY, c = paint(MAT.PLASTER, 0xb8603c); p.rnd()
+    g.at(0.1, 0, 0, 0, () => {
     const low: P2[] = [[5.5, -4.04], [6.42, -4.04], [6.42, -3.76], [5.5, -3.76]], up: P2[] = [[5.42, -4.12], [6.5, -4.12], [6.5, -3.68], [5.42, -3.68]]
     for (let i = 0; i < 4; i++) { const j = (i + 3) % 4, a = low[i], b = low[j]; g.quad(c, a[0], y, a[1], b[0], y, b[1], up[j][0], y + 0.3, up[j][1], up[i][0], y + 0.3, up[i][1], 0.7) }
     for (const [a, b, d, e] of [[5.4, -4.14, 6.52, -4.08], [5.4, -3.72, 6.52, -3.66], [5.4, -4.08, 5.46, -3.72], [6.46, -4.08, 6.52, -3.72]]) g.box(c, a, y + 0.27, b, d, y + 0.33, e)
     g.box(C.bed, 5.46, y, -4.08, 6.46, y + 0.27, -3.72, F.PY); g.solid(5.4, y, -4.14, 6.52, y + 0.33, -3.66)
     p.stems(5.95, y + 0.25, -3.9, 0.6, 0.4, 12, 0x7c5c48); p.bush(5.85, y + 0.5, -3.9, 0.36, 0.2, 0.18, { n: 90, size: 0.12, colours: [0x4c7048, 0x5c7c50, 0x3c5c3c] }); p.rocks(5, () => [p.span(5.55, 6.3), y + 0.28, p.span(-4, -3.8)], 0.05, 0.08, [C.whiteRock])
     const pot = paint(MAT.METAL, 0x5c4034); g.lathe(pot, 5.62, -4.86, [[0.15, y], [0.21, y + 0.78], [0.225, y + 0.8], [0.225, y + 0.84], [0.195, y + 0.84], [0.19, y + 0.7]], 20, 0.7); g.solid(5.4, y, -5.08, 5.84, y + 0.84, -4.64)
-    chair(p, 5.75, y, -6.7, 0.35); chair(p, 6.55, y, -6.72, -0.15)
+    })
+    chair(p, 5.86, y, -6.7, 0.35); chair(p, 6.55, y, -6.72, -0.15)
   }
   // ---- wall at its end: steel door, varnished boards, a cap of pale stone; a store behind it
   const z = -7.05, xb = 7.13, top = ENTRY + 2.36
   g.box(shade(C.clay, 0.95), X, ENTRY - 0.2, -10.2, 6.38, ENTRY + 2.3, z - 0.1, F.PX | F.NZ | F.PY, 0.6); g.solid(X, 0, -10.2, 6.38, ENTRY + 2.3, z)
   g.box(shade(C.oldConcrete, 0.8), 6.38, ENTRY - 0.2, z - 0.16, xb + 0.01, top - 0.02, z - 0.02, F.NZ | F.PX | F.PY, 0.7); g.solid(6.3, 0, z - 0.16, xb, top, z)
-  g.box(paint(MAT.METAL, 0x4c4744), 5.36, ENTRY + 0.02, z - 0.08, 6.16, ENTRY + 2.02, z - 0.035, F.PZ, 0.85); g.box(paint(MAT.METAL, 0x3c3836), 5.32, ENTRY, z - 0.09, 5.37, ENTRY + 2.08, z - 0.005); g.box(paint(MAT.METAL, 0x3c3836), 6.15, ENTRY, z - 0.09, 6.2, ENTRY + 2.08, z - 0.005); g.box(paint(MAT.METAL, 0x3c3836), 5.32, ENTRY + 2.02, z - 0.09, 6.2, ENTRY + 2.08, z - 0.005)
+  g.box(paint(MAT.METAL, 0x4c4744), 5.52, ENTRY + 0.02, z - 0.08, 6.16, ENTRY + 2.02, z - 0.035, F.PZ, 0.85); g.box(paint(MAT.METAL, 0x3c3836), 5.48, ENTRY, z - 0.09, 5.53, ENTRY + 2.08, z - 0.005); g.box(paint(MAT.METAL, 0x3c3836), 6.15, ENTRY, z - 0.09, 6.2, ENTRY + 2.08, z - 0.005); g.box(paint(MAT.METAL, 0x3c3836), 5.48, ENTRY + 2.02, z - 0.09, 6.2, ENTRY + 2.08, z - 0.005)
   g.box(C.steel, 6.05, ENTRY + 0.95, z - 0.035, 6.085, ENTRY + 1.18, z - 0.022); g.tube(C.steel, [6.068, ENTRY + 1.1, z - 0.02], [5.95, ENTRY + 1.1, z - 0.01], 0.008, 0.008, 6)
   g.box(C.brick, X, ENTRY + 2.08, z - 0.09, 6.2, ENTRY + 2.4, z - 0.03, F.PZ)
   g.box(shade(C.varnish, 0.3), 6.2, ENTRY + 0.01, z - 0.08, xb, top - 0.02, z - 0.028, F.PZ); g.at(0, 0, z - 0.03, 0, () => { p.boards(C.varnish, 6.2, xb, ENTRY + 0.02, top - 0.02, 0, 0.1, 0.024, 0.004, 0.86, 1.08) })
@@ -172,12 +174,12 @@ export function side(p: Plot) {
   p.slabs(X, -11.31, 6.2, -10.42, COURT, 0.45, 0.47, C.redPaver)
   const orange = paint(MAT.RENDER, 0xe69350)
   g.box(orange, X, ENTRY + 2, -10.42, 6.15, COURT + 0.98, -10.2, F.ALL, 0.9); g.solid(X, 0, -10.42, 6.15, COURT + 1.05, -10.2)
-  g.at(6.15, COURT, -10.42, Math.PI, () => sunFace(p, 0.845, 0.97))
+  g.at(6.15, COURT, -10.42, Math.PI, () => sunFace(p, 6.15 - X, 0.97))
   p.cope([[X, COURT + 0.98, -10.31], [6.19, COURT + 0.98, -10.31]], 0.32, 0.06, paint(MAT.CONCRETE, 0xe0c8b0), 0.45)
-  p.ball(paint(MAT.PLASTER, 0xd8a078), 5.93, COURT + 1.17, -10.31, 0.15, 20); for (let i = 0; i < 26; i++) { const a = i * 2.4, s = 1 - (2 * (i + 0.5)) / 26, c = Math.sqrt(1 - s * s), d: Vec3 = [Math.cos(a) * c, s, Math.sin(a) * c], q = (k: number): Vec3 => [5.93 + d[0] * k, COURT + 1.17 + d[1] * k, -10.31 + d[2] * k]; g.tube(paint(MAT.RUBBER, 0xffffff), q(0.147), q(0.1512), 0.013, 0.013, 7) }
-  { const x = 5.55, y = COURT + 1.04, zz = -10.31; g.lathe(paint(MAT.PLASTER, 0x3c2c24), x, zz, [[0.12, y], [0.13, y + 0.02], [0.08, y + 0.03], [0.14, y + 0.13], [0.165, y + 0.2], [0.17, y + 0.24], [0.15, y + 0.24], [0.14, y + 0.18]], 18); for (let i = 0; i < 16; i++) { const a = i * 0.7854 + (i > 7 ? 0.39 : 0), h = y + (i > 7 ? 0.17 : 0.1), q = i > 7 ? 0.157 : 0.128; g.tube(p.vary(paint(MAT.PLASTER, 0xd8a870), 0.85, 1.1), [x + Math.cos(a) * q * 0.96, h, zz + Math.sin(a) * q * 0.96], [x + Math.cos(a) * (q + 0.008), h, zz + Math.sin(a) * (q + 0.008)], 0.03, 0.028, 8) } p.stems(x, y + 0.2, zz, 0.24, 0.16, 30, 0xa85c4c); p.bush(x, y + 0.32, zz, 0.15, 0.12, 0.14, { n: 260, size: 0.028, colours: [0xa8604c, 0xb87858, 0x8c5048] }) }
+  p.ball(paint(MAT.PLASTER, 0xd8a078), 5.97, COURT + 1.17, -10.31, 0.15, 20); for (let i = 0; i < 26; i++) { const a = i * 2.4, s = 1 - (2 * (i + 0.5)) / 26, c = Math.sqrt(1 - s * s), d: Vec3 = [Math.cos(a) * c, s, Math.sin(a) * c], q = (k: number): Vec3 => [5.97 + d[0] * k, COURT + 1.17 + d[1] * k, -10.31 + d[2] * k]; g.tube(paint(MAT.RUBBER, 0xffffff), q(0.147), q(0.1512), 0.013, 0.013, 7) }
+  { const x = 5.63, y = COURT + 1.04, zz = -10.31; g.lathe(paint(MAT.PLASTER, 0x3c2c24), x, zz, [[0.12, y], [0.13, y + 0.02], [0.08, y + 0.03], [0.14, y + 0.13], [0.165, y + 0.2], [0.17, y + 0.24], [0.15, y + 0.24], [0.14, y + 0.18]], 18); for (let i = 0; i < 16; i++) { const a = i * 0.7854 + (i > 7 ? 0.39 : 0), h = y + (i > 7 ? 0.17 : 0.1), q = i > 7 ? 0.157 : 0.128; g.tube(p.vary(paint(MAT.PLASTER, 0xd8a870), 0.85, 1.1), [x + Math.cos(a) * q * 0.96, h, zz + Math.sin(a) * q * 0.96], [x + Math.cos(a) * (q + 0.008), h, zz + Math.sin(a) * (q + 0.008)], 0.03, 0.028, 8) } p.stems(x, y + 0.2, zz, 0.24, 0.16, 30, 0xa85c4c); p.bush(x, y + 0.32, zz, 0.15, 0.12, 0.14, { n: 260, size: 0.028, colours: [0xa8604c, 0xb87858, 0x8c5048] }) }
   // pots with heather at the foot of the pier
-  for (const [x, zz, s, col] of [[5.5, -10.62, 0.15, [0xd8b8dc, 0xc4a0cc, 0xe8d4e4]], [5.52, -10.98, 0.13, [0xe8c8b0, 0xd0a890, 0x8c9c6c]]] as [number, number, number, number[]][]) { p.pot(paint(MAT.PLASTER, 0x7c6c60), x, COURT, zz, s, s * 1.1, 1); p.bush(x, COURT + s * 1.6, zz, s * 1.05, s * 0.85, s * 1.05, { n: 420, size: 0.03, colours: col, core: 0x5c6048 }) }
+  for (const [x, zz, s, col] of [[5.64, -10.62, 0.15, [0xd8b8dc, 0xc4a0cc, 0xe8d4e4]], [5.63, -10.98, 0.13, [0xe8c8b0, 0xd0a890, 0x8c9c6c]]] as [number, number, number, number[]][]) { p.pot(paint(MAT.PLASTER, 0x7c6c60), x, COURT, zz, s, s * 1.1, 1); p.bush(x, COURT + s * 1.6, zz, s * 1.05, s * 0.85, s * 1.05, { n: 420, size: 0.03, colours: col, core: 0x5c6048 }) }
 }
 
 /** Young hazel, many-stemmed, its catkins out in December. */
@@ -185,8 +187,8 @@ function hazel(p: Plot, x: number, y: number, z: number) {
   const g = p.g, bark = paint(MAT.RENDER, 0x9c8c7c)
   const arm = (a: Vec3, dir: Vec3, L: number, r: number, depth: number) => {
     let q = a
-    if (a[0] < 5.75) dir = [Math.abs(dir[0]) * 0.4, dir[1], dir[2]]
-    for (let i = 0; i < 6; i++) { const n: Vec3 = [q[0] + (dir[0] + p.span(-0.2, 0.2)) * L / 6, q[1] + (dir[1] + p.span(-0.05, 0.14)) * L / 6, q[2] + (dir[2] + p.span(-0.2, 0.2)) * L / 6]; n[0] = Math.max(5.42, n[0]); g.tube(bark, q, n, r * (1 - i * 0.1), r * (0.9 - i * 0.1), depth ? 4 : 8, false); q = n
+    if (a[0] < 5.9) dir = [Math.abs(dir[0]) * 0.4, dir[1], dir[2]]
+    for (let i = 0; i < 6; i++) { const n: Vec3 = [q[0] + (dir[0] + p.span(-0.2, 0.2)) * L / 6, q[1] + (dir[1] + p.span(-0.05, 0.14)) * L / 6, q[2] + (dir[2] + p.span(-0.2, 0.2)) * L / 6]; n[0] = Math.max(5.57, n[0]); g.tube(bark, q, n, r * (1 - i * 0.1), r * (0.9 - i * 0.1), depth ? 4 : 8, false); q = n
       if (depth < 3 && i % 2 && (i > 1 || depth)) { const s = p.span(0.35, 0.8) * (p.r() < 0.5 ? -1 : 1), e = p.span(-0.7, 0.7); arm(q, [dir[0] * 0.6 + s * 0.7, dir[1] * 0.75, dir[2] * 0.6 + e * 0.7], L * 0.6, r * 0.55, depth + 1) } }
     if (depth > 1 && p.r() < 0.4) for (let k = 0; k < 2; k++) g.tube(paint(MAT.FABRIC, 0x94845c), [q[0], q[1], q[2]], [q[0] + 0.01 * k, q[1] - 0.03 - 0.012 * k, q[2] + 0.004], 0.0028, 0.002, 4)
   }

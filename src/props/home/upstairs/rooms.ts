@@ -1,6 +1,6 @@
 import { LIFTED } from '../../../build/mason'
 import { stair } from '../flat/kit'
-import { BACK, KNEE, SIDE, windows } from './plan'
+import { BACK, CEILING, DOOR, KNEE, SIDE, windows } from './plan'
 import {
   F,
   Flat,
@@ -77,8 +77,8 @@ export function hall(f: Flat) {
     g.soft(cherry, stair.top - 0.025, 0.93, -7.64, 0.86, 0.968, -7.46, 0.008)
     g.box(wood(0xb48c62), stair.top - 0.012, 0, -7.61, stair.top, 0.93, -7.49)
   })
-  f.item(0.4, -7.45, 0.85, -6.56, 1.0, g => g.at(0.4, 0, -7.005, -half, () => chest(g, 0.88, 0.45, 1, 4, beech)))
-  on(f, 0.86, 1.2, -6.36, -half, g => {
+  f.item(0.4, -7.47, 0.85, -6.58, 1.0, g => g.at(0.4, 0, -7.025, -half, () => chest(g, 0.88, 0.45, 1, 4, beech)))
+  on(f, 0.86, 1.2, DOOR[0] - 0.18, -half, g => {
     switches(g, 2)
     g.box(black, -0.24, -0.045, 0, -0.16, 0.045, 0.014)
     stroke(
@@ -94,21 +94,21 @@ export function hall(f: Flat) {
     )
   })
   // the wall with the radiator and the fuse box
-  f.trim(-0.2, 0.6, -4.87, g =>
-    g.at(-0.42, 0, -4.87, Math.PI, () => {
+  f.trim(-0.2, 0.6, -5.12, g =>
+    g.at(-0.42, 0, -5.12, Math.PI, () => {
       heater(g, 0, 1.12, 0.12, 0.78, 0.13)
       g.box(shade(chalk, 0.7), -0.19, 1.42, 0, 0.19, 1.92, 0.006)
       g.box(chalk, -0.182, 1.428, 0.004, 0.182, 1.912, 0.012)
       g.box(steel, 0.15, 1.65, 0.012, 0.165, 1.68, 0.015)
     })
   )
-  f.block(-1.0, -5.02, 0.16, -4.87)
+  f.block(-1.0, -5.27, 0.16, -5.12)
   // a white panel leans in the corner
-  f.trim(0.6, 0.8, -4.95, g =>
+  f.trim(0.6, 0.8, -5.2, g =>
     g.at(
       0.53,
       0,
-      -4.98,
+      -5.23,
       Math.PI,
       () => {
         g.box(ivory, -0.24, 0.02, 0, 0.24, 1.52, 0.018)
@@ -120,13 +120,14 @@ export function hall(f: Flat) {
       -0.05
     )
   )
-  f.block(0.28, -5.1, 0.8, -4.87)
+  f.block(0.28, -5.35, 0.8, -5.12)
   // hatch to the space below the ridge
-  f.trim(-1.67, 2.41, -3.9, g => {
-    for (const x of [-1.98, -1.37]) g.box(shade(chalk, 0.6), x, 2.413, -4.45, x + 0.008, 2.419, -3.45)
-    for (const z of [-4.45, -3.458]) g.box(shade(chalk, 0.6), -1.98, 2.413, z, -1.362, 2.419, z + 0.008)
-    g.box(ivory, -1.968, 2.409, -4.438, -1.374, 2.419, -3.462)
-    g.tube(steel, [-1.67, 2.395, -3.55], [-1.67, 2.41, -3.55], 0.012)
+  f.trim(-1.67, CEILING - 0.01, -3.9, g => {
+    const y = CEILING - 0.001
+    for (const x of [-1.98, -1.37]) g.box(shade(chalk, 0.6), x, y - 0.006, -4.45, x + 0.008, y, -3.45)
+    for (const z of [-4.45, -3.458]) g.box(shade(chalk, 0.6), -1.98, y - 0.006, z, -1.362, y, z + 0.008)
+    g.box(ivory, -1.968, y - 0.01, -4.438, -1.374, y, -3.462)
+    g.tube(steel, [-1.67, y - 0.024, -3.55], [-1.67, y - 0.009, -3.55], 0.012)
   })
 }
 

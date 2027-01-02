@@ -5,7 +5,8 @@ import { bathroom } from './bath'
 import { JOINT, TIMBER, lavatory, vestibule } from './entry'
 import { kitchen } from './kitchen'
 import { Flat, boards, casing, leaf, plain, planks, skirting, wash, white, type Vec3 } from './parts'
-import { BATH, CLOSET, CROSS, ENTRANCE, FLUE, FRONT, GROUND, HEIGHT, PIER, REAR, SHOWER, SIDE, SPINE, TELLY, THICK } from './plan'
+import { CORE } from '../plan'
+import { BATH, CLOSET, ENTRANCE, FLUE, FRONT, GROUND, HEIGHT, LIGHT, PIER, REAR, SHOWER, SIDE, SPINE, TELLY, THROUGH } from './plan'
 import { plants } from './plants'
 import { study } from './study'
 import { telly } from './telly'
@@ -22,22 +23,19 @@ const light = 0.12
 const doors = {
   hall: [ENTRANCE[0], ENTRANCE[1], 2.06],
   closet: [-8.54, -7.88, 2.0],
-  plants: [1.72, 2.52, 2.02],
-  study: [-2.55, -1.77, 2.05],
-  bath: [-8.2, -7.5, 2.0],
+  ...THROUGH,
+  bath: [-8.28, -7.58, 2.0],
 } as const
 const hole = ([a, b, h]: readonly [number, number, number]): Rect => [a, 0, b, h]
 
 const walls: Wall[] = [
-  { axis: 'x', at: CROSS, from: PIER.x1, to: SIDE, holes: [hole(doors.plants)] },
-  { axis: 'x', at: THICK.z, from: -SIDE, to: PIER.x0, holes: [hole(doors.study)], t: THICK.t },
-  { axis: 'z', at: TELLY, from: REAR, to: CROSS - light / 2, holes: [hole(doors.closet), hole(doors.hall)] },
+  { axis: 'z', at: TELLY, from: REAR, to: LIGHT, holes: [hole(doors.closet), hole(doors.hall)] },
   { axis: 'x', at: CLOSET, from: TELLY + light / 2, to: SIDE, t: 0.1 },
-  { axis: 'z', at: BATH, from: REAR, to: THICK.z - THICK.t / 2, holes: [hole(doors.bath)] },
+  { axis: 'z', at: BATH, from: REAR, to: CORE.z0, holes: [hole(doors.bath)] },
   { axis: 'x', at: SHOWER, from: -SIDE, to: -4.15, t: 0.1 },
-  // the chimney in the corner of the room with the television
-  { axis: 'x', at: FLUE[1] + 0.05, from: FLUE[0], to: FLUE[2], t: 0.1 },
-  { axis: 'z', at: FLUE[2] - 0.05, from: FLUE[1] + 0.1, to: FLUE[3], t: 0.1 },
+  // right of the chimney, and between the rooms on the street
+  { axis: 'x', at: (LIGHT + CORE.z1) / 2, from: FLUE[2], to: SIDE, holes: [hole(doors.plants)], t: CORE.z1 - LIGHT },
+  { axis: 'z', at: (PIER.x0 + PIER.x1) / 2, from: PIER.z0, to: FRONT, holes: [hole(PIER.door)], t: PIER.x1 - PIER.x0 },
 ]
 
 /** Under the stairs of the garden the ceiling of the vestibule comes down: from z, height, to z, height. */
@@ -75,9 +73,8 @@ function shell(f: Flat) {
     }
     run(to)
   }
-  // the walls of concrete belong to the house
-  f.block(PIER.x0, PIER.z0, PIER.x1, PIER.door[0])
-  f.block(PIER.x0, PIER.door[1], PIER.x1, FRONT)
+  // the walls that carry belong to the house
+  for (const [a, e] of [[-SIDE, doors.study[0]], [doors.study[1], FLUE[2]]]) f.block(a, CORE.z0, e, CORE.z1)
   f.block(SPINE.x0, REAR, SPINE.x1, SPINE.door[0])
   f.block(SPINE.x0, SPINE.door[1], SPINE.x1, SPINE.z1)
   if (!b) return
@@ -105,19 +102,19 @@ function doorways(f: Flat) {
   const [closet, right, back, bath] = [doors.closet, doors.plants, doors.study, doors.bath]
   casing(f, 'z', TELLY, doors.hall[0], doors.hall[1], doors.hall[2], light, 0.1, white, false)
   casing(f, 'z', TELLY, closet[0], closet[1], closet[2], light)
-  casing(f, 'x', CROSS, right[0], right[1], right[2], light)
+  casing(f, 'x', (LIGHT + CORE.z1) / 2, right[0], right[1], right[2], CORE.z1 - LIGHT)
   casing(f, 'z', (SPINE.x0 + SPINE.x1) / 2, SPINE.door[0], SPINE.door[1], SPINE.door[2], SPINE.x1 - SPINE.x0, 0.1, white, false)
   casing(f, 'z', (PIER.x0 + PIER.x1) / 2, PIER.door[0], PIER.door[1], PIER.door[2], PIER.x1 - PIER.x0)
   casing(f, 'z', BATH, bath[0], bath[1], bath[2], light, 0.09)
   // towards the kitchen this doorway is a bare reveal as deep as the wall
-  casing(f, 'x', THICK.z + THICK.t / 2 - 0.05, back[0], back[1], back[2], 0.1, 0.1, white, false)
+  casing(f, 'x', CORE.z1 - 0.05, back[0], back[1], back[2], 0.1, 0.1, white, false)
 
   // All leaves stand open: along the rear wall, into the room with the plants, flat against the wall, into the kitchen.
   const x = TELLY - light / 2
   f.item(x - 0.66, closet[0] - 0.045, x - 0.004, closet[0] + 0.03, 1.98, g => g.at(x - 0.02, 0, closet[0] - 0.012, Math.PI, () => leaf(g, 0.63, 1.97)))
-  const z = CROSS + light / 2
+  const z = CORE.z1
   f.item(right[0] - 0.04, z + 0.004, right[0] + 0.04, z + 0.79, 1.99, g => g.at(right[0] - 0.006, 0, z + 0.022, -half, () => leaf(g, 0.765, 1.99)))
-  const w = THICK.z + THICK.t / 2
+  const w = CORE.z1
   f.item(back[1] + 0.004, w + 0.004, back[1] + 0.79, w + 0.075, 2.02, g => g.at(back[1] + 0.02, 0, w + 0.042, -0.012, () => leaf(g, 0.765, 2.02)))
   const e = BATH + light / 2
   f.item(e + 0.004, bath[0] - 0.045, e + 0.69, bath[0] + 0.03, 1.98, g => g.at(e + 0.02, 0, bath[0] - 0.008, 0.02, () => leaf(g, 0.665, 1.97)))
@@ -127,12 +124,12 @@ function doorways(f: Flat) {
 function front(f: Flat) {
   const oak = boards(0xaa906c),
     joint = plain(0x75624a),
-    back = THICK.z + THICK.t / 2,
-    z = CROSS + light / 2
+    back = CORE.z1,
+    z = back
   planks(f, [-SIDE, back - 0.05, PIER.x0, FRONT], 0.2, 0.92, oak, 0.0006, joint, 71, 0.2)
-  planks(f, [PIER.x1, z - light, SIDE, FRONT], 0.2, 0.92, oak, 0.0006, joint, 83, 0.2)
+  planks(f, [PIER.x1, z - 0.05, SIDE, FRONT], 0.2, 0.92, oak, 0.0006, joint, 83, 0.2)
   // the doorways: from the kitchen its tiles run on as far as the frame
-  planks(f, [doors.study[0], back - THICK.t, doors.study[1], back - 0.05], 0.155, 0.62, TIMBER, 0.0024, JOINT, 97, 0.17, -0.005, 0.3)
+  for (const [i, d] of [doors.study, doors.plants].entries()) planks(f, [d[0], i ? LIGHT : CORE.z0, d[1], back - 0.05], 0.155, 0.62, TIMBER, 0.0024, JOINT, 97 + i, 0.17, -0.005, 0.3)
   planks(f, [PIER.x0, PIER.door[0], PIER.x1, PIER.door[1]], 0.12, 0.92, oak, 0.0006, joint, 89, 0.2)
   const strip = (axis: 'x' | 'z', at: number, side: 1 | -1, from: number, to: number) => {
     const n = Math.max(1, Math.round((to - from) / 1.2))

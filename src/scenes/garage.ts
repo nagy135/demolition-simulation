@@ -5,7 +5,7 @@ import { MAT, type Vec3 } from '../contracts'
 import { mad, sub } from '../math'
 import { toHalf, type Surface } from '../mesh'
 import { pottery } from '../props/home'
-import { CORNER, GARAGE, HALL, NICHE, PATIO, TERRACE, WORKSHOP, garageRoof } from '../props/home/plan'
+import { CORNER, GARAGE, HALL, HOUSE, NICHE, PATIO, TERRACE, WORKSHOP, garageRoof } from '../props/home/plan'
 import type { Site } from './hillside'
 
 // The long garage on the left with the pottery in it, in pieces. It stands among the surroundings in most demolitions; this is
@@ -60,10 +60,10 @@ export function annexe(b: Site) {
   foot(HALL.left, WORKSHOP.door.x0, NICHE, HALL.front, S)
   b.prism([[HALL.left, NICHE], [WORKSHOP.door.x0, NICHE], [WORKSHOP.door.x0, head], [HALL.left, head]], [0, 0, 0], X, Y, Z, HALL.front, S, 'hollow', b.next(), k => (k === 1 ? white : clay))
   // ledge below the frosted glass
-  foot(x1, -5.305, NICHE + 2.18, z0 - 0.18, z0)
+  foot(x1, -HOUSE.side - 0.005, NICHE + 2.18, z0 - 0.18, z0)
 
   // roof: panels that lie on the walls, tiles on top
-  const roof: number[] = [], xs = [-10.87, -10.26, -9.28, -8.3, -7.16, -6.6, -5.965, -5.33], back = [-3.6, -3.12, -1.975, -0.99, -0.02], front = Array.from({ length: 8 }, (_, i) => -0.02 + (7.82 * (i + 1)) / 8), zs = [...back, ...front, 8.61], g = b.next()
+  const roof: number[] = [], xs = [-10.87, -10.26, -9.28, -8.3, -7.16, -6.6, -6.04, -HOUSE.side - 0.03], back = [-3.6, -3.12, -1.975, -0.99, -0.02], front = Array.from({ length: 8 }, (_, i) => -0.02 + (7.82 * (i + 1)) / 8), zs = [...back, ...front, 8.61], g = b.next()
   for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < zs.length; j++) {
     const a = xs[i], e = xs[i + 1], c = zs[j], d = zs[j + 1], x = (a + e) / 2, z = (c + d) / 2
     if (x > -6.6 && z > -0.02) continue
@@ -76,7 +76,8 @@ export function annexe(b: Site) {
   for (let j = 0; j < 17; j++) for (let k = 0; k < 40; k++) {
     const u = -3.61 + k * COVER, q = j * GAUGE
     if (j < 4 && k > 11) continue
-    const id = b.prism([[u + 0.0066, q + 0.0066], [u + COVER - 0.0066, q + 0.0066], [u + COVER - 0.0066, q + GAUGE - 0.0066], [u + 0.0066, q + GAUGE - 0.0066]], O, Z, Q, P, 0.03, 0.052, 'pantile', b.next())
+    // the first row ends at the wall of the house, and only its looks go on inside
+    const id = b.prism([[u + 0.0066, q + (j ? 0.0066 : 0.157)], [u + COVER - 0.0066, q + (j ? 0.0066 : 0.157)], [u + COVER - 0.0066, q + GAUGE - 0.0066], [u + 0.0066, q + GAUGE - 0.0066]], O, Z, Q, P, 0.03, 0.052, 'pantile', b.next())
     tile(b, id, u, q, O, Q, P, COVER, GAUGE, [0.353, 0.29, 0.267], [0.3, 0.27, 0.24], Z, MAT.CONCRETE, 0.2)
   }
 

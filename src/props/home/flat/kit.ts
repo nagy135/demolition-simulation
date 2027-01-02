@@ -46,6 +46,7 @@ export class Flat {
   private structure: number[] = []
   private nearest?: Nearest
   private along = 0
+  private aside = 0
   /** what stands on a piece of furniture or hangs on a wall, until all else is in its place */
   private things: { mesh: Mesh; on?: number[] }[] = []
   constructor(
@@ -65,14 +66,16 @@ export class Flat {
         this.nearest?.add(i)
       }
   }
-  /** Everything placed meanwhile stands this much nearer to the street. */
-  shifted(z: number, place: () => void) {
+  /** Everything placed meanwhile stands this much nearer to the street, and to the right. */
+  shifted(z: number, place: () => void, x = 0) {
     this.along += z
+    this.aside += x
     place()
     this.along -= z
+    this.aside -= x
   }
   block(x: number, z: number, X: number, Z: number) {
-    this.obstacles.push([x, z + this.along, X, Z + this.along])
+    this.obstacles.push([x + this.aside, z + this.along, X + this.aside, Z + this.along])
   }
   private form(make: (g: Geo) => void) {
     const g = this.mesh
@@ -80,15 +83,15 @@ export class Flat {
     g.ni = g.nv = 0
     g.rnd = 128
     g.things = this.b?.breaks ? [] : undefined
-    g.at(0, this.level + LIFTED, this.along, 0, () => make(g))
+    g.at(this.aside, this.level + LIFTED, this.along, 0, () => make(g))
     return g
   }
   item(x: number, z: number, right: number, front: number, top: number, make: (g: Geo) => void, bottom = 0, stuff: StuffName = 'wood') {
     if (bottom < 1.94 && top > 0.12) this.block(x, z, right, front)
     const b = this.b
     if (!b) return
-    const low: Vec3 = [x, bottom, z + this.along],
-      high: Vec3 = [right, top, front + this.along],
+    const low: Vec3 = [x + this.aside, bottom, z + this.along],
+      high: Vec3 = [right + this.aside, top, front + this.along],
       size = high.map((h, k) => h - low[k]),
       k = size.indexOf(Math.max(...size)),
       n = b.breaks && stuff === 'wood' && size[k] > JOINT ? Math.round(size[k] / (JOINT * 0.7)) : 1,
@@ -122,7 +125,7 @@ export class Flat {
       at = 0
     for (const id of this.structure) {
       const c = b.pieces[id].com
-      const d = (c[0] - x) ** 2 + (c[1] - this.level - y) ** 2 + (c[2] - z - this.along) ** 2
+      const d = (c[0] - x - this.aside) ** 2 + (c[1] - this.level - y) ** 2 + (c[2] - z - this.along) ** 2
       if (d < best) {
         best = d
         at = id

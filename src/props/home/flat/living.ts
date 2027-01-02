@@ -31,7 +31,8 @@ import {
   wenge,
   wood,
 } from './kit'
-import { HEARTH } from './index'
+import { SHAFT } from '../plan'
+import { BEAM, CROSS, HEARTH } from './index'
 import { FRONT } from './pantry'
 import { sideboard } from './sideboard'
 import { chest, meadow, wardrobe } from './wardrobe'
@@ -340,22 +341,22 @@ function seat(g: Geo, c: Paint, w: number) {
 
 const taupe = plain(0x66564b)
 
-// The end of the wall between lounge and kitchen: split stone on three sides, with painted bands between oak ledges that
+// The chimney between lounge and kitchen: split stone on three sides, with painted bands between oak ledges that
 // run round its corner. Towards the dining table two of them narrow to a single ledge above a radiator.
 function pier(f: Flat) {
   const end = 1.2,
     side = -0.5,
     front = -3.6,
-    back = -4.36
+    back = -4.72
   const ring = (g: Geo, p: Paint, low: number, high: number, reach = side, e = 0) => {
     g.box(p, 0.2, low, -3.93, end + e, high, front + e)
-    g.box(p, 0.95, low, -4.07, end + e, high, -3.93)
-    g.box(p, reach, low, back - e, end + e, high, -4.07)
+    g.box(p, 0.95, low, -4.54, end + e, high, -3.93)
+    g.box(p, reach, low, back - e, end + e, high, -4.54)
   }
   f.trim(0.7, 1.4, -4, g => {
     stone(g, 0.2, -3.9, 0, 0.811, 2.45, 'warm')
-    stone(g, 0.985, -3.9, half, 0.2, 2.45, 'warm')
-    stone(g, 1.011, -4.1, Math.PI, 1.511, 2.45, 'warm')
+    stone(g, 0.985, -3.9, half, 0.64, 2.45, 'warm')
+    stone(g, 1.011, -4.54, Math.PI, 1.511, 2.45, 'warm')
   })
   // base, two bands, soffit: underside, top, how far they reach along the dining side
   for (const [low, high, reach] of [
@@ -446,11 +447,11 @@ function pier(f: Flat) {
     })
   })
   // dining side: lantern and beaker above, a jar of dried flowers and small figures on the ledge
-  f.trim(0.2, 1.7, -4.2, g => {
+  f.trim(0.2, 1.7, -4.62, g => {
     g.lathe(
       plain(0x5f8a84),
       0.34,
-      -4.22,
+      -4.64,
       [
         [0.044, 2.048],
         [0.05, 2.06],
@@ -464,7 +465,7 @@ function pier(f: Flat) {
     g.lathe(
       wenge,
       -0.12,
-      -4.22,
+      -4.64,
       [
         [0.055, 2.048],
         [0.06, 2.07],
@@ -476,13 +477,13 @@ function pier(f: Flat) {
       16,
     )
     for (let i = 0; i < 10; i++) {
-      const p = (k: number): Vec3 => [-0.12 + 0.05 * Math.cos((k * Math.PI) / 10), 2.15 + 0.13 * Math.sin((k * Math.PI) / 10), -4.22]
+      const p = (k: number): Vec3 => [-0.12 + 0.05 * Math.cos((k * Math.PI) / 10), 2.15 + 0.13 * Math.sin((k * Math.PI) / 10), -4.64]
       g.tube(black, p(i), p(i + 1), 0.004, 0.004, 5)
     }
     g.lathe(
       plain(0xe6d3a6),
       -0.3,
-      -4.23,
+      -4.65,
       [
         [0.05, 1.298],
         [0.06, 1.31],
@@ -498,8 +499,8 @@ function pier(f: Flat) {
     for (let i = 0; i < 6; i++)
       g.tube(
         wenge,
-        [-0.3 + 0.062 * Math.cos(i), 1.35, -4.23 + 0.062 * Math.sin(i)],
-        [-0.3 + 0.068 * Math.cos(i + 0.5), 1.41, -4.23 + 0.068 * Math.sin(i + 0.5)],
+        [-0.3 + 0.062 * Math.cos(i), 1.35, -4.65 + 0.062 * Math.sin(i)],
+        [-0.3 + 0.068 * Math.cos(i + 0.5), 1.41, -4.65 + 0.068 * Math.sin(i + 0.5)],
         0.006,
         0.003,
         5,
@@ -513,20 +514,20 @@ function pier(f: Flat) {
         plain([0x8a6f58, 0xa58a6c, 0x6f5546][i % 3]),
         -0.3 + d * Math.cos(a),
         1.49 + 0.06 * r() + 0.03 * (1 - d / 0.09),
-        -4.23 + d * Math.sin(a),
+        -4.65 + d * Math.sin(a),
         0.014 + 0.008 * r(),
       )
     }
-    for (let i = 0; i < 4; i++) g.tube(black, [-0.1 + 0.03 * i, 1.298, -4.24], [-0.06 - 0.02 * i, 1.37 + 0.02 * (i % 2), -4.21], 0.008, 0.005, 6)
-    g.soft(plain(0x59655c), 0.03, 1.298, -4.27, 0.14, 1.318, -4.2, 0.006)
+    for (let i = 0; i < 4; i++) g.tube(black, [-0.1 + 0.03 * i, 1.298, -4.66], [-0.06 - 0.02 * i, 1.37 + 0.02 * (i % 2), -4.63], 0.008, 0.005, 6)
+    g.soft(plain(0x59655c), 0.03, 1.298, -4.69, 0.14, 1.318, -4.62, 0.006)
     for (const [x, c] of [
       [0.36, 0xf0ece2],
       [0.405, 0xa8484c],
     ]) {
-      g.tube(plain(c), [x, 1.298, -4.25], [x, 1.36, -4.25], 0.02, 0.012, 10)
-      ball(g, plain(0xd8b898), x, 1.374, -4.25, 0.014)
+      g.tube(plain(c), [x, 1.298, -4.67], [x, 1.36, -4.67], 0.02, 0.012, 10)
+      ball(g, plain(0xd8b898), x, 1.374, -4.67, 0.014)
     }
-    g.at(0, 0.17, 0, 0, () => radiator(g, 0.2, -4.14, Math.PI, 1.22))
+    g.at(0, 0.17, 0, 0, () => radiator(g, 0.2, -4.6, Math.PI, 1.22))
   })
   f.block(side, back - 0.02, end + 0.02, front + 0.02)
   // logs in a printed basket
@@ -586,14 +587,14 @@ function pier(f: Flat) {
 /** Plastered return at the end of the tall cupboards, as deep as they are. */
 function cheek(f: Flat) {
   const side = -0.5,
-    end = FRONT - 0.035,
+    end = FRONT - 0.15,
     back = HEARTH - 0.06,
     white = { mat: MAT.WALL, tint: [0.985, 0.975, 0.945] as Vec3 }
   const first = f.b?.pieces.length ?? 0
   // plasterboard against the side of the pantry, hollow
   for (const [at, u, long] of [
     [[-0.895, LEVEL, end + 0.03], X, side + 0.895],
-    [[side - 0.03, LEVEL, end + 0.06], Z, back - end - 0.06],
+    [[side - 0.03, LEVEL, end + 0.06], Z, SHAFT[1] - end - 0.06],
   ] as [Vec3, Vec3, number][])
     f.b?.cast({ at, u, v: Y, size: [long, HEIGHT, 0.06], stuff: 'partition', grain: () => 0.4, detail: 0.2, front: white, back: white, edge: white })
   f.rememberWalls(first)
@@ -1026,10 +1027,12 @@ export function lounge(f: Flat) {
   )
   // at its armrest, clear of the stone. The box is narrower than the plates: theirs would reach into that of the chair.
   f.item(2.24, -3.75, 2.6, -3.39, 0.632, g => sideTable(g, 2.42, -3.57))
-  f.trim(3.86, 1, -3.936, g => {
-    stone(g, 2.3, -3.886, 0, 2.639, 2.775)
+  f.shifted(CROSS + 4, () => {
+    f.trim(3.86, 1, -3.936, g => {
+      stone(g, 2.3, -3.886, 0, 2.639, BEAM.low)
+    })
+    sideboard(f)
   })
-  sideboard(f)
   f.trim(4.9, 1.4, -3.13, g => {
     g.tube(steel, [4.692, 0.016, -3.211], [4.692, 1.627, -3.211], 0.014)
     g.tube(steel, [4.692, 1.627, -3.211], [4.48, 1.756, -3.211], 0.013)
@@ -1061,14 +1064,13 @@ export function lounge(f: Flat) {
     const back = HEARTH + 0.068
     for (const [x, z, end] of [
       [-0.716, back, 2.34],
-      [2.34, -3.932, 4.932],
+      [2.34, CROSS + 0.068, 4.932],
       [-0.716, -0.609, 4.932],
     ])
       g.box(ivory, x, 2.654, z, end, 2.795, z + 0.256)
     for (const [x, z, end] of [
       [-0.709, back + 0.257, -0.608],
-      [4.675, -3.675, -0.608],
-      [2.34, back, -3.933],
+      [4.675, CROSS + 0.325, -0.608],
     ])
       g.box(chalk, x, 2.654, z, x + 0.256, 2.795, end)
     for (const x of [0.134, 4.611]) g.box(black, x, 2.212, -0.564, x + 0.162, 2.465, -0.398)

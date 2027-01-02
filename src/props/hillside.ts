@@ -6,6 +6,7 @@ import { parkedCar } from './city'
 import { F, FLAG, Geo, MAT, fbm, noise, paint, pick, shade, span, type Collider, type Paint, type Rand } from './geo'
 import { ASPHALT, KERB, SOIL, countryside, patch, relief, streetDetail } from './ground'
 import { PLOT, SEED, ground, land, plot } from './home'
+import { HOUSE } from './home/plan'
 import { smooth } from './home/kit'
 import { Forest, hedge, leaf, tuft } from './nature'
 import { drain, manhole } from './street'
@@ -52,7 +53,7 @@ function meshGate(g: Geo, L: number, h: number, panels: number) {
 
 /** The ground around the cellar, which shows as soon as the walls in front of it are gone. */
 function pit(g: Geo) {
-  const e = 0.004, X = 5.3 + e, B = -9 - e, step = 0.1
+  const e = 0.004, X = HOUSE.side + e, B = HOUSE.rear - e, A = HOUSE.front + e, step = 0.1
   const earth = paint(MAT.DIRT, 0xb09c84)
   g.rnd = 90
   /** along a side with the pit on the left: from, to, and the way out */
@@ -68,7 +69,7 @@ function pit(g: Geo) {
       i = k
     }
   }
-  side(-X, B, X, B, 0, -1); side(X, B, X, e, 1, 0); side(X, e, -X, e, 0, 1); side(-X, e, -X, B, -1, 0)
+  side(-X, B, X, B, 0, -1); side(X, B, X, A, 1, 0); side(X, A, -X, A, 0, 1); side(-X, A, -X, B, -1, 0)
 }
 
 /** The neighbours' share of the yard, behind its own gate. */
@@ -251,7 +252,7 @@ export function hillside(opts: { clear: { x: number; z: number }; seed?: number;
   pit(g)
   around(g, forest, seed)
   // Only what the rubble can reach has to be solid. The solver takes the first 256, so those nearest to the house come first.
-  const far = ({ c, h }: Collider) => Math.hypot(Math.max(0, Math.abs(c[0]) - h[0] - 5.3), Math.max(0, c[2] - h[2], -10 - c[2] - h[2]))
+  const far = ({ c, h }: Collider) => Math.hypot(Math.max(0, Math.abs(c[0]) - h[0] - HOUSE.side), Math.max(0, c[2] - h[2], -10 - c[2] - h[2]))
   return { mesh: g.finish(), doors, colliders: g.colliders.filter(c => Math.abs(c.c[0]) - c.h[0] < 34 && Math.abs(c.c[2]) - c.h[2] < 30).sort((a, b) => far(a) - far(b)) }
 }
 

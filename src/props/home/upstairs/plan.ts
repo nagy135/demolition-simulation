@@ -12,13 +12,23 @@ export const FRONT = 0.7333,
   REAR = 0.32
 export const slopes = { front: (z: number) => 3.38 - FRONT * (z + 4.5), rear: (z: number) => 3.505 + REAR * (z + 4.5) }
 export const headroom = (z: number) => Math.min(CEILING, slopes.front(z), slopes.rear(z))
-export const BEND = { front: -4.5 + (3.38 - CEILING) / FRONT, rear: -4.5 - (3.505 - CEILING) / REAR }
 
 /** Inner faces of the outer walls, the low wall in front of the eaves, the far end of the store. */
 export const SIDE = 4.65,
   BACK = -8.35,
   KNEE = -0.95,
   STORE = { x0: WING + 0.25, z0: -11.05, z1: -8.65 }
+
+/** Thick wall between craft room and kitchen: z of its back and of its front, and its opening: x from, x to, height. */
+export const THICK = { z0: -4.93, z1: -4.6, door: [2.26, 3.11, 2.12] }
+/** Low wall of the kitchen. Left of NOOK the desk and the fridge stand in a recess as deep as the bedroom. */
+export const LOW = -1.95,
+  NOOK = -0.6
+/** Door between hall and craft room: z from, to. */
+export const DOOR = [-6.5, -5.7] as const
+
+/** Where the flat ceiling meets the slopes; a low one reaches as far as the rear wall. */
+export const BEND = { front: -4.5 + (3.38 - CEILING) / FRONT, rear: Math.max(BACK, -4.5 - (3.505 - CEILING) / REAR) }
 
 /** Posts below the purlins. They stand inside the partitions. */
 export const POSTS: [x: number, purlin: 'front' | 'rear'][] = [

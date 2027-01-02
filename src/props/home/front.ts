@@ -4,7 +4,7 @@ import { patch } from '../ground'
 import { tuft } from '../nature'
 import { manhole } from '../street'
 import { C, mix, smooth, type P2, type Plot } from './kit'
-import { CORNER, GARAGE, HALL, NICHE, PATIO, RIGHT, TERRACE as T, WORKSHOP, garageRoof } from './plan'
+import { CORNER, GARAGE, HALL, HOUSE, NICHE, PATIO, RIGHT, TERRACE as T, WORKSHOP, garageRoof } from './plan'
 import { workshop } from './workshop'
 
 // Between the street and the house: gravel, the gate and its steps, the garage, the terrace with its path and bed.
@@ -116,13 +116,13 @@ export function handrail(p: Plot, pts: Vec3[], side = 1) {
 
 /** Path of slabs along the plinth, a strip of pebbles, the bed behind the parapet. */
 export function terrace(p: Plot) {
-  const g = p.g, r = p.r
-  g.box(C.oldConcrete, -7, 0, 0.005, 5.6, T - 0.02, 2.405, F.PZ | F.NX, 0.5); g.solid(-7, 0, 0.005, 5.62, T, 2.405)
-  g.box(C.oldConcrete, 5.6, 0, -0.2, RIGHT, T - 0.02, 2.99, F.PZ | F.PX, 0.5); g.solid(5.305, 0, -0.2, RIGHT, T, 2.99)
-  p.slabs(-7, 0.005, 5.305, 1.05, T, 0.44, 0.35); p.slabs(5.305, -0.2, RIGHT, 3.0, T, 0.44, 0.44); p.slabs(-7, 1.05, -4.36, 1.75, T, 0.44, 0.35)
+  const g = p.g, r = p.r, F0 = HOUSE.front + 0.005, X = HOUSE.side + 0.005
+  g.box(C.oldConcrete, -7, 0, F0, 5.6, T - 0.02, 2.405, F.PZ | F.NX, 0.5); g.solid(-7, 0, F0, 5.62, T, 2.405)
+  g.box(C.oldConcrete, 5.6, 0, -0.2, RIGHT, T - 0.02, 2.99, F.PZ | F.PX, 0.5); g.solid(X, 0, -0.2, RIGHT, T, 2.99)
+  p.slabs(-7, F0, X, 1.05, T, 0.44, 0.35); p.slabs(X, -0.2, RIGHT, 3.0, T, 0.44, 0.44); p.slabs(-7, 1.05, -4.36, 1.75, T, 0.44, 0.35)
   // the bed: narrow along the parapet near the garage, wider in front of the house; pebbles between it and the path
   const edge = (x: number) => 1.2 + 0.72 * smooth(-3.5, -4.3, x), path = (x: number) => (x < -4.36 ? 1.75 : 1.05)
-  const cut = [-7, -6, -5, -4.36, -4.36, -4.2, -4.05, -3.9, -3.75, -3.6, -3.4, -2, 0, 2, 4, 5.305]
+  const cut = [-7, -6, -5, -4.36, -4.36, -4.2, -4.05, -3.9, -3.75, -3.6, -3.4, -2, 0, 2, 4, X]
   for (let i = 0; i + 1 < cut.length; i++) { const a = cut[i], b = cut[i + 1]; if (a === b) continue; g.quad(shade(C.pebble, 0.8), a, T - 0.012, edge(a), b, T - 0.012, edge(b), b, T - 0.012, path((a + b) / 2), a, T - 0.012, path((a + b) / 2)); p.beam(C.dark, [a, T, edge(a)], [b, T, edge(b)], 0.008, 0.07) }
   p.rocks(p.many(1500), () => { const x = r() < 0.4 ? p.span(-4.6, -3.4) : p.span(-6.95, 5.25); return [x, T - 0.012, p.span(path(x) + 0.01, edge(x) - 0.01)] }, 0.014, 0.036, [C.whiteRock, C.pebble, C.rock, paint(MAT.CONCRETE, 0xe8c8b0)])
   p.field(-7, 1.2, 5.6, 2.4, (x, z) => (z < edge(x) ? T - 0.05 : T + 0.02 + 0.03 * Math.sin(x * 3) * Math.sin(z * 5)), (x) => (x < -3.8 ? C.litter : C.bed), 0.15)
@@ -192,7 +192,7 @@ export function garage(p: Plot, leaf = p.g) {
   for (let i = 0; i < 9; i++) { const u = X0 + (i * (X1 - X0)) / 9, v = u + (X1 - X0) / 9 - 0.006; g.quad(p.vary(C.varnish, 0.6, 0.72), u, h(u) - 0.243, Z0 + 0.03, v, h(v) - 0.243, Z0 + 0.03, v, h(v) - 0.243, Z1 - 0.03, u, h(u) - 0.243, Z1 - 0.03, 0.8, 0.8, 0.8) }
   p.tiles(C.roof, [X0 - 0.04, h(X0) + 0.005, Z0 - 0.02], [X0 - 0.04, h(X0) + 0.005, Z1 + 0.02], [X1 + 0.03, h(X1) + 0.02, Z0 - 0.02], { gauge: 0.36 })
   // the roof runs on over the passage beside the house
-  { const a = X1, b = -5.33, za = -0.02; p.deck(C.dark, C.dark, [[a - 0.02, h(a - 0.02), za], [b, h(b), za], [b, h(b), Z0], [a - 0.02, h(a - 0.02), Z0]], 0.24); for (let i = 0; i < 10; i++) { const u = a + (i * (b - a)) / 10, v = u + (b - a) / 10 - 0.006; g.quad(p.vary(C.varnish, 0.6, 0.72), u, h(u) - 0.243, Z0 + 0.03, v, h(v) - 0.243, Z0 + 0.03, v, h(v) - 0.243, za - 0.03, u, h(u) - 0.243, za - 0.03, 0.8, 0.8, 0.8) }
+  { const a = X1, b = -HOUSE.side - 0.03, za = -0.02; p.deck(C.dark, C.dark, [[a - 0.02, h(a - 0.02), za], [b, h(b), za], [b, h(b), Z0], [a - 0.02, h(a - 0.02), Z0]], 0.24); for (let i = 0; i < 10; i++) { const u = a + (i * (b - a)) / 10, v = u + (b - a) / 10 - 0.006; g.quad(p.vary(C.varnish, 0.6, 0.72), u, h(u) - 0.243, Z0 + 0.03, v, h(v) - 0.243, Z0 + 0.03, v, h(v) - 0.243, za - 0.03, u, h(u) - 0.243, za - 0.03, 0.8, 0.8, 0.8) }
     p.tiles(C.roof, [a + 0.03, h(a) + 0.02, Z0 - 0.02], [a + 0.03, h(a) + 0.02, za], [b, h(b) + 0.03, Z0 - 0.02], { gauge: 0.36 }); g.solid(a, h(a) - 0.24, Z0, b, h((a + b) / 2), za) }
   })
   loose.box(C.brick, x1, T, -1.4, x1 + 0.016, T + 0.23, 2.4, F.ALL & ~F.NX)

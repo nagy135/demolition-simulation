@@ -1,12 +1,13 @@
-import { X, Y, Z, type Mason, type Rect } from '../../../build/mason'
+import { LIFTED, X, Y, Z, type Mason, type Rect } from '../../../build/mason'
 import { norm } from '../../../math'
 import { paint } from '../../geo'
 import { ATTIC, flooring, stair, stoneware } from '../flat/kit'
+import { SHAFT } from '../plan'
 import { craft } from './craft'
 import { bedroom, guest, hall } from './rooms'
 import { store } from './store'
 import { kitchen, study } from './studio'
-import { BACK, BAY, BEND, CEILING, DECK, FRONT, KNEE, POSTS, REAR, SIDE, STORE, WING, headroom, slopes, storeDoor } from './plan'
+import { BACK, BAY, BEND, CEILING, DECK, DOOR, FRONT, KNEE, LOW, NOOK, POSTS, REAR, SIDE, STORE, THICK, WING, headroom, slopes, storeDoor } from './plan'
 import { CREAM, Flat, MAT, WHITE, doorway, glow, plain, spot, steel, wash, wood, type Vec3 } from './parts'
 
 // The floor under the roof, as filmed: stairs along the rear wall up to a hall, a guest room behind it, a bedroom and a
@@ -26,16 +27,19 @@ const walls: Wall[] = [
   { axis: 'z', at: WEST, from: BACK, to: -7.01, front: WHITE, back: CREAM },
   { axis: 'z', at: WEST, from: -6.85, to: -2.21, holes: [door(-5.5, -4.7), door(-3.85, -3.05)], front: WHITE, back: CREAM },
   { axis: 'z', at: WEST, from: -2.05, to: KNEE + 0.1 },
-  { axis: 'z', at: EAST, from: -4.87, to: -2.74, holes: [door(-3.72, -2.92)] },
-  { axis: 'x', at: -4.81, from: EAST + 0.06, to: ROOM - 0.06 },
+  { axis: 'z', at: EAST, from: SHAFT[1] - 0.12, to: -2.74, holes: [door(-3.72, -2.92)] },
+  { axis: 'x', at: SHAFT[1] - 0.06, from: EAST + 0.06, to: ROOM - 0.06 },
   { axis: 'x', at: -2.8, from: WEST + 0.06, to: EAST - 0.06 },
   // the craft room reaches over the lower half of the stairs as far as its window
   { axis: 'z', at: BAY, from: BACK, to: -7.61, front: CREAM, low: DECK },
   { axis: 'x', at: -7.55, from: BAY - 0.06, to: ROOM + 0.06, front: CREAM },
   { axis: 'z', at: ROOM, from: -7.49, to: -7.01, front: CREAM },
-  { axis: 'z', at: ROOM, from: -6.85, to: MIDDLE - 0.06, holes: [door(-5.95, -5.15)], front: CREAM },
-  // kitchen and craft room, with the wide opening between them
-  { axis: 'x', at: MIDDLE, from: EAST + 0.06, to: SIDE, holes: [[2.35, 0, 3.1, 2.12]], back: WHITE },
+  { axis: 'z', at: ROOM, from: -6.85, to: THICK.z0, holes: [door(...DOOR)], front: CREAM },
+  // the kitchen's rear wall around the chimney; right of it stands the thick wall, which belongs to the house itself
+  { axis: 'x', at: MIDDLE, from: EAST + 0.06, to: ROOM - 0.06, back: WHITE },
+  { axis: 'z', at: ROOM, from: THICK.z1, to: MIDDLE + 0.06 },
+  // side of the recess with the desk
+  { axis: 'z', at: NOOK, from: LOW, to: KNEE },
   // guest room and bedroom with its red wall
   { axis: 'x', at: -4.16, from: -SIDE, to: WEST - 0.06, front: RED },
   // parapet along the stairs, and the box above their lower half
@@ -130,22 +134,23 @@ function shell(f: Flat) {
     })
   }
   const slot = (x: number, z: number): Rect => [x - 0.065, z - 0.075, x + 0.065, z + 0.075]
-  lid(-SIDE, SIDE, BEND.rear, BEND.front, () => CEILING, [[-0.87, -4.77, 0.87, -3.88], ...POSTS.filter(p => p[1] === 'rear').map(p => slot(p[0], -6.93))])
-  lid(-SIDE, SIDE, BACK, BEND.rear, slopes.rear)
+  lid(-SIDE, SIDE, BEND.rear, BEND.front, () => CEILING, [[SHAFT[0] - 0.02, SHAFT[1] - 0.02, SHAFT[2] + 0.02, SHAFT[3] + 0.02], ...POSTS.filter(p => p[1] === 'rear').map(p => slot(p[0], -6.93))])
+  if (BEND.rear > BACK) lid(-SIDE, SIDE, BACK, BEND.rear, slopes.rear)
   const eaves = KNEE + 0.08
   lid(-SIDE, SIDE, BEND.front, eaves, slopes.front, [
     [WEST - 0.065, -2.21, WEST + 0.065, -2.05].map((v, i) => (i % 2 ? eaves - (eaves - v) * Math.hypot(1, FRONT) : v)) as Rect,
   ])
   lid(STORE.x0, SIDE, STORE.z0, STORE.z1, slopes.rear)
-  for (const [a, e] of [
-    [-SIDE, WEST - 0.06],
-    [WEST + 0.06, SIDE],
+  for (const [a, e, z] of [
+    [-SIDE, WEST - 0.06, KNEE],
+    [WEST + 0.06, NOOK + 0.06, KNEE],
+    [NOOK + 0.06, SIDE, LOW],
   ])
     b.cast({
-      at: [a, ATTIC, KNEE + 0.04],
+      at: [a, ATTIC, z + 0.04],
       u: X,
       v: Y,
-      size: [e - a, slopes.front(eaves) - 0.002, 0.08],
+      size: [e - a, slopes.front(z + 0.08) - 0.002, 0.08],
       stuff: 'partition',
       grain: () => 0.6,
       detail: 0.2,
@@ -166,11 +171,18 @@ function shell(f: Flat) {
 export function secondFloor(b?: Mason) {
   const f = new Flat(b, ATTIC)
   shell(f)
+  for (const [a, e] of [[ROOM, THICK.door[0]], [THICK.door[1], SIDE]]) f.block(a, THICK.z0, e, THICK.z1)
   f.block(-SIDE, KNEE, SIDE, 0)
+  f.block(NOOK, LOW, SIDE, KNEE)
+  f.trim(2, 0.03, LOW, g => {
+    g.box(wood(0xb48c62), NOOK - 0.072, 0, LOW - 0.012, SIDE, 0.055, LOW)
+    // plaster up to the slope, as the wall itself ends where its back meets it
+    g.box(wash(0xfbfaf6), NOOK + 0.06, slopes.front(LOW + 0.08) - 0.002 - LIFTED, LOW, SIDE, slopes.front(LOW) - LIFTED, LOW + 0.004)
+  })
   doorway(f, 'z', WEST, -5.5, -4.7, -4.7, -1, true)
   doorway(f, 'z', WEST, -3.85, -3.05, -3.85, -1, true)
   doorway(f, 'z', EAST, -3.72, -2.92, -3.72, 1, true)
-  doorway(f, 'z', ROOM, -5.95, -5.15, -5.15, 1, true)
+  doorway(f, 'z', ROOM, DOOR[0], DOOR[1], DOOR[1], 1, true)
   doorway(f, 'x', -8.5, storeDoor[0], storeDoor[2], storeDoor[2], 1, true, 0.15)
   // The rear wall belongs to the house; it only needs to stop whoever walks here.
   f.block(-SIDE, STORE.z1, stair.top, BACK)

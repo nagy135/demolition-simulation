@@ -32,6 +32,7 @@ import {
 } from './kit'
 import { basket, monitor } from './monitor'
 import { ANNEX } from '../plan'
+import { BEAM, CROSS } from './index'
 
 export function entrance(f: Flat) {
   vestibule(f)
@@ -66,12 +67,14 @@ export function entrance(f: Flat) {
   // stone pier; in its corner the cabinet with the monitor and the dog's bed
   f.trim(2.97, 1, -4.95, g => {
     // it reaches past the dog's bed into the room
-    stone(g, 2.3, -4.49, -half, 0.604, 2.78)
-    stone(g, 3.23, -4.49, Math.PI, 0.93, 2.78)
+    stone(g, 2.3, CROSS - 0.114, -half, 0.228, BEAM.low)
+    stone(g, 3.23, CROSS - 0.114, Math.PI, 0.93, BEAM.low)
   })
-  monitor(f)
-  basket(f, 2.52, -4.83, 0.5, 0.58)
-  f.block(2.27, -5.3, 3.22, -3.94)
+  f.shifted(-0.26, () => {
+    monitor(f)
+    basket(f, 2.52, -4.83, 0.5, 0.58)
+  })
+  f.block(2.27, -5.38, 3.22, CROSS + 0.06)
   utility(f)
 }
 
@@ -341,12 +344,12 @@ function vestibule(f: Flat) {
 function utility(f: Flat) {
   for (const [z, yaw] of [
     [-6.84, 0],
-    [-4.67, Math.PI],
+    [CROSS - 0.67, Math.PI],
   ]) {
     f.item(3.09, yaw ? z : z - 0.54, 4.89, yaw ? z + 0.54 : z, 0.91, g => {
       for (const x of [3.55, 4.43]) drawers(g, x, z, yaw, 0.878, 0.87, 3, ivory, true)
       g.box(ivory, 3.07, 0.87, yaw ? z - 0.02 : z - 0.55, 4.92, 0.91, yaw ? z + 0.55 : z + 0.02)
-      g.at(3.98, 0, yaw ? -4.13 : -7.39, yaw, () => {
+      g.at(3.98, 0, yaw ? CROSS - 0.13 : -7.39, yaw, () => {
         for (let i = 0; i < 10; i++) g.box(plain(i % 2 ? 0xdbc0aa : 0xe7d2bb), -0.93, 0.22 * i, 0, 0.93, 0.22 * i + 0.217, 0.017)
         for (let i = 0; i < 6; i++) g.box(walnut, -0.93, 1.4 + i * 0.032, 0.017, 0.93, 1.413 + i * 0.032, 0.022)
         for (const x of [-0.5, 0.5]) g.tube(steel, [x, 2.1, 0], [x, 1.97, 0.14], 0.04)

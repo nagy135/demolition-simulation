@@ -1,5 +1,6 @@
 import { ivy } from '../upstairs/parts'
-import { CROSS, FRONT, HEIGHT, PIER, SIDE, windows } from './plan'
+import { CORE } from '../plan'
+import { FRONT, HEIGHT, PIER, SIDE, windows } from './plan'
 import {
   F, beech, birch, black, blade, carton, chair, chalk, chandelier, dab, enamel, face, frosted, half, heap, honeyPine, hung, jar, metal, papers, picture, pine, plain, pot, rack, ribs, rod, rng, shade, shrub, silk, sill, socket, stand, steel, stroke, thin, upturned, wood,
   type Flat, type Geo, type Vec3,
@@ -9,7 +10,7 @@ import {
 
 const WEST = PIER.x1,
   EAST = SIDE,
-  REAR = CROSS + 0.06
+  REAR = CORE.z1
 const leaves = [0x3f7a3c, 0x4f8c44, 0x2f6636, 0x64994c],
   dark = [0x23502f, 0x2c5e36, 0x1f4629, 0x386b3c]
 
@@ -88,8 +89,8 @@ function table(f: Flat) {
     }
   })
   // a chair pushed aside, on it a column of pale wood with small holes
-  f.item(0.5, -1.25, 0.95, -0.8, 0.92, g =>
-    g.at(0.73, 0, -1.02, 1.25, () => {
+  f.item(0.5, -1.85, 0.95, -1.4, 0.92, g =>
+    g.at(0.73, 0, -1.62, 1.25, () => {
       chair(g)
       g.at(0.04, 0.452, 0.02, 0.2, () => {
         const p = wood(0xd9a878)
@@ -103,7 +104,7 @@ function table(f: Flat) {
 
 /** Jacket on a tripod, a printed cloth over a white board, planks and a hat: all along the wall of the other room. */
 function cloth(f: Flat) {
-  const [x, z] = [-0.12, -0.72]
+  const [x, z] = [WEST + 0.6, -0.72]
   f.item(x - 0.3, z - 0.28, x + 0.3, z + 0.28, 1.45, g => {
     for (let i = 0; i < 3; i++) {
       const a = 0.4 + i * 2.094
@@ -159,7 +160,7 @@ function cloth(f: Flat) {
       g.at(WEST + 0.11, 0, z, half, () => g.box(wood(c), -0.028, 0, -0.012, 0.028, h, 0.012), 1, 0, -0.07)
   })
   // straw hat on its nail
-  face(f, WEST, -3.27, half, g =>
+  face(f, WEST, -3.42, half, g =>
     g.at(0, 1.8, 0.008, 0, () =>
       g.at(0, 0, 0, 0, () => {
         const straw = plain(0xb98f58)
@@ -209,8 +210,8 @@ function mandala(g: Geo, c: number, ground: ReturnType<typeof plain>) {
 /** Mountain bike standing on saddle and bar. */
 function bicycle(f: Flat) {
   const R = 0.335
-  f.item(-0.62, -3.86, 1.12, -3.26, 1.06, g =>
-    g.at(0.25, 0, -3.56, 0.1, () =>
+  f.item(0.31, -3.8, 2.05, -3.2, 1.06, g =>
+    g.at(1.18, 0, -3.5, 0.1, () =>
       // drawn upright, then turned over
       g.at(0, 1.045, 0, 0, () => {
         const paintwork = enamel(0x5f7a6c),
@@ -302,7 +303,7 @@ function storage(f: Flat) {
       g.pipe(black, [[-0.1, 0.19, 0], [-0.08, 0.27, 0], [0.08, 0.27, 0], [0.1, 0.19, 0]], 0.009, 8)
     })
   }, 1.76)
-  stand(f, 0.72, REAR, 0, [-0.36, 0.36], [0.005, 0.38], 1.5, g => {
+  stand(f, WEST + 1.2, REAR, 0, [-0.36, 0.36], [0.005, 0.38], 1.5, g => {
     rack(g, -0.36, 0.36, 0.36, 1.48, [0.14, 0.5, 0.95, 1.44], wood(0xc77f48), 5)
     const at = (u: number, y: number, z: number, c: number, w: number, h: number, d: number, s: number, yaw = 0) => g.at(u, y, z, yaw, () => heap(g, c, w, h, d, s))
     at(-0.02, 0.96, 0.18, 0x2d3530, 0.62, 0.26, 0.38, 2)

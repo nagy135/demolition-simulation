@@ -1,4 +1,4 @@
-import { FLUE, HEIGHT, REAR, SPINE, TELLY, windows } from './plan'
+import { FLUE, HEIGHT, LIGHT, REAR, SPINE, TELLY, windows } from './plan'
 import {
   F, black, bottle, brown, cable, chalk, curtain, dab, enamel, face, glass, graphite, half, LIT, heap, hung, metal, oakTone, pad, papers, picture, pile, plain, planks, plate, ribs, rng, rod, shade, sill, silk, socket, stand, steel, stroke, thin, tin, wood,
   type Flat, type Geo, type Vec3,
@@ -9,15 +9,17 @@ import { JOINT, TIMBER } from './entry'
 
 const EAST = TELLY - 0.06,
   WEST = SPINE.x1,
-  STREET = SPINE.z1
+  STREET = LIGHT
 
+/** how far the seats, the bed and the weights stand clear of the thicker wall to the kitchen */
+const CLEAR = 0.08
 export function telly(f: Flat) {
   television(f)
   shelf(f)
   corner(f)
-  weights(f)
+  f.shifted(0, () => weights(f), CLEAR / 2)
   // poster of a film over the chimney's shoulder, the thermostat round its edge
-  face(f, 1.06, STREET, Math.PI, g => {
+  face(f, 1.34, STREET, Math.PI, g => {
     g.at(0, 1.78, 0, 0, () =>
       picture(g, 0.74, 0.5, plain(0x1b1a1c), z => {
         const p = (c: number) => plain(c)
@@ -36,7 +38,7 @@ export function telly(f: Flat) {
       }, graphite, 0.03)
     )
   })
-  face(f, FLUE[2], -5.0, half, g => {
+  face(f, FLUE[2], -4.82, half, g => {
     g.soft(plain(0x8c8f92), -0.045, 1.44, 0, 0.03, 1.54, 0.024, 0.005)
     g.soft(chalk, 0.03, 1.45, 0, 0.055, 1.53, 0.024, 0.005)
     g.tube(black, [0.078, 1.5, 0], [0.078, 1.5, 0.03], 0.016, 0.014, 14)
@@ -146,7 +148,7 @@ export function globe(g: Geo, x: number, y: number, z: number, r: number) {
 function shelf(f: Flat) {
   const p = wood(0x5e3018),
     levels = [0.08, 0.42, 0.76, 1.08, 1.44, 1.8]
-  stand(f, 3.06, STREET, Math.PI, [-0.35, 0.34], [0, 0.3], 1.94, g => {
+  stand(f, 3.08, STREET, Math.PI, [-0.35, 0.34], [0, 0.3], 1.94, g => {
     for (const u of [-0.345, 0.31]) {
       g.box(p, u, 0, 0.004, u + 0.026, 1.93, 0.27)
       // the front edge was sawn in waves
@@ -207,6 +209,11 @@ function corner(f: Flat) {
       })
     )
   )
+  f.shifted(0, () => seats(f), CLEAR)
+  bed(f)
+}
+
+function seats(f: Flat) {
   // wing chair in ribbed green with a blanket thrown into it
   const green = silk(0x2c2f24)
   f.item(0.08, -7.66, 0.92, -6.84, 1.02, g =>
@@ -240,7 +247,6 @@ function corner(f: Flat) {
       pile(g, 0.22, 0.234, 0.0, 3, 5)
     })
   )
-  bed(f)
 }
 
 function bed(f: Flat) {
@@ -258,7 +264,11 @@ function bed(f: Flat) {
     g.tube(chalk, [-0.06, low + 0.004, 0.06], [-0.06, low + 0.1, 0.06], 0.028, 0.028, 16)
     cable(g, [[0.02, 0.72, 0.1], [0.1, 0.62, 0.12], [0.06, 0.5, 0.13]], 0.003, chalk)
   })
-  // black bed along the wall; branches in black on the cream cover
+  f.shifted(0, () => frame(f), CLEAR)
+}
+
+/** Black bed along the wall; branches in black on the cream cover. */
+function frame(f: Flat) {
   f.item(0.06, -8.52, 1.56, -7.72, 0.44, g => {
     const wood0 = enamel(0x1b1a1c)
     for (const [x, z] of [[0.1, -8.5], [1.5, -8.5], [0.1, -7.78], [1.5, -7.78]]) g.box(wood0, x, 0, z, x + 0.045, 0.3, z + 0.045)

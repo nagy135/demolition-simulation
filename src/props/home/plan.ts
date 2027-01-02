@@ -2,15 +2,28 @@ import type { DustDomain } from '../../contracts'
 import { noise } from '../geo'
 import { smooth, type P2 } from './kit'
 
-// The plot of the orange house in metres. x to the right seen from the street, z towards it, the front of the house at
-// z = 0 between x = -5.3 and 5.3, the street at y = 0. Heights follow from counting the steps in photographs.
+// The plot of the orange house in metres. x to the right seen from the street, z towards it, the middle of the house at
+// x = 0, the street at y = 0. Heights follow from counting the steps in photographs.
 
+/** Inner faces of the outer walls: x on the right (and, negative, on the left), z in front and at the back; how thick they are. */
+export const INNER = { side: 4.95, front: -0.35, rear: -8.65 }, WALL = 0.5
+/** Outer faces of the house, likewise. */
+export const HOUSE = { side: INNER.side + WALL, front: INNER.front + WALL, rear: INNER.rear - WALL }
 /** terrace in front, side entrance (and ground floor), landing above it, court behind the house, lawn */
 export const TERRACE = 2.18, ENTRY = 3.78, LANDING = 5.68, COURT = 6.73, LAWN = 7.34
 /** first terrace, bird cages, raised beds, garden house */
 export const FIRST = 9.4, CAGE = 11.46, BEDS = 14, TOP = 16.4
 /** shop, and the low walls with beds in front of the first terrace */
 export const PAD = 8.0, TIER = 8.2
+
+/** The line that carries the floors runs through the whole house below the ridge, parallel to the street and in the same place
+ *  on every floor: z of its back and of its front. */
+export const CORE = { z0: -5.1, z1: -4.6 }
+/** The chimney with two flues stands in this line from the cellar to above the ridge: x0, z0, x1, z1. On the lower floors, where
+ *  the wall is as thick as the chimney, it lies flush in it. Its sides meet columns of tiles. */
+export const SHAFT: [number, number, number, number] = [-0.595, -5, 0.86, -4.5]
+/** Floor of the cellar: one cannot stand much higher in there than 2.2 m. */
+export const CELLAR = 1.36
 
 /** The steps beside the house run a little askew to it. */
 export const SKEW = 0.09
@@ -105,23 +118,23 @@ export const mound = (x: number, z: number) => 11.6 + (TOP - 11.6) * smooth(-30.
 
 /** The same, but level where the neighbours' yards beside the plot are. */
 export const bed = (x: number, z: number) => ((x < PLOT.x0 && z > -2.05) || (x > PLOT.x1 && z > 2.35) ? 0 : ground(x, z))
-/** Height of the ground anywhere, 0 inside the cellar of the house. */
+/** Height of the ground anywhere, inside the house that below the floor of its cellar. */
 export function ground(x: number, z: number): number {
   if (x < PLOT.x0 || x > PLOT.x1 || z < PLOT.z0 || z > PLOT.z1) return land(x, z)
   if (z > 3.0 || (z > 2.4 && (x < 5.63 || x > RIGHT + 0.24))) return x > 8.2 && z < 2.6 ? 1.72 : 0
-  if (Math.abs(x) < 5.3 && z < 0 && z > -9) return 0
+  if (Math.abs(x) < HOUSE.side && z < HOUSE.front && z > HOUSE.rear) return CELLAR - 0.2
   if (x < GARAGE.x1 && z >= 0) return 0 // the lower floor of the workshop lies below the terrace
-  if (x > BED.x1 && x < 5.3 && z <= -9 && z > -11.3) return COURT
+  if (x > BED.x1 && x < HOUSE.side && z <= HOUSE.rear && z > -11.3) return COURT
   if (x >= GARAGE_STEPS.x0 && x <= GARAGE_STEPS.x1 && z >= GARAGE_STEPS.top && z <= GARAGE.z0) return garageSteps(z)
-  if (x < -5.3 && z > DAISY && z < 0) {
+  if (x < -HOUSE.side && z > DAISY && z < 0) {
     if (z <= GARAGE.z0) return PATIO
     if (x < GARAGE.x1) return x >= HALL.left && z <= HALL.front ? NICHE : 0
     // The three steps down to the mosaic.
     return TERRACE + (NICHE - TERRACE) * Math.max(0, Math.min(3, Math.floor((HALL.front - z) / 0.3) + 3)) / 3
   }
-  if (z > -3.5) return x > right(z) + 0.24 ? land(x, z) : z < -0.2 && x > 5.3 && x < 6.45 ? TERRACE + 0.8 : z < -0.2 && x > 5.3 ? TERRACE + ((ENTRY - TERRACE) * (-0.2 - z)) / 3.3 : TERRACE
+  if (z > -3.5) return x > right(z) + 0.24 ? land(x, z) : z < -0.2 && x > HOUSE.side && x < 6.45 ? TERRACE + 0.8 : z < -0.2 && x > HOUSE.side ? TERRACE + ((ENTRY - TERRACE) * (-0.2 - z)) / 3.3 : TERRACE
   if (z > -11.7) {
-    if (x > 5.3) {
+    if (x > HOUSE.side) {
       if (x > right(z) + 0.24) return z < -11.6 ? LAWN : land(x, z)
       if (z > -7) return ENTRY
       if (x < 6.2) return COURT
@@ -129,7 +142,7 @@ export function ground(x: number, z: number): number {
       return x > r - 1.1 ? (z > -10.4 ? ENTRY + ((LANDING - ENTRY) * (-7 - z)) / 3.4 : LANDING) : z > -10.4 ? LANDING + 0.2 : LANDING + ((COURT - LANDING) * (r - 1.1 - x)) / Math.max(0.1, r - 7.3)
     }
     if (x < OLD.x1) return old(z)
-    if (z > -9) return slope(x, z)
+    if (z > HOUSE.rear) return slope(x, z)
     if (z > BED.z1) return x < -5.3 ? slope(x, z) : BED.path
     return veg(x, z)
   }

@@ -1,4 +1,4 @@
-import { KNEE, SIDE, headroom, windows } from './plan'
+import { KNEE, LOW, SIDE, THICK, headroom, windows } from './plan'
 import {
   F,
   Flat,
@@ -239,13 +239,13 @@ export function study(f: Flat) {
         -1.385 + 0.03 * ((i * 5) % 7)
       )
   })
-  f.item(-1.5, -1.42, -0.62, KNEE - 0.02, 0.62, g => {
-    g.box(cherry, -1.5, 0.34, -1.42, -0.62, 0.365, KNEE - 0.04)
-    g.box(cherry, -1.46, 0.12, -1.38, -0.66, 0.14, KNEE - 0.06)
-    for (const x of [-1.49, -0.67]) for (const z of [-1.41, KNEE - 0.09]) g.box(cherry, x, 0, z, x + 0.045, 0.34, z + 0.045)
+  f.item(-1.56, -1.42, -0.68, KNEE - 0.02, 0.62, g => {
+    g.box(cherry, -1.56, 0.34, -1.42, -0.68, 0.365, KNEE - 0.04)
+    g.box(cherry, -1.52, 0.12, -1.38, -0.72, 0.14, KNEE - 0.06)
+    for (const x of [-1.55, -0.73]) for (const z of [-1.41, KNEE - 0.09]) g.box(cherry, x, 0, z, x + 0.045, 0.34, z + 0.045)
     g.lathe(
       enamel(0xe3b32a),
-      -1.2,
+      -1.26,
       -1.2,
       [
         [0, 0.37],
@@ -257,61 +257,66 @@ export function study(f: Flat) {
       ],
       20
     )
-    for (let i = 0; i < 3; i++) g.box(plain([0x3a3230, 0x6f655c, 0x8d4b36][i]), -0.98, 0.365 + i * 0.03, -1.36, -0.72, 0.393 + i * 0.03, -1.12)
+    for (let i = 0; i < 3; i++) g.box(plain([0x3a3230, 0x6f655c, 0x8d4b36][i]), -1.04, 0.365 + i * 0.03, -1.36, -0.78, 0.393 + i * 0.03, -1.12)
   })
-  f.item(-0.52, -1.72, -0.06, -1.3, 0.34, g => carton(g, -0.46, 0, -1.7, -0.12, 0.29, -1.32, true))
-  f.item(0.02, -1.44, 0.5, KNEE - 0.04, 0.5, g => {
-    carton(g, 0.04, 0, -1.42, 0.46, 0.27, -1.0)
-    carton(g, 0.08, 0.27, -1.4, 0.4, 0.46, -1.06)
+  // the rest is drawn in front of KNEE and stands in front of the low wall
+  f.shifted(LOW - KNEE, () => {
+    f.item(-0.5, -1.44, -0.03, -1.02, 0.34, g => carton(g, -0.43, 0, -1.42, -0.09, 0.29, -1.04, true))
+    f.item(0.02, -1.44, 0.5, KNEE - 0.04, 0.5, g => {
+      carton(g, 0.04, 0, -1.42, 0.46, 0.27, -1.0)
+      carton(g, 0.08, 0.27, -1.4, 0.4, 0.46, -1.06)
+    })
+    // long dark table below the slope with its chairs
+    f.item(0.96, -1.82, 2.46, -1.14, 0.76, g => {
+      g.soft(wenge, 0.96, 0.71, -1.82, 2.46, 0.755, -1.14, 0.006)
+      g.box(shade(wenge, 0.7), 1.04, 0.62, -1.75, 2.38, 0.71, -1.21)
+      for (const x of [0.99, 2.35]) for (const z of [-1.79, -1.25]) g.box(wenge, x, 0, z, x + 0.08, 0.71, z + 0.08)
+    })
+    for (const [x, z, yaw] of [
+      [1.38, -2.02, 0.06],
+      [2.04, -2.06, -0.12],
+    ])
+      f.item(x - 0.22, z - 0.24, x + 0.22, z + 0.17, 0.92, g => g.at(x, 0, z, yaw, () => chair(g), 0.93), 0, 'cloth')
+    f.item(0.5, -1.72, 0.92, -1.3, 0.92, g => g.at(0.7, 0, -1.52, half, () => chair(g), 0.9), 0, 'cloth')
+    // two low tables with folded blankets
+    f.item(
+      2.5,
+      -1.55,
+      3.86,
+      KNEE - 0.03,
+      0.62,
+      g => {
+        for (const [a, e] of [
+          [2.5, 2.98],
+          [3.04, 3.86],
+        ]) {
+          g.box(birch, a, 0.36, -1.52, e, 0.4, KNEE - 0.04)
+          for (const x of [a, e - 0.05]) for (const z of [-1.52, KNEE - 0.09]) g.box(birch, x, 0, z, x + 0.05, 0.36, z + 0.05)
+          g.box(birch, a + 0.05, 0.13, -1.48, e - 0.05, 0.15, KNEE - 0.08)
+        }
+        const plaid = petals(0xd8d2c6, [0x8c3b3f, 0x49525f, 0xa9b39a], 2)
+        for (const [x, z, y, c] of [
+          [3.22, -1.27, 0.4, 0x3d4a3e],
+          [3.6, -1.26, 0.4, 0x2f3138],
+          [3.24, -1.28, 0.455, 0x49453f],
+          [3.58, -1.27, 0.455, 0x56614f],
+        ])
+          g.at(x, y + 0.03, z, 0.04, () => pad(g, () => silk(c), 0.36, 0.062, 0.44, 0.22))
+        g.at(3.26, 0.54, -1.3, 0.06, () => pad(g, plaid, 0.34, 0.05, 0.38, 0.22))
+        g.at(2.74, 0.43, -1.25, 0.1, () => pad(g, () => silk(0x37343a), 0.38, 0.07, 0.42, 0.24))
+        tub(g, enamel(0xc9d2d4), 3.2, 0.15, -1.44, 3.66, 0.3, -1.1)
+      },
+      0,
+      'cloth'
+    )
   })
-  // long dark table below the slope with its chairs
-  f.item(0.86, -2.02, 2.36, -1.34, 0.76, g => {
-    g.soft(wenge, 0.86, 0.71, -2.02, 2.36, 0.755, -1.34, 0.006)
-    g.box(shade(wenge, 0.7), 0.94, 0.62, -1.95, 2.28, 0.71, -1.41)
-    for (const x of [0.89, 2.25]) for (const z of [-1.99, -1.45]) g.box(wenge, x, 0, z, x + 0.08, 0.71, z + 0.08)
-  })
-  for (const [x, z, yaw] of [
-    [1.28, -2.22, 0.06],
-    [1.94, -2.26, -0.12],
-  ])
-    f.item(x - 0.22, z - 0.24, x + 0.22, z + 0.17, 0.92, g => g.at(x, 0, z, yaw, () => chair(g), 0.93), 0, 'cloth')
-  f.item(0.4, -1.92, 0.82, -1.5, 0.92, g => g.at(0.6, 0, -1.72, half, () => chair(g), 0.9), 0, 'cloth')
-  // two low tables with folded blankets
-  f.item(
-    2.5,
-    -1.55,
-    3.86,
-    KNEE - 0.03,
-    0.62,
-    g => {
-      for (const [a, e] of [
-        [2.5, 2.98],
-        [3.04, 3.86],
-      ]) {
-        g.box(birch, a, 0.36, -1.52, e, 0.4, KNEE - 0.04)
-        for (const x of [a, e - 0.05]) for (const z of [-1.52, KNEE - 0.09]) g.box(birch, x, 0, z, x + 0.05, 0.36, z + 0.05)
-        g.box(birch, a + 0.05, 0.13, -1.48, e - 0.05, 0.15, KNEE - 0.08)
-      }
-      const plaid = petals(0xd8d2c6, [0x8c3b3f, 0x49525f, 0xa9b39a], 2)
-      for (const [x, z, y, c] of [
-        [3.22, -1.27, 0.4, 0x3d4a3e],
-        [3.6, -1.26, 0.4, 0x2f3138],
-        [3.24, -1.28, 0.455, 0x49453f],
-        [3.58, -1.27, 0.455, 0x56614f],
-      ])
-        g.at(x, y + 0.03, z, 0.04, () => pad(g, () => silk(c), 0.36, 0.062, 0.44, 0.22))
-      g.at(3.26, 0.54, -1.3, 0.06, () => pad(g, plaid, 0.34, 0.05, 0.38, 0.22))
-      g.at(2.74, 0.43, -1.25, 0.1, () => pad(g, () => silk(0x37343a), 0.38, 0.07, 0.42, 0.24))
-      tub(g, enamel(0xc9d2d4), 3.2, 0.15, -1.44, 3.66, 0.3, -1.1)
-    },
-    0,
-    'cloth'
-  )
 }
 
 /** Ironing, freezer and the kitchen with its corner counter. */
 export function kitchen(f: Flat) {
-  const N = -3.77
+  const N = -3.77, // face of the light wall; what belongs to the thick one is drawn here too, and then moved back
+    BACKWARDS = THICK.z1 - N,
+    END = LOW - 0.4 // of the counter
   spots(f, 0.35, headroom(-3.35), -3.35, 0.12, [0xd9b52c, 0xb3262e, 0x2f52a3, 0xb3262e], 0.7)
   spots(f, 2.5, headroom(-3.35), -3.35, -0.3, [0x5a1c22, 0x5a1c22, 0x26262a, 0x5a1c22], 0.7)
   // ironing board with the steam station on it, laundry below
@@ -424,16 +429,18 @@ export function kitchen(f: Flat) {
     g.box(ivory, -0.018, -0.04, 0, 0.018, 0.04, 0.012)
     g.tube(shade(chalk, 0.6), [0, -0.04, 0.006], [0, -0.72, 0.006], 0.002, 0.002, 4)
   })
-  on(f, 1.94, 1.14, N, 0, g => switches(g, 1, plain(0xe6dcb8)))
-  // chest freezer
-  f.item(1.2, -3.74, 1.78, -3.22, 0.86, g => {
-    g.soft(ivory, 1.21, 0.03, -3.74, 1.77, 0.78, -3.24, 0.012)
-    g.soft(ivory, 1.2, 0.785, -3.745, 1.78, 0.86, -3.225, 0.02)
-    g.box(shade(chalk, 0.7), 1.41, 0.8, -3.226, 1.57, 0.83, -3.222)
-    g.box(black, 1.62, 0.07, -3.24, 1.7, 0.2, -3.238)
-    for (let i = 0; i < 5; i++) g.box(shade(steel, 0.7), 1.625, 0.085 + i * 0.022, -3.238, 1.695, 0.092 + i * 0.022, -3.2365)
-    g.box(shade(steel, 0.6), 1.45, 0.62, -3.24, 1.53, 0.632, -3.2385)
-    for (const x of [1.25, 1.7]) g.tube(black, [x, 0, -3.3], [x, 0.03, -3.3], 0.018)
+  f.shifted(BACKWARDS, () => {
+    on(f, 1.94, 1.14, N, 0, g => switches(g, 1, plain(0xe6dcb8)))
+    // chest freezer
+    f.item(1.2, -3.74, 1.78, -3.22, 0.86, g => {
+      g.soft(ivory, 1.21, 0.03, -3.74, 1.77, 0.78, -3.24, 0.012)
+      g.soft(ivory, 1.2, 0.785, -3.745, 1.78, 0.86, -3.225, 0.02)
+      g.box(shade(chalk, 0.7), 1.41, 0.8, -3.226, 1.57, 0.83, -3.222)
+      g.box(black, 1.62, 0.07, -3.24, 1.7, 0.2, -3.238)
+      for (let i = 0; i < 5; i++) g.box(shade(steel, 0.7), 1.625, 0.085 + i * 0.022, -3.238, 1.695, 0.092 + i * 0.022, -3.2365)
+      g.box(shade(steel, 0.6), 1.45, 0.62, -3.24, 1.53, 0.632, -3.2385)
+      for (const x of [1.25, 1.7]) g.tube(black, [x, 0, -3.3], [x, 0.03, -3.3], 0.018)
+    })
   })
   // counter along both walls
   const top = plain(0xd6ccb8),
@@ -449,55 +456,57 @@ export function kitchen(f: Flat) {
       ],
       0.006
     )
-  f.item(3.16, N + 0.01, 4.1, -3.22, 0.9, g => {
-    g.box(shade(front, 0.6), 3.2, 0, N + 0.02, 4.1, 0.1, -3.3)
-    g.box(front, 3.17, 0.1, N + 0.02, 4.1, 0.86, -3.245, F.ALL, 0.7)
-    g.soft(top, 3.15, 0.86, N + 0.005, 4.1, 0.9, -3.21, 0.007)
-    // oven
-    g.box(steel, 3.2, 0.13, -3.245, 3.7, 0.84, -3.228)
-    g.box(black, 3.2, 0.79, -3.228, 3.7, 0.845, -3.222)
-    g.box(enamel(0x1c1b1e), 3.235, 0.18, -3.228, 3.665, 0.6, -3.223)
-    g.box(enamel(0x2a2224), 3.27, 0.72, -3.228, 3.42, 0.765, -3.2255)
-    for (let i = 0; i < 4; i++) g.box({ ...glow, r: 255, g: 40, b: 30 }, 3.29 + i * 0.03, 0.732, -3.2255, 3.308 + i * 0.03, 0.754, -3.2245)
-    for (const u of [3.5, 3.58, 3.65]) g.tube(steel, [u, 0.742, -3.228], [u, 0.742, -3.2], 0.017, 0.014, 12)
-    g.pipe(
-      steel,
-      [
-        [3.25, 0.62, -3.228],
-        [3.27, 0.64, -3.18],
-        [3.45, 0.65, -3.165],
-        [3.63, 0.64, -3.18],
-        [3.65, 0.62, -3.228],
-      ],
-      0.012,
-      8
-    )
-    // drawers beside it
-    const heights = [0.12, 0.4, 0.62, 0.845]
-    for (let i = 0; i < 3; i++) {
-      g.rnd = i * 60
-      g.box(cherry, 3.715, heights[i], -3.245, 4.05, heights[i + 1] - 0.006, -3.226)
-      bow(g, 3.76, 4.0, heights[i + 1] - 0.05, -3.226)
-    }
-    // hob
-    g.soft(black, 3.24, 0.9, -3.68, 3.68, 0.908, -3.3, 0.003)
-    for (const [x, z, q] of [
-      [3.35, -3.58, 0.07],
-      [3.56, -3.58, 0.055],
-      [3.35, -3.4, 0.055],
-      [3.56, -3.4, 0.075],
-    ])
-      g.tube(enamel(0x3b3436), [x, 0.908, z], [x, 0.9086, z], q, q, 20)
-  })
-  f.item(4.1, N + 0.01, SIDE - 0.01, -1.72, 0.9, g => {
-    g.box(shade(front, 0.6), 4.18, 0, N + 0.02, SIDE - 0.02, 0.1, -1.72)
-    g.box(front, 4.125, 0.1, N + 0.02, SIDE - 0.02, 0.86, -1.73, F.ALL, 0.7)
-    g.soft(top, 4.09, 0.86, N + 0.005, SIDE - 0.002, 0.9, -1.71, 0.007)
-    g.at(4.125, 0, -2.45, -half, () => {
-      // doors below the sink, wide drawers towards the slope
+  f.shifted(BACKWARDS, () => {
+    f.item(3.16, N + 0.01, 4.1, -3.22, 0.9, g => {
+      g.box(shade(front, 0.6), 3.2, 0, N + 0.02, 4.1, 0.1, -3.3)
+      g.box(front, 3.17, 0.1, N + 0.02, 4.1, 0.86, -3.245, F.ALL, 0.7)
+      g.soft(top, 3.15, 0.86, N + 0.005, 4.1, 0.9, -3.21, 0.007)
+      // oven
+      g.box(steel, 3.2, 0.13, -3.245, 3.7, 0.84, -3.228)
+      g.box(black, 3.2, 0.79, -3.228, 3.7, 0.845, -3.222)
+      g.box(enamel(0x1c1b1e), 3.235, 0.18, -3.228, 3.665, 0.6, -3.223)
+      g.box(enamel(0x2a2224), 3.27, 0.72, -3.228, 3.42, 0.765, -3.2255)
+      for (let i = 0; i < 4; i++) g.box({ ...glow, r: 255, g: 40, b: 30 }, 3.29 + i * 0.03, 0.732, -3.2255, 3.308 + i * 0.03, 0.754, -3.2245)
+      for (const u of [3.5, 3.58, 3.65]) g.tube(steel, [u, 0.742, -3.228], [u, 0.742, -3.2], 0.017, 0.014, 12)
+      g.pipe(
+        steel,
+        [
+          [3.25, 0.62, -3.228],
+          [3.27, 0.64, -3.18],
+          [3.45, 0.65, -3.165],
+          [3.63, 0.64, -3.18],
+          [3.65, 0.62, -3.228],
+        ],
+        0.012,
+        8
+      )
+      // drawers beside it
+      const heights = [0.12, 0.4, 0.62, 0.845]
       for (let i = 0; i < 3; i++) {
+        g.rnd = i * 60
+        g.box(cherry, 3.715, heights[i], -3.245, 4.05, heights[i + 1] - 0.006, -3.226)
+        bow(g, 3.76, 4.0, heights[i + 1] - 0.05, -3.226)
+      }
+      // hob
+      g.soft(black, 3.24, 0.9, -3.68, 3.68, 0.908, -3.3, 0.003)
+      for (const [x, z, q] of [
+        [3.35, -3.58, 0.07],
+        [3.56, -3.58, 0.055],
+        [3.35, -3.4, 0.055],
+        [3.56, -3.4, 0.075],
+      ])
+        g.tube(enamel(0x3b3436), [x, 0.908, z], [x, 0.9086, z], q, q, 20)
+    })
+  })
+  f.item(4.1, THICK.z1 + 0.01, SIDE - 0.01, END, 0.9, g => {
+    g.box(shade(front, 0.6), 4.18, 0, THICK.z1 + 0.02, SIDE - 0.02, 0.1, END)
+    g.box(front, 4.125, 0.1, THICK.z1 + 0.02, SIDE - 0.02, 0.86, END - 0.01, F.ALL, 0.7)
+    g.soft(top, 4.09, 0.86, THICK.z1 + 0.005, SIDE - 0.002, 0.9, END + 0.01, 0.007)
+    g.at(4.125, 0, END - 0.73, -half, () => {
+      // doors below the sink, wide drawers towards the slope
+      for (let i = -1; i < 3; i++) {
         const u = -0.76 + i * 0.27
-        g.rnd = 40 + i * 50
+        g.rnd = 90 + i * 50
         g.box(front, u + 0.003, 0.12, 0, u + 0.267, 0.845, 0.018)
         g.tube(steel, [u + 0.24, 0.62, 0.03], [u + 0.24, 0.8, 0.03], 0.005)
       }
@@ -511,30 +520,32 @@ export function kitchen(f: Flat) {
       }
     })
     // sink of dark stone, tap with a high neck
-    g.soft(enamel(0x3a3b3e), 4.2, 0.9, -3.5, 4.56, 0.908, -2.8, 0.003)
-    g.box(enamel(0x16171a), 4.24, 0.9082, -3.12, 4.52, 0.9088, -2.86)
-    for (let i = 0; i < 9; i++) g.box(enamel(0x26272a), 4.24, 0.9082, -3.46 + i * 0.034, 4.5, 0.9105, -3.445 + i * 0.034)
-    g.tube(steel, [4.57, 0.9, -3.02], [4.57, 0.96, -3.02], 0.024, 0.02, 12)
-    g.pipe(
-      steel,
-      [
-        [4.57, 0.95, -3.02],
-        [4.57, 1.14, -3.02],
-        [4.55, 1.19, -3.02],
-        [4.5, 1.2, -3.02],
-        [4.45, 1.17, -3.02],
-        [4.44, 1.12, -3.02],
-      ],
-      0.011,
-      8
-    )
-    g.tube(steel, [4.57, 0.97, -3.02], [4.55, 1.0, -2.95], 0.006)
+    g.at(-0.02, 0, -0.3, 0, () => {
+      g.soft(enamel(0x3a3b3e), 4.2, 0.9, -3.5, 4.56, 0.908, -2.8, 0.003)
+      g.box(enamel(0x16171a), 4.24, 0.9082, -3.12, 4.52, 0.9088, -2.86)
+      for (let i = 0; i < 9; i++) g.box(enamel(0x26272a), 4.24, 0.9082, -3.46 + i * 0.034, 4.5, 0.9105, -3.445 + i * 0.034)
+      g.tube(steel, [4.57, 0.9, -3.02], [4.57, 0.96, -3.02], 0.024, 0.02, 12)
+      g.pipe(
+        steel,
+        [
+          [4.57, 0.95, -3.02],
+          [4.57, 1.14, -3.02],
+          [4.55, 1.19, -3.02],
+          [4.5, 1.2, -3.02],
+          [4.45, 1.17, -3.02],
+          [4.44, 1.12, -3.02],
+        ],
+        0.011,
+        8
+      )
+      g.tube(steel, [4.57, 0.97, -3.02], [4.55, 1.0, -2.95], 0.006)
+    })
     // washing-up, a dish, crumpled paper, a black case with two busts for necklaces
-    g.soft(enamel(0x4fa85a), 4.45, 0.9, -2.7, 4.53, 0.935, -2.63, 0.008)
+    g.soft(enamel(0x4fa85a), 4.45, 0.9, -4.0, 4.53, 0.935, -3.93, 0.008)
     g.lathe(
       glass,
       4.4,
-      -2.56,
+      -4.16,
       [
         [0.05, 0.9],
         [0.075, 0.95],
@@ -544,7 +555,7 @@ export function kitchen(f: Flat) {
     )
     const r = rng(6)
     for (let i = 0; i < 16; i++)
-      g.at(4.3 + r() * 0.22, 0.915 + r() * 0.03, -2.42 + r() * 0.24, r() * 6, () =>
+      g.at(4.3 + r() * 0.22, 0.915 + r() * 0.03, -2.98 + r() * 0.24, r() * 6, () =>
         g.poly(ivory, [
           [-0.05, 0, 0.03],
           [0.05, 0.012, 0.02],
@@ -552,15 +563,15 @@ export function kitchen(f: Flat) {
           [-0.03, 0.006, -0.03],
         ])
       )
-    g.soft(black, 4.26, 0.9, -2.1, 4.6, 1.09, -1.77, 0.01)
-    g.box(steel, 4.257, 0.98, -1.97, 4.26, 1.0, -1.9)
+    g.soft(black, 4.22, 0.9, END - 0.35, 4.56, 1.09, END - 0.02, 0.01)
+    g.box(steel, 4.217, 0.98, END - 0.22, 4.22, 1.0, END - 0.15)
     for (const [z, c] of [
-      [-2.02, 0xe5dcc8],
-      [-1.87, 0x2a2628],
+      [END - 0.27, 0xe5dcc8],
+      [END - 0.12, 0x2a2628],
     ])
       g.lathe(
         silk(c),
-        4.44,
+        4.4,
         z,
         [
           [0.045, 1.09],
@@ -575,9 +586,11 @@ export function kitchen(f: Flat) {
       )
   })
   // magazines and a frame stand at the end of the counter
-  f.item(4.2, -1.68, 4.62, -1.3, 0.62, g => {
-    books(g, 4.22, 4.6, 0.02, -1.66, -1.34, 0.56, 51, [0x8f979c, 0x3b3f45, 0xb8b3a6, 0x6d6258])
-    g.box(steel, 4.2, 0, -1.68, 4.62, 0.02, -1.32)
+  f.shifted(END + 1.69, () => {
+    f.item(4.2, -1.68, 4.62, -1.3, 0.62, g => {
+      books(g, 4.22, 4.6, 0.02, -1.66, -1.34, 0.56, 51, [0x8f979c, 0x3b3f45, 0xb8b3a6, 0x6d6258])
+      g.box(steel, 4.2, 0, -1.68, 4.62, 0.02, -1.32)
+    })
   })
   // window, its board and the shelves of glass
   const [z0, low, z1] = windows.kitchen,
@@ -617,130 +630,132 @@ export function kitchen(f: Flat) {
       12
     )
   })
-  on(f, SIDE, 1.05, -2.58, -half, g => switches(g, 2, plain(0xe6dcb8)))
-  // wall units, the open one towards the corner; a dried bunch and a book on top
-  f.item(
-    3.2,
-    N + 0.005,
-    4.3,
-    -3.46,
-    1.86,
-    g => {
-      g.box(cherry, 3.2, 1.5, N + 0.005, 3.84, 1.84, -3.485)
-      g.rnd = 60
-      g.box(wood(0x9a5638), 3.205, 1.505, -3.485, 3.835, 1.835, -3.466)
-      bow(g, 3.4, 3.7, 1.535, -3.466)
-      for (const y of [1.5, 1.665, 1.82]) g.box(cherry, 3.84, y, N + 0.005, 4.3, y + 0.02, -3.49)
-      g.box(cherry, 4.28, 1.52, N + 0.005, 4.3, 1.82, -3.49)
-      g.box(shade(cherry, 0.5), 3.84, 1.501, N + 0.006, 4.299, 1.839, N + 0.015)
-      g.box(ivory, 3.9, 1.52, -3.7, 4.08, 1.54, -3.54)
-      g.lathe(
-        steel,
-        4.18,
-        -3.6,
-        [
-          [0.035, 1.685],
-          [0.04, 1.76],
-          [0.036, 1.76],
-        ],
-        12
-      )
-      g.lathe(
-        chalk,
-        3.34,
-        -3.61,
-        [
-          [0.04, 1.84],
-          [0.05, 1.93],
-          [0.045, 1.95],
-        ],
-        14
-      )
-      for (let i = 0; i < 40; i++) {
-        const t = i * 2.4,
-          q = 0.075 * Math.sqrt((i + 1) / 40)
-        ball(g, plain([0xb9a04a, 0x7d7a3a, 0xd0b866][i % 3]), 3.34 + Math.cos(t) * q, 2.03 + 0.05 * Math.cos(i * 1.7), -3.61 + Math.sin(t) * q, 0.017)
-      }
-      g.box(wenge, 3.45, 1.84, -3.72, 3.5, 2.12, -3.56)
-      for (let i = 0; i < 4; i++)
+  on(f, SIDE, 1.15, -2.58, -half, g => switches(g, 2, plain(0xe6dcb8)))
+  f.shifted(BACKWARDS, () => {
+    // wall units, the open one towards the corner; a dried bunch and a book on top
+    f.item(
+      3.2,
+      N + 0.005,
+      4.3,
+      -3.46,
+      1.86,
+      g => {
+        g.box(cherry, 3.2, 1.5, N + 0.005, 3.84, 1.84, -3.485)
+        g.rnd = 60
+        g.box(wood(0x9a5638), 3.205, 1.505, -3.485, 3.835, 1.835, -3.466)
+        bow(g, 3.4, 3.7, 1.535, -3.466)
+        for (const y of [1.5, 1.665, 1.82]) g.box(cherry, 3.84, y, N + 0.005, 4.3, y + 0.02, -3.49)
+        g.box(cherry, 4.28, 1.52, N + 0.005, 4.3, 1.82, -3.49)
+        g.box(shade(cherry, 0.5), 3.84, 1.501, N + 0.006, 4.299, 1.839, N + 0.015)
+        g.box(ivory, 3.9, 1.52, -3.7, 4.08, 1.54, -3.54)
         g.lathe(
-          shade(mocha, 0.8),
-          4.06,
-          -3.62,
-          [
-            [0.12, 1.84 + i * 0.022],
-            [0.13, 1.851 + i * 0.022],
-            [0.12, 1.862 + i * 0.022],
-          ],
-          16
-        )
-      g.tube(steel, [3.86, 1.44, -3.72], [4.28, 1.44, -3.72], 0.006)
-    },
-    1.5
-  )
-  on(f, 4.0, 1.12, N, 0, g => {
-    // splashback of old boards with a ladle rack, and the hooks beside it
-    for (let i = 0; i < 5; i++) g.box(shade(wood(0x7b6353), 0.75 + ((i * 0.37) % 0.4)), -0.16, -0.2 + i * 0.115, 0, 0.2, -0.088 + i * 0.115, 0.012)
-    for (let i = 0; i < 6; i++) {
-      ball(g, plain([0xd8452f, 0xe2a42a, 0x6f9a3a][i % 3]), -0.11 + i * 0.022, -0.14 + 0.012 * (i % 3), 0.012, 0.014)
-      g.tube(steel, [0.03 + i * 0.027, -0.17, 0.016], [0.03 + i * 0.027, 0.0, 0.016], 0.003)
-      dab(g, steel, 0.03 + i * 0.027, 0.012, 0.009, 0.016, 0, 0.018)
-    }
-    for (let i = 0; i < 4; i++) g.tube(steel, [-0.02, 0.14 + i * 0.05, 0.09], [0.16, 0.14 + i * 0.05, 0.09], 0.003)
-    for (const u of [-0.02, 0.16]) g.tube(steel, [u, 0.12, 0.012], [u, 0.3, 0.09], 0.003)
-    g.box(ivory, 0, 0.14, 0.03, 0.14, 0.19, 0.08)
-    g.box(ivory, -0.42, 0.02, 0, -0.2, 0.045, 0.02)
-    for (const u of [-0.39, -0.31, -0.24]) {
-      g.pipe(
-        ivory,
-        [
-          [u, 0.03, 0.02],
-          [u, 0.0, 0.05],
-          [u, 0.03, 0.065],
-        ],
-        0.006
-      )
-      g.tube(steel, [u, 0.05, 0.025], [u, 0.12, 0.025], 0.008)
-    }
-  })
-  // aprons on the end of the pier
-  f.trim(3.14, 1.3, -3.7, g =>
-    g.at(3.13, 1.62, N + 0.02, 0.35, () => {
-      for (const [z, c, k] of [
-        [0.02, 0x9a8b78, 1],
-        [0.055, 0xc7b89c, 0.86],
-      ] as const) {
-        const n = 13,
-          m = 16,
-          P: Vec3[] = [],
-          of = petals(c, [0x4b4038, 0xe5dbc3, 0x7d6a55], 2)
-        for (let j = 0; j < m; j++)
-          for (let i = 0; i < n; i++) {
-            const v = 1 - j / (m - 1),
-              w = 0.035 + 0.085 * Math.min(1, v * 2.4)
-            P.push([(i / (n - 1) - 0.5) * 2 * w * k, -v * 0.86 * k, z + 0.02 * Math.sin((i / (n - 1)) * 11 + v * 3) * Math.min(1, v * 3)])
-          }
-        g.sheet(n, m, P, of)
-        g.sheet(
-          n,
-          m,
-          P.map((_, q) => {
-            const p = P[Math.floor(q / n) * n + n - 1 - (q % n)]
-            return [p[0], p[1], p[2] - 0.003] as Vec3
-          }),
-          of
-        )
-      }
-      for (const u of [-0.03, 0.03])
-        g.pipe(
           steel,
+          4.18,
+          -3.6,
           [
-            [u, 0.03, 0],
-            [u, 0.01, 0.05],
-            [u, 0.03, 0.07],
+            [0.035, 1.685],
+            [0.04, 1.76],
+            [0.036, 1.76],
+          ],
+          12
+        )
+        g.lathe(
+          chalk,
+          3.34,
+          -3.61,
+          [
+            [0.04, 1.84],
+            [0.05, 1.93],
+            [0.045, 1.95],
+          ],
+          14
+        )
+        for (let i = 0; i < 40; i++) {
+          const t = i * 2.4,
+            q = 0.075 * Math.sqrt((i + 1) / 40)
+          ball(g, plain([0xb9a04a, 0x7d7a3a, 0xd0b866][i % 3]), 3.34 + Math.cos(t) * q, 2.03 + 0.05 * Math.cos(i * 1.7), -3.61 + Math.sin(t) * q, 0.017)
+        }
+        g.box(wenge, 3.45, 1.84, -3.72, 3.5, 2.12, -3.56)
+        for (let i = 0; i < 4; i++)
+          g.lathe(
+            shade(mocha, 0.8),
+            4.06,
+            -3.62,
+            [
+              [0.12, 1.84 + i * 0.022],
+              [0.13, 1.851 + i * 0.022],
+              [0.12, 1.862 + i * 0.022],
+            ],
+            16
+          )
+        g.tube(steel, [3.86, 1.44, -3.72], [4.28, 1.44, -3.72], 0.006)
+      },
+      1.5
+    )
+    on(f, 4.0, 1.12, N, 0, g => {
+      // splashback of old boards with a ladle rack, and the hooks beside it
+      for (let i = 0; i < 5; i++) g.box(shade(wood(0x7b6353), 0.75 + ((i * 0.37) % 0.4)), -0.16, -0.2 + i * 0.115, 0, 0.2, -0.088 + i * 0.115, 0.012)
+      for (let i = 0; i < 6; i++) {
+        ball(g, plain([0xd8452f, 0xe2a42a, 0x6f9a3a][i % 3]), -0.11 + i * 0.022, -0.14 + 0.012 * (i % 3), 0.012, 0.014)
+        g.tube(steel, [0.03 + i * 0.027, -0.17, 0.016], [0.03 + i * 0.027, 0.0, 0.016], 0.003)
+        dab(g, steel, 0.03 + i * 0.027, 0.012, 0.009, 0.016, 0, 0.018)
+      }
+      for (let i = 0; i < 4; i++) g.tube(steel, [-0.02, 0.14 + i * 0.05, 0.09], [0.16, 0.14 + i * 0.05, 0.09], 0.003)
+      for (const u of [-0.02, 0.16]) g.tube(steel, [u, 0.12, 0.012], [u, 0.3, 0.09], 0.003)
+      g.box(ivory, 0, 0.14, 0.03, 0.14, 0.19, 0.08)
+      g.box(ivory, -0.42, 0.02, 0, -0.2, 0.045, 0.02)
+      for (const u of [-0.39, -0.31, -0.24]) {
+        g.pipe(
+          ivory,
+          [
+            [u, 0.03, 0.02],
+            [u, 0.0, 0.05],
+            [u, 0.03, 0.065],
           ],
           0.006
         )
+        g.tube(steel, [u, 0.05, 0.025], [u, 0.12, 0.025], 0.008)
+      }
     })
-  )
+    // aprons on the end of the pier
+    f.trim(3.14, 1.3, -3.7, g =>
+      g.at(3.13, 1.62, N + 0.02, 0.35, () => {
+        for (const [z, c, k] of [
+          [0.02, 0x9a8b78, 1],
+          [0.055, 0xc7b89c, 0.86],
+        ] as const) {
+          const n = 13,
+            m = 16,
+            P: Vec3[] = [],
+            of = petals(c, [0x4b4038, 0xe5dbc3, 0x7d6a55], 2)
+          for (let j = 0; j < m; j++)
+            for (let i = 0; i < n; i++) {
+              const v = 1 - j / (m - 1),
+                w = 0.035 + 0.085 * Math.min(1, v * 2.4)
+              P.push([(i / (n - 1) - 0.5) * 2 * w * k, -v * 0.86 * k, z + 0.02 * Math.sin((i / (n - 1)) * 11 + v * 3) * Math.min(1, v * 3)])
+            }
+          g.sheet(n, m, P, of)
+          g.sheet(
+            n,
+            m,
+            P.map((_, q) => {
+              const p = P[Math.floor(q / n) * n + n - 1 - (q % n)]
+              return [p[0], p[1], p[2] - 0.003] as Vec3
+            }),
+            of
+          )
+        }
+        for (const u of [-0.03, 0.03])
+          g.pipe(
+            steel,
+            [
+              [u, 0.03, 0],
+              [u, 0.01, 0.05],
+              [u, 0.03, 0.07],
+            ],
+            0.006
+          )
+      })
+    )
+  })
 }

@@ -1,4 +1,5 @@
-import { BATH, HEIGHT, REAR, SPINE, THICK, windows } from './plan'
+import { CORE } from '../plan'
+import { BATH, HEIGHT, REAR, SPINE, windows } from './plan'
 import {
   F, LIT, beech, black, bottle, cable, chalk, curtain, dab, enamel, face, glass, graphite, half, laminate, heap, hung, jar, metal, oakTone, papers, picture, pine, plain, planks, plate, pot, ribs, rod, rng, bookcase, rack, shade, shell, shrub, sill, silk, socket, stand, steel, stoneware, stroke, tap, thin, tiled, tin, upturned, white, wood,
   type Flat, type Geo, type Paint, type Vec3,
@@ -9,7 +10,7 @@ import { JOINT, TIMBER } from './entry'
 
 const WEST = BATH + 0.06,
   EAST = SPINE.x0,
-  STREET = THICK.z - THICK.t / 2
+  STREET = CORE.z0
 const front = laminate(0xda9c5e),
   tile = stoneware(0xeddcc0),
   joint = plain(0x9a8468),
@@ -430,7 +431,7 @@ function corner(f: Flat) {
   })
   // rubber band and bar for exercises in the doorway to the front room
   const y = 2.0,
-    z = THICK.z + 0.1
+    z = CORE.z1 - 0.05
   f.trim(-1.8, 2, z, g => {
     g.tube(black, [-2.535, y, z], [-1.785, y, z], 0.014, 0.014, 14)
     for (const x of [-2.53, -1.79]) g.tube(black, [x - 0.012, y, z], [x + 0.012, y, z], 0.028, 0.028, 18)

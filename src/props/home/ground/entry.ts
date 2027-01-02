@@ -1,4 +1,5 @@
-import { CLOSET, CROSS, ENTRANCE, HEIGHT, REAR, SIDE, TELLY, windows } from './plan'
+import { HOUSE } from '../plan'
+import { CLOSET, ENTRANCE, HEIGHT, LIGHT, REAR, SIDE, TELLY, windows } from './plan'
 import {
   MAT, beech, black, bottle, brown, cable, chalk, coat, diamonds, enamel, face, glow, half, heap, hung, ivory, metal, paint, pine, plain, planks, plate, ribs, shade, shell, sill, silk, stand, steel, stoneware, tap, thin, tiled, tub, carton, white, wood,
   type Flat, type Geo, type Vec3,
@@ -7,7 +8,7 @@ import {
 // Behind the brown door: coats, boxes and things on their way to the cellar. The lavatory lies beyond the rear wall.
 
 const WEST = TELLY + 0.06,
-  STREET = CROSS - 0.06,
+  STREET = LIGHT,
   BACK = CLOSET + 0.05
 const plaid = (i: number, j: number) => {
   const [a, b] = [i % 6, j % 4]
@@ -52,7 +53,7 @@ export function vestibule(f: Flat) {
   const [far, near, high] = ENTRANCE
   f.item(4.08, far - 0.03, SIDE + 0.02, far + 0.04, high - 0.07, g => g.at(SIDE + 0.01, 0, far + 0.075, Math.PI + 0.06, () => entrance(g, near - far - 0.13, high - 0.07)))
   f.trim(SIDE, 0, (far + near) / 2, g => {
-    g.box(brown, SIDE, -0.004, far, SIDE + 0.35, 0.012, near)
+    g.box(brown, SIDE, -0.004, far, HOUSE.side, 0.012, near)
   })
   // matchboard as high as a chest beside the door, the meter behind its little window
   face(f, (WEST + SIDE) / 2, STREET, Math.PI, g => {
@@ -179,7 +180,7 @@ export function vestibule(f: Flat) {
   face(f, SIDE, mid, -half, g => {
     const w = (e - a) / 2
     sill(g, -w, w, low + 0.012, 0.1, wood(0xb0603a))
-    g.box(brown, -w, low + 0.02, -0.056, -w + 0.02, head, -0.05)
+    g.box(brown, -w, low + 0.02, -0.256, -w + 0.02, head, -0.25)
     g.at(-0.02, low + 0.012, 0.02, 0, () => {
       heap(g, 0x9a5432, 0.3, 0.13, 0.15, 5)
       g.at(0.03, 0.06, 0.01, 0.5, () => heap(g, 0x3c4636, 0.2, 0.09, 0.12, 2))

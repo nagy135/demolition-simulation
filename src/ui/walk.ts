@@ -7,7 +7,7 @@ import { ENTRANCE, FRONT, REAR, SIDE } from '../props/home/ground/plan'
 import { secondFloor } from '../props/home/upstairs'
 import { STORE, headroom, storeDoor } from '../props/home/upstairs/plan'
 import { GATE } from '../props/home/front'
-import { ANNEX, CAGE, COURT, ENTRY, FAN, FIRST, GARAGE, GARAGE_STEPS, HALL, LANDING, LAWN, NICHE, OLD, PAD, PATIO, PLANTER, SKEW, STEPS, TERRACE, TOP, WORKSHOP, fan, garageSteps, old, right, stairs } from '../props/home/plan'
+import { ANNEX, CAGE, COURT, ENTRY, FAN, FIRST, GARAGE, GARAGE_STEPS, HALL, HOUSE, LANDING, LAWN, NICHE, OLD, PAD, PATIO, PLANTER, SKEW, STEPS, TERRACE, TOP, WORKSHOP, fan, garageSteps, old, right, stairs } from '../props/home/plan'
 
 const ramp = (z: number, from: number, to: number, low: number, high: number) => low + (high - low) * clamp((z - from) / (to - from), 0, 1)
 
@@ -88,7 +88,7 @@ function shed(x: number, z: number) {
 export function floor(x: number, z: number, from = 0) {
   const inside = shed(x, z)
   if (inside !== undefined) return inside
-  if (x > -5.3 && x < 5.3 && z >= -11.61 && z < 0) return from > HALFWAY ? attic(x, z) : from > ENTRY - 0.5 && from < (ENTRY + LEVEL) / 2 ? groundRooms(x, z) : apartment(x, z)
+  if (Math.abs(x) < HOUSE.side && z >= -11.61 && z < HOUSE.front) return from > HALFWAY ? attic(x, z) : from > ENTRY - 0.5 && from < (ENTRY + LEVEL) / 2 ? groundRooms(x, z) : apartment(x, z)
   if (z >= 9.7 && z <= 16.3 && Math.abs(x) < 15) return 0
   if (z >= 8.95 && z < 9.7 && x > -10 && x < 8.1) return 0
   if (z >= 3 && z < 8.95) {
@@ -97,10 +97,10 @@ export function floor(x: number, z: number, from = 0) {
     if (x > GATE.in0 + 0.27 && x < GATE.in1 - 0.27) return ramp(z, 6, 3, 0.06, TERRACE)
   }
   // Front path, passage beside the garage, and the two flights on the right.
-  if (z >= 0.25 && z <= 1.23 && x > -6.2 && x < 6.1) return TERRACE
-  if (z < 0.25 && z > HALL.front - 0.2 && x > -6.47 && x < -5.58) return ramp(z, -1.3, -2.2, TERRACE, NICHE)
+  if (z >= HOUSE.front + 0.25 && z <= 1.23 && x > -6.2 && x < 6.1) return TERRACE
+  if (z < HOUSE.front + 0.25 && z > HALL.front - 0.2 && x > -6.47 && x < -HOUSE.side - 0.28) return ramp(z, -1.3, -2.2, TERRACE, NICHE)
   // The hall: the mosaic ahead, open steps to the patio on its left, the workshop behind the door on the other side.
-  if (z <= HALL.front - 0.2 && z > HALL.back + 0.25 && x > HALL.left + 0.22 && x < -5.58) return NICHE
+  if (z <= HALL.front - 0.2 && z > HALL.back + 0.25 && x > HALL.left + 0.22 && x < -HOUSE.side - 0.28) return NICHE
   if (x > GARAGE.x0 && x < GARAGE.x1 && z > HALL.front - 0.2 && z < GARAGE.z1) return pottery(x, z)
   if (z >= -0.2 && z < 3 && x > 5.98 && x < 7.38) return TERRACE
   if (z < -0.2 && z > -10.6 && x < right(z) - 0.23) {
@@ -111,7 +111,7 @@ export function floor(x: number, z: number, from = 0) {
   // Turn left on the landing, then up either side of the court planter.
   if (z <= -10.6 && z > -11.42 && x > 5.77 && x < right(z) - 0.23) return ramp(x, 7.46, 6.2, LANDING, COURT)
   if (z <= -11.38 && z > -13.42 && x > ANNEX - 0.65 && x < 6.08) {
-    if (z > -11.61 && x < 5.57) return null
+    if (z > -11.61 && x < HOUSE.side + 0.27) return null
     if (z < -12.02 && x > PLANTER.x0 - 0.23 && x < PLANTER.x1 + 0.23) return null
     return ramp(z, -12.36, -13.42, COURT, LAWN)
   }

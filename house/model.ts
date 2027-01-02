@@ -5,6 +5,7 @@ import { Geo } from '../src/props/geo'
 import { Forest } from '../src/props/nature'
 import { BIRDS, PARTS, PLOT, bed, buildPart, parrot } from '../src/props/home'
 import { DOORS } from '../src/props/home/front'
+import { CELLAR, HOUSE } from '../src/props/home/plan'
 import { Plot } from '../src/props/home/kit'
 import { around } from '../src/props/hillside'
 import { untouched } from '../src/scenes/hillside'
@@ -95,8 +96,8 @@ export const birds = () => BIRDS.map(b => {
 /** The hill as a block, sawn off at x: corners, what the side faces, how deep below the surface (1 = at it). */
 export function block(X: number) {
   const x1 = Math.min(X, PLOT.x1 - 0.05), x0 = PLOT.x0 - 0.31, z0 = PLOT.z1 + 0.31, z1 = PLOT.z0 - 0.31, base = -1.7, pos: number[] = [], nor: number[] = [], top: number[] = [], idx: number[] = []
-  // no earth where the house has its cellar
-  const height = (x: number, z: number) => (Math.abs(x) < 5.32 && z < 0 && z > -9.02 ? -0.05 : bed(x, z) - 0.03)
+  // only what lies below the cellar where the house stands
+  const height = (x: number, z: number) => (Math.abs(x) < HOUSE.side + 0.02 && z < HOUSE.front && z > HOUSE.rear - 0.02 ? CELLAR - 0.19 : bed(x, z) - 0.03)
   const face = (n: number, at: (t: number) => [number, number], normal: Vec3) => {
     const from = pos.length / 3
     for (let i = 0; i <= n; i++) { const [x, z] = at(i / n), y = height(x, z); for (const [v, t] of [[y, 1], [Math.max(base, y - 0.6), 0], [base, 0]]) { pos.push(x, v, z); nor.push(...normal); top.push(t) } }

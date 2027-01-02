@@ -2,7 +2,7 @@ import { X, Y, Z, type Mason, type Rect } from '../../../build/mason'
 import { type Vec3 } from '../../../contracts'
 import { F, MAT, paint } from '../../geo'
 import { ATTIC, Flat, HEIGHT, flooring, LEVEL, stair, chalk, glow, half, ivory, oak, plain, steel, stoneware, walnut, wenge, wood } from './kit'
-import { ANNEX } from '../plan'
+import { ANNEX, CORE, SHAFT } from '../plan'
 import { BAY, DECK } from '../upstairs/plan'
 import { entrance } from './entrance'
 import { kitchen, bathroom } from './kitchen'
@@ -15,8 +15,13 @@ const white: Vec3 = [0.99, 0.975, 0.945],
   grey: Vec3 = [0.9, 0.895, 0.885]
 // x or z along the length of the wall, then the limits of each opening in the same coordinates, and how far up it reaches.
 type Wall = [axis: 'x' | 'z', at: number, start: number, end: number, holes: Rect[], front?: Vec3, back?: Vec3, low?: number, high?: number]
-/** The wall behind the fireplace. It stands nearer to the kitchen than the one of the bedroom, where the washing machine needs its place. */
-export const HEARTH = -4.5
+/** Front of the chimney behind the fireplace. It stands nearer to the kitchen than the wall of the bedroom, where the washing machine needs its place. */
+export const HEARTH = SHAFT[3]
+/** The beam over the opening between dining room and lounge carries what the wall below it carries on the ground floor: x of its
+ *  end at the chimney, z of its back and front, height of its underside. */
+export const BEAM = { x: SHAFT[2], z0: HEARTH - 0.5, z1: HEARTH + 0.06, low: 2.54 }
+/** The wall below its other end, between lounge and utility room. */
+export const CROSS = CORE.z1 - 0.065
 const EDGE = -4.308 // where the boards of the lounge meet the tiles
 /** Under the upper end of the stairs the kitchen reaches this far, below a ceiling of its own. */
 export const niche = { x: -0.95, high: 2.44 }
@@ -25,8 +30,8 @@ export const PASS = -2.63
 const door = (a: number, b: number): Rect => [a, 0, b, 2.14]
 const walls: Wall[] = [
   ['x', -4, -4.95, -0.96, [door(-3.92, -3)], mint, sand],
-  ['x', HEARTH, -0.72, 2.34, [[0.95, 0, 2.34, 2.54]]],
-  ['x', -4, 2.34, 4.95, []],
+  ['z', -0.78, -3.94, -0.35, [door(-1.91, -0.96)], mint, sand],
+  ['x', CROSS, 2.34, 4.95, [[2.34, BEAM.low, 4.95, 9]]],
   ['z', -0.78, HEARTH - 0.06, -4, []],
   // between kitchen and bath the wall steps back around the door. What juts out beside it holds the washing machine in a recess
   ['z', -3.1, -8.65, -6.21, [], sand, white],
@@ -38,7 +43,7 @@ const walls: Wall[] = [
   ['x', -7.55, -1.62, niche.x - 0.06, [], sage, white, niche.high],
   ['z', -1.56, -8.65, -7.61, [], white, white, niche.high],
   ['z', niche.x, -8.65, -7.61, [], white, white, 0, niche.high - 0.02],
-  ['z', 2.99, -8.65, -4.06, [door(-6.3, -5.39), [-7.04, 0.06, -6.47, 2.62]]],
+  ['z', 2.99, -8.65, CROSS - 0.06, [door(-6.3, -5.39), [-7.04, 0.06, -6.47, 2.62], [BEAM.z0, BEAM.low, BEAM.z1, 9]]],
   ['x', -7.46, 3.05, 4.95, []],
 ]
 function partitions(f: Flat) {
@@ -84,7 +89,7 @@ function partitions(f: Flat) {
   // Switch plates at hand height, inside the door casings.
   for (const [x, z, yaw, y = 1.036] of [
     [-2.835, -3.93, 0],
-    [-0.5, HEARTH - 0.46, half, 1.24],
+    [-0.5, SHAFT[1] - 0.27, half, 1.24],
     [-3.035, -6.461, half],
     [2.922, -6.384, -half],
   ]) {
@@ -95,19 +100,16 @@ function partitions(f: Flat) {
       })
     )
   }
-  // The concrete spine separates the street rooms. Above the dining room the stair cuts through its old line.
-  f.block(-0.96, -3.99, -0.72, -1.91)
-  f.block(-0.96, -0.96, -0.72, -0.35)
   for (const [x, z, yaw, w] of [
     [-3.46, -4, 0, 0.92],
     [PASS, -5.72, half, 0.82],
-    [-0.84, -1.435, half, 0.95],
+    [-0.78, -1.435, half, 0.95],
     [2.99, -5.845, half, 0.91],
     [2.43, -8.95, 0, 0.94],
   ]) {
     f.trim(x, 1, z, g =>
       g.at(x, 0, z, yaw, () => {
-        const d = x === -0.84 ? 0.14 : z < -8 ? 0.06 : 0.08
+        const d = z < -8 ? 0.06 : 0.08
         for (const u of [-w / 2, w / 2]) g.box(wenge, u - 0.036, 0, -d, u + 0.036, 2.16, d)
         g.box(wenge, -w / 2 - 0.037, 2.065, -d - 0.001, w / 2 + 0.037, 2.162, d + 0.001)
         if (z > -8) g.box(steel, -w / 2, 0, -0.02, w / 2, 0.004, 0.02)
@@ -129,12 +131,13 @@ function finishes(f: Flat) {
       area(-4.95, -0.84, -4, -0.35, -0.005, 1.24, 0.154, true, 0xd8cdbd),
       area(-0.84, 4.95, -4, -0.35, -0.005, 1.24, 0.154, true, 0x996c50),
       area(-0.84, 2.48, EDGE, -4, -0.005, 1.24, 0.154, true, 0x996c50),
+      area(2.48, 4.95, CROSS, -4, -0.005, 1.24, 0.154, true, 0x996c50),
       area(-4.95, -3.1, -8.65, -4, -0.005, 0.33, 0.33, false, 0xf3ddbd),
       area(-3.1, PASS, -6.27, -5.16, -0.005, 0.33, 0.33, false, 0xf3ddbd),
       area(-3.1, 4.95, -8.65, -6.27, -0.005, 0.62, 0.62, false, 0xf0f0eb),
       area(PASS, 4.95, -6.27, -5.16, -0.005, 0.62, 0.62, false, 0xf0f0eb),
-      area(-3.1, 4.95, -5.16, EDGE, -0.005, 0.62, 0.62, false, 0xf0f0eb),
-      area(2.48, 4.95, EDGE, -4, -0.005, 0.62, 0.62, false, 0xf0f0eb),
+      area(-3.1, 2.48, -5.16, EDGE, -0.005, 0.62, 0.62, false, 0xf0f0eb),
+      area(2.48, 4.95, -5.16, CROSS, -0.005, 0.62, 0.62, false, 0xf0f0eb),
       area(ANNEX + 0.25, 5.05, -11.05, -8.65, -0.005, 0.62, 0.62, false, 0xf0f0eb),
     ],
     (x, z) => Math.min(4.95 - Math.abs(x), -0.35 - z, z + 11.05)

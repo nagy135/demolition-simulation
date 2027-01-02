@@ -1,4 +1,5 @@
-import { FRONT, HEIGHT, PIER, SIDE, THICK, windows } from './plan'
+import { CORE } from '../plan'
+import { FRONT, HEIGHT, PIER, SIDE, windows } from './plan'
 import {
   ball, beech, black, blade, cable, chalk, chandelier, curtain, dab, enamel, face, frosted, half, heap, jar, metal, monitor, pad, papers, picture, pile, plain, plate, pot, rng, ribs, rod, shade, shrub, silk, sill, socket, stand, steel, stroke, thin, wood,
   type Flat, type Geo, type Vec3,
@@ -8,7 +9,7 @@ import {
 
 const WEST = -SIDE,
   EAST = PIER.x0,
-  REAR = THICK.z + THICK.t / 2
+  REAR = CORE.z1
 const yellow = enamel(0xf0cf6c),
   sage = silk(0xa3bdb2),
   canvas = silk(0xd9c8ad),
