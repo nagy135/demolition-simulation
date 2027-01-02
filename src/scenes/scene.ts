@@ -19,8 +19,12 @@ export interface Pattern {
   blurb: string
   /** its own shots of the led camera */
   film?: [number, string][]
+  /** views of the building that are somewhere else with this pattern */
+  views?: Record<string, Camera>
   /** it takes down more than the building: what else belongs to it is missing in the surroundings */
   razes?: boolean
+  /** something comes from across the street: nothing stands in its way there */
+  lane?: boolean
   /** what is heard before it hits */
   engine?(): Engine
 }
@@ -52,4 +56,5 @@ export interface Demolition {
   solver(model: Model): SolverOptions
 }
 
-export const razes = (scene: Demolition, pattern?: string) => !!scene.patterns?.find(p => p.id === pattern)?.razes
+/** How the surroundings differ for this pattern. */
+export const site = (scene: Demolition, pattern?: string) => { const p = scene.patterns?.find(p => p.id === pattern); return { razed: !!p?.razes, lane: !!p?.lane } }

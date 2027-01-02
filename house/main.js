@@ -30,7 +30,7 @@ const STOREYS = {
 };
 const VIEWS = {
   overview: [[0.2, 6.4, -13], 34, 30, 92, 32, 1.0],
-  street: [[-1.4, 5.3, .8], 28, -6, 27, 46, 1.26],
+  street: [[-1.4, 5.3, .8], 28, -6, 25, 49, 1.26],
   steps: [[6.3, 3.4, -.9], 40, 50, 25, 38, 1.13],
   workshop: [[-8.75, 2.3, 2.6], 166.7, 14, 4.6, 62, 0, 'walk'],
   garage: [[-8.72, 1.45, 5.2], -7.5, 2.7, 4.5, 62, 0, 'walk'],
@@ -123,8 +123,9 @@ function start(engine, open) {
       // a narrow screen gets a wider lens: further back stand trees
       const asp = innerWidth / innerHeight;
       if (asp < 0.95) { const T = new THREE.Vector3(-0.6, 5.2, 0.8), d = 25; return { T, a: 20 * Math.PI / 180, e: Math.asin((3 - T.y) / d), d, fov: Math.min(76, 2 * Math.atan(0.345 / asp) * 180 / Math.PI) }; }
-      const distance = dist * Math.max(1, need * innerHeight / innerWidth);
-      el = Math.asin((3 - t[1]) / distance) * 180 / Math.PI;
+      fov = 2 * Math.atan(Math.tan(fov * Math.PI / 360) * Math.max(1, need / asp)) * 180 / Math.PI;
+      need = 0;
+      el = Math.asin((3 - t[1]) / dist) * 180 / Math.PI;
     }
     const a = az * Math.PI / 180, e = el * Math.PI / 180, asp = innerWidth / innerHeight, T = new THREE.Vector3(...t);
     if (t === VIEWS.cut[0] || t === VIEWS.cutTall[0]) { // the whole section beside the panel, on an upright screen below it

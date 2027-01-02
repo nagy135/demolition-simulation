@@ -17,6 +17,8 @@ export interface Kind {
   bark: number
   droop?: number
   conifer?: boolean
+  /** ends in a thin tip */
+  spire?: boolean
   /** needles in long tufts */
   needles?: boolean
   /** winter: twigs where the leaves would be */
@@ -30,6 +32,10 @@ export const KINDS: Record<string, Kind> = {
   birch: { height: 12, trunk: 0.12, bare: 0.2, wide: 2.5, top: 0.35, rise: 0.8, limbs: 18, leaf: 0.2, leaves: 4600, colour: 0xdcdcb8, bark: 0xd6d2c6, droop: 0.7 },
   poplar: { height: 17, trunk: 0.22, bare: 0.1, wide: 1.9, top: 0.35, rise: 1.25, limbs: 24, leaf: 0.2, leaves: 4800, colour: 0xbccaa8, bark: 0xe4dccf },
   spruce: { height: 14, trunk: 0.17, bare: 0.07, wide: 2.7, top: 0, rise: -0.12, limbs: 60, leaf: 0.26, leaves: 4200, colour: 0x8a9c8c, bark: 0xcdb8a0, conifer: true },
+  /** an old spruce among others: a bare foot, dull thin branches that hang */
+  gaunt: { height: 15.5, trunk: 0.21, bare: 0.16, wide: 2.9, top: 0, rise: -0.3, limbs: 88, leaf: 0.23, leaves: 15000, colour: 0x727c7c, bark: 0xa89a8c, conifer: true, spire: true },
+  /** bare in winter, open, with lichen on its limbs */
+  lichen: { height: 7.6, trunk: 0.17, bare: 0.28, wide: 4.2, top: 0.5, rise: 0.62, limbs: 12, leaf: 0.44, leaves: 2600, colour: 0xa89c94, bark: 0xc8c090, winter: true },
   shrub: { height: 2.1, trunk: 0.035, bare: 0.02, wide: 1.25, top: 0.55, rise: 0.75, limbs: 12, leaf: 0.11, leaves: 1100, colour: 0xc8cfae, bark: 0xdcd0bf },
   pine: { height: 7.6, trunk: 0.14, bare: 0.1, wide: 2.5, top: 0.42, rise: 0.5, limbs: 26, leaf: 0.15, leaves: 22000, colour: 0x9698cc, bark: 0xe0b896, needles: true },
   winter: { height: 11, trunk: 0.16, bare: 0.2, wide: 3.5, top: 0.45, rise: 0.8, limbs: 17, leaf: 0.62, leaves: 5200, colour: 0xc8c0c2, bark: 0xc0b8b2, winter: true },
@@ -115,15 +121,15 @@ export function tree(kind: Kind, seed: number, detail: number): Geo {
     g.sheet(m + 1, rows + 1, P, () => core, (_, j) => 0.45 + 0.45 * (j / rows), (i, j) => 0.86 + 0.2 * noise(i, j, seed2))
   }
   // leaves
-  const n = Math.round(kind.leaves / (kind.winter ? [0.7, 1.3, 2.6, 9, 34] : kind.conifer ? [0.45, 1.2, 8, 60, 100] : [0.45, 2.2, 13, 125, 180])[detail])
-  const size = kind.leaf * (kind.winter ? [0.9, 1.3, 1.6, 2.4, 3] : kind.conifer ? [0.72, 1.15, 2.6, 6, 7.5] : [0.72, 1.4, 3, 7, 8.5])[detail]
+  const n = Math.round(kind.leaves / (kind.winter ? [0.7, 1.3, 2.6, 9, 34] : kind.conifer ? [0.45, 1.2, kind.spire ? 4 : 8, kind.spire ? 30 : 60, 100] : [0.45, 2.2, 13, 125, 180])[detail])
+  const size = kind.leaf * (kind.winter ? [0.9, 1.3, 1.6, 2.4, 3] : kind.conifer ? [0.72, 1.15, kind.spire ? 1.9 : 2.6, kind.spire ? 4.4 : 6, 7.5] : [0.72, 1.4, 3, 7, 8.5])[detail]
   const green = paint(kind.winter ? MAT.BARK : MAT.FOLIAGE, kind.colour, FLAG.THIN)
   const mid = base + crown * 0.45
   const gauss = () => (r() + r() + r() - 1.5) * (detail < 2 ? 0.95 : 1.15)
   for (let i = 0; i < n; i++) {
-    const c = spots[i % spots.length]
+    const c = spots[i % spots.length], thin = kind.spire ? Math.min(1, 0.22 + (1 - (c.p[1] - base) / crown) * 2.6) : 1
     const inner = i % 10 < 3, pull = inner && !kind.conifer ? span(r, 0.35, 0.85) : 1, my = base + crown * 0.42
-    const x = c.p[0] * pull + gauss() * c.s, y = my + (c.p[1] - my) * pull + gauss() * c.s * (kind.conifer ? 0.35 : 0.75), z = c.p[2] * pull + gauss() * c.s
+    const x = c.p[0] * pull + gauss() * c.s * thin, y = my + (c.p[1] - my) * pull + gauss() * c.s * (kind.conifer ? 0.35 : 0.75), z = c.p[2] * pull + gauss() * c.s * thin
     // outward direction of the crown, for soft shading and for darkness inside
     let ox = x / wide, oy = (y - mid) / (crown * 0.55), oz = z / wide
     const depth = Math.min(1, Math.hypot(ox, oy, oz))
@@ -137,13 +143,14 @@ export function tree(kind: Kind, seed: number, detail: number): Geo {
     const d = ax * bx + ay * by + az * bz
     bx -= ax * d; by -= ay * d; bz -= az * d
     const bl = Math.hypot(bx, by, bz) || 1
-    const s = size * (0.7 + 0.6 * r()) * (inner ? 1.75 : 1), w = (s * (kind.winter ? [0.009, 0.014, 0.022, 0.05, 0.1][detail] : kind.needles ? 0.06 : kind.conifer ? [0.2, 0.13, 0.17, 0.2, 0.2][detail] : 0.36)) / bl
+    const s = size * thin * (0.7 + 0.6 * r()) * (inner ? 1.75 : 1), w = (s * (kind.winter ? [0.009, 0.014, 0.022, 0.05, 0.1][detail] : kind.needles ? 0.06 : kind.conifer ? [0.2, 0.13, 0.17, 0.2, 0.2][detail] : 0.36)) / bl
     bx *= w; by *= w; bz *= w
     let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx
     const nl = Math.hypot(nx, ny, nz) || 1, sg = nx * ox + ny * oy + nz * oz < 0 ? -1 : 1
     nx = (nx / nl) * sg * 0.6 + ox * 0.6; ny = (ny / nl) * sg * 0.6 + oy * 0.6 + 0.12; nz = (nz / nl) * sg * 0.6 + oz * 0.6
     const ml = Math.hypot(nx, ny, nz) || 1
     nx /= ml; ny /= ml; nz /= ml
+    if (kind.spire) ny *= 0.3
     const ao = (0.3 + 0.7 * depth * depth) * (0.72 + 0.28 * Math.min(1, Math.max(0, (y - base) / crown + 0.35)))
     const tone = 0.78 + 0.4 * r()
     const o = g.v(green, x, y, z, nx, ny, nz, ao, 0, 0, tone)

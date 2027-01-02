@@ -1,5 +1,5 @@
 import type { Vec3 } from '../../contracts'
-import { F, Geo, MAT, noise, paint, shade } from '../geo'
+import { F, Geo, MAT, noise, paint, shade, type Paint } from '../geo'
 import { patch } from '../ground'
 import { tuft } from '../nature'
 import { manhole } from '../street'
@@ -224,12 +224,81 @@ export function garage(p: Plot, leaf = p.g) {
   slope(x0, x1, 5, front, z1, CORNER.y1); slope(x0, left, 2, z0, z1, 0)
   shell.solid(x0, 0, front, CORNER.x0, CORNER.y1 + 0.3, z1); shell.solid(x0, 0, front, x1, y, z1); shell.solid(x0, 0, CORNER.z1, x1, CORNER.y1 + 0.3, z1)
   slope(X0, x0, 1, Z0, Z1); slope(x1, X1, 1, Z0, Z1); slope(x0, x1, 3, z1, Z1); slope(x0, left, 2, Z0, z0); slope(left, x1, 2, Z0, front)
-  // drive with two red stripes, pillar with the meters, planter and post on the other side
+  // drive with two red stripes, the wall with the meters, planter and post on the other side
   behaton(p, -10.3, 8.02, -6.95, 9.74, 0.012, undefined, [[-10.02, -9.8], [-7.72, -7.45]])
-  p.block(C.brick, -6.62, 0, 8.2, -5.72, 1.42, 8.62, F.SIDES, 0.6); p.cope([[-6.66, 1.42, 8.41], [-5.68, 1.42, 8.41]], 0.52, 0.06, C.coping, 1)
-  g.box(C.white, -6.55, 0.02, 8.62, -6.25, 1.3, 8.72); g.box(C.steel, -6.22, 0.8, 8.62, -5.8, 1.32, 8.7); g.tube(C.dark, [-6.4, 1.12, 8.72], [-6.4, 1.12, 8.725], 0.07, 0.07, 12)
+  meters(p)
   p.block(C.brick, -11.3, 0, 7.9, -10.36, 0.62, 8.7, F.SIDES | F.PY, 0.6, C.bed); p.cope([[-11.32, 0.62, 8.66], [-10.34, 0.62, 8.66]], 0.2, 0.05, C.copingDark, 1); p.stems(-10.85, 0.6, 8.25, 1.15, 0.4, 14, 0x9a4a3c); p.berries(-10.8, 1.2, 8.3, 0.7, 6, 0.5, 0.5, 0.2)
   g.tube(C.white, [-11.45, 0, 9.1], [-11.45, 1.35, 9.1], 0.1, 0.1, 14, true, 0.6)
+}
+
+/** A low wall of bricks that runs out from the corner of the garage, rendered brown at the back. In front it holds the
+ *  electricity: a tall white cabinet that stands on the ground, and beside it a box behind a steel door. At the back the bins
+ *  stand on gravel within a kerb. */
+function meters(p: Plot) {
+  const g = p.g, x0 = GARAGE.x1, x1 = x0 + 1.46, z1 = GARAGE.z1 - 0.27, z0 = z1 - 0.4, H = 1.42
+  const brick = paint(MAT.CLINKER, 0xffe2d0), render = paint(MAT.RENDER, 0xa88474), front = F.ALL & ~F.NZ
+  p.block(brick, x0, 0, z0 + 0.014, x1, H, z1, F.PZ | F.PX, 0.6)
+  g.box(render, x0, 0, z0, x1 - 0.004, H, z0 + 0.014, F.NZ | F.PX, 0.6)
+  g.box(C.brick, x0, 0, z1, x0 + 0.03, 0.7, GARAGE.z1 + 0.03, F.PX | F.PY | F.PZ, 0.6) // the plinth of the garage comes round the corner
+  for (let i = 0; i < 3; i++) { const a = x0 + (i * 1.5) / 3, t = p.vary(C.coping, 0.94, 1.02); g.box(t, a + 0.003, H, z0 - 0.04, a + 0.497, H + 0.055, z1 + 0.04) }
+  g.at(x0, 0, z1, 0, () => {
+    const white = paint(MAT.PLASTER, 0xe9eae8), seam = paint(MAT.METAL, 0x8d9294), steel = paint(MAT.METAL, 0xd3dadd), dark = paint(MAT.METAL, 0x35383a), lock = paint(MAT.METAL, 0x54585a)
+    const label = (c: number, a: number, b: number, c0: number, d: number, z: number) => g.box(paint(MAT.PLASTER, c), a, c0, z, b, d, z + 0.002, F.PZ)
+    // the tall one: a door with a round window on top, two covers with a grip each, and the foot in the ground
+    const a = 0.19, b = 0.5, f = 0.035
+    g.rnd = 40
+    g.box(white, a, 0, 0, b, 1.315, f, front, 0.7); g.box(shade(white, 0.92), a - 0.008, 1.315, 0, b + 0.008, 1.33, f + 0.012, F.ALL & ~F.NZ)
+    for (const y of [0.06, 0.4, 0.69]) g.box(seam, a + 0.004, y, f, b - 0.004, y + 0.005, f + 0.001, F.PZ)
+    for (const s of [a + 0.008, b - 0.012]) g.box(seam, s, 0.7, f, s + 0.004, 1.3, f + 0.001, F.PZ)
+    for (const y of [0.2, 0.5]) { g.box(shade(white, 0.8), a + 0.045, y, f, b - 0.045, y + 0.09, f + 0.002, F.PZ); g.box(white, a + 0.055, y + 0.008, f + 0.002, b - 0.055, y + 0.07, f + 0.006, front) }
+    const m = a + 0.155, ring = (c: Paint, r: number, z: number) => g.tube(c, [m, 1.165, f], [m, 1.165, f + z], r, r, 24)
+    ring(seam, 0.07, 0.008); ring(dark, 0.06, 0.012); ring(paint(MAT.METAL, 0x6f7a74), 0.046, 0.014); ring(paint(MAT.METAL, 0x23282a), 0.03, 0.0155)
+    g.tube(dark, [a + 0.07, 1.0, f], [a + 0.07, 1.0, f + 0.006], 0.012, 0.012, 12)
+    label(0x2f8f6c, a + 0.125, a + 0.195, 1.025, 1.045, f); label(0xe8c83a, a + 0.125, a + 0.195, 0.985, 1.02, f); label(0xf2f2ee, a + 0.125, a + 0.195, 0.95, 0.98, f)
+    label(0x9aa0a2, a + 0.255, a + 0.28, 1.2, 1.26, f); label(0xa4aaac, a + 0.02, a + 0.06, 1.262, 1.275, f)
+    for (const [u0, u1, v0, v1] of [[0.115, 0.205, 0.84, 0.935], [0.115, 0.205, 0.735, 0.832]]) { g.box(shade(white, 0.86), a + u0, v0, f, a + u1, v1, f + 0.001, F.PZ); g.box(white, a + u0 + 0.004, v0 + 0.004, f + 0.001, a + u1 - 0.004, v1 - 0.004, f + 0.002, F.PZ) }
+    // the other one: a frame let into the bricks, its door pressed in three fields
+    const c = 0.515, d = 1.085, y0 = 0.765, y1 = 1.325
+    for (const q of [[c, y0, d, y0 + 0.016], [c, y1 - 0.016, d, y1], [c, y0 + 0.016, c + 0.016, y1 - 0.016], [d - 0.016, y0 + 0.016, d, y1 - 0.016]]) g.box(steel, q[0], q[1], 0, q[2], q[3], 0.03, front)
+    g.box(dark, c + 0.016, y0 + 0.016, 0, d - 0.016, y1 - 0.016, 0.012, F.PZ)
+    const e = [c + 0.02, c + 0.095, d - 0.1, d - 0.02]
+    g.box(steel, e[0], y0 + 0.02, 0.012, e[3], y1 - 0.02, 0.024, front)
+    for (const [i, t, h] of [[0, 0.95, 0.027], [1, 1.02, 0.032], [2, 0.93, 0.027]]) g.box(shade(steel, t), e[i], y0 + 0.02, 0.024, e[i + 1], y1 - 0.02, h, front)
+    g.tube(lock, [e[0] + 0.035, 1.05, 0.027], [e[0] + 0.035, 1.05, 0.034], 0.011, 0.011, 12)
+    label(0x58a8dc, e[1] + 0.01, e[1] + 0.12, 1.255, 1.285, 0.032)
+  })
+  // gravel bed within a kerb
+  const bx = x0 + 1.02, bz = z0 - 1.98, top = 0.05
+  g.quad(shade(C.pebble, 0.82), x0, top, z0, bx, top, z0, bx, top, bz, x0, top, bz)
+  for (const [a, b, c, d] of [[bx, bz, bx + 0.05, bz + 0.98], [bx, bz + 0.984, bx + 0.05, z0], [x0, bz - 0.05, x0 + 0.5, bz], [x0 + 0.504, bz - 0.05, bx + 0.05, bz]]) g.box(p.vary(C.oldConcrete, 1, 1.15), a, 0, b, c, 0.1, d, F.NOBOTTOM, 0.7)
+  for (let i = 0; i < p.many(700); i++) { const s = p.span(0.01, 0.026), x = p.span(x0 + 0.03, bx - 0.03), z = p.span(bz + 0.03, z0 - 0.03), a = p.span(0, 6.28), c = Math.cos(a) * s, q = Math.sin(a) * s, t = p.vary(p.pick([C.pebble, C.pebble, C.pebbleDark, C.gravel]), 0.75, 1.1), y = top - 0.002, k: Vec3 = [x, y + s * 0.8, z], A: Vec3 = [x + c, y, z + q], B: Vec3 = [x - q, y, z + c], D: Vec3 = [x - c, y, z - q], E: Vec3 = [x + q, y, z - c]; g.poly(t, [B, A, k], 0.85); g.poly(t, [D, B, k], 0.85); g.poly(t, [E, D, k], 0.85); g.poly(t, [A, E, k], 0.85) }
+  p.litter(60, () => [p.span(x0 + 0.05, bx), top, p.span(bz + 0.05, z0 - 0.1)], 0.05, [0x8a4c34, 0x9c5a3c, 0x74402e])
+  rubbish(p, x0 + 0.42, z0 - 0.36, top, 0x33363a); rubbish(p, x0 + 0.47, z0 - 1.02, top, 0x7e584c)
+}
+
+/** A bin on two wheels with its handle towards the garage, lid to the yard. */
+function rubbish(p: Plot, x: number, z: number, y: number, colour: number) {
+  const g = p.g, c = paint(MAT.PLASTER, colour), w = 0.235, H = 0.94
+  g.at(x, y, z, Math.PI / 2 + p.span(-0.06, 0.06), () => { // its front, +z here, looks to the yard
+    g.rnd = 90
+    const at = (t: number): [number, number, number] => [w * (0.8 + 0.2 * t), 0.24 + 0.05 * t, -0.2 - 0.07 * t] // half width, front, back
+    const ring = (t: number, grow = 0): Vec3[] => { const [a, f, b] = at(t), h = 0.05 + t * (H - 0.05), k = 0.05, W = a + grow, fz = f + grow, bz = b - grow; return [[-W + k, h, fz], [W - k, h, fz], [W, h, fz - k], [W, h, bz + k], [W - k, h, bz], [-W + k, h, bz], [-W, h, bz + k], [-W, h, fz - k]] }
+    const hull = (a: Vec3[], b: Vec3[], q: Paint, lo = 1) => a.forEach((_, i) => { const j = (i + 1) % a.length; g.quad(q, ...a[i], ...a[j], ...b[j], ...b[i], lo) })
+    hull(ring(0), ring(0.93), c, 0.6); hull(ring(0.93, 0.022), ring(1, 0.022), c); g.poly(c, ring(0.93, 0.022).reverse(), 0.5)
+    // the lid: curved, higher at the back, with a lip over the rim
+    const lid = shade(c, 1.1), n = 6, E = w + 0.035, zf = 0.335, zb = -0.27, up = (t: number) => H + 0.02 + 0.08 * Math.sin(Math.min(1, t * 1.3) * 1.57), P: Vec3[] = []
+    for (let j = 0; j <= n; j++) for (const [u, d] of [[-1, 0.025], [-0.86, 0], [0.86, 0], [1, 0.025]]) P.push([u * E, up(j / n) - d, zf + ((zb - zf) * j) / n])
+    g.sheet(4, n + 1, P, () => lid)
+    const foot = ([x, , z]: Vec3): Vec3 => [x, H - 0.012, z]
+    for (let j = 0; j < n; j++) { const a = P[j * 4], b = P[j * 4 + 4], c = P[j * 4 + 3], d = P[j * 4 + 7]; g.quad(lid, ...foot(b), ...foot(a), ...a, ...b); g.quad(lid, ...foot(c), ...foot(d), ...d, ...c) }
+    for (const [o, turn] of [[0, 1], [n * 4, -1]]) for (let i = 0; i < 3; i++) { const a = P[o + i], b = P[o + i + 1]; if (turn > 0) g.quad(lid, ...foot(a), ...foot(b), ...b, ...a); else g.quad(lid, ...foot(b), ...foot(a), ...a, ...b) }
+    for (const s of [-1, 1]) g.box(shade(c, 0.85), s * 0.17 - 0.02, H - 0.02, -0.33, s * 0.17 + 0.02, H + 0.02, -0.25)
+    g.tube(shade(c, 0.85), [-0.19, H, -0.325], [0.19, H, -0.325], 0.014, 0.014, 8)
+    for (const s of [-1, 1]) { g.tube(C.dark, [s * 0.175, 0.1, -0.21], [s * 0.235, 0.1, -0.21], 0.1, 0.1, 18); g.tube(C.steel, [s * 0.235, 0.1, -0.21], [s * 0.238, 0.1, -0.21], 0.04, 0.04, 12) }
+    g.tube(C.dark, [-0.18, 0.1, -0.21], [0.18, 0.1, -0.21], 0.01, 0.01, 6)
+    if (colour === 0x7e584c) { g.box(paint(MAT.PLASTER, 0xeef0f0), -w * 0.97 - 0.004, 0.62, -0.02, -w * 0.9, 0.8, 0.08, F.NX); g.box(paint(MAT.PLASTER, 0xe0b23a), -w * 0.97 - 0.006, 0.5, 0, -w * 0.88, 0.58, 0.07, F.NX) }
+  })
+  g.solid(x - 0.3, y, z - 0.26, x + 0.3, y + 1, z + 0.26)
 }
 
 /** What is left of the garage when it has been blown up: its floors on their foundations, and the walls that hold back the terrace

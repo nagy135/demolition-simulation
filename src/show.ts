@@ -16,7 +16,7 @@ import { Geo } from './props/geo'
 import { sectional } from './props/home/parking/door'
 import { loaded } from './render/charges'
 import type { Renderer } from './render/renderer'
-import { razes, type Demolition, type Model } from './scenes/scene'
+import { site, type Demolition, type Model } from './scenes/scene'
 
 function work<T>(order: Order, stop: AbortSignal): Promise<T> {
   return new Promise((done, fail) => {
@@ -72,18 +72,18 @@ export class Show {
   }
 
   /** the last surroundings: they stay the same whatever happens to the building, unless it takes some of them along */
-  private static around?: { id: string; razed: boolean; place: Place }
+  private static around?: { id: string; razed: boolean; lane: boolean; place: Place }
 
   static async load(device: GPUDevice, renderer: Renderer, scene: Demolition, pattern: string | undefined, stop: AbortSignal, say: (s: string) => void): Promise<Show | null> {
     say('Putting up the building')
-    const razed = razes(scene, pattern), known = Show.around?.id === scene.id && Show.around.razed === razed ? Show.around.place : undefined
+    const { razed, lane } = site(scene, pattern), known = Show.around?.id === scene.id && Show.around.razed === razed && Show.around.lane === lane ? Show.around.place : undefined
     const [model, place] = await Promise.all([
       work<Model>({ id: scene.id, part: 'model', quality: 1, pattern }, stop),
       known ?? work<Place>({ id: scene.id, part: 'place', quality: 1, pattern }, stop),
       renderer.setLook(scene.look),
     ])
     if (stop.aborted) return null
-    Show.around = { id: scene.id, razed, place }
+    Show.around = { id: scene.id, razed, lane, place }
     const { built } = model
     let top = 0, side = 0
     for (let i = 1; i < (model.aside ?? built.count); i++) {

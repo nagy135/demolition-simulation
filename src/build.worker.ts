@@ -1,7 +1,7 @@
 import type { MeshData } from './contracts'
 import { city, hillside, industry, suburb } from './props'
 import { SCENES } from './scenes'
-import { razes } from './scenes/scene'
+import { site } from './scenes/scene'
 
 /** Cutting a building into tens of thousands of pieces and putting up a town around it, off the page's thread. */
 export type Order = { id: string; part: 'model' | 'place'; quality: number; pattern?: string }
@@ -21,7 +21,7 @@ onmessage = (e: MessageEvent<Order>) => {
     if (e.data.part === 'model') result = scene.build(e.data.quality, e.data.pattern)
     else {
       const { kind, clear } = scene.place
-      const place: { mesh: MeshData } = { city, hillside, industry, suburb }[kind]({ clear, razed: razes(scene, e.data.pattern) })
+      const place: { mesh: MeshData } = { city, hillside, industry, suburb }[kind]({ clear, ...site(scene, e.data.pattern) })
       result = place
     }
     postMessage({ result }, { transfer: [...buffers(result)] })

@@ -1171,7 +1171,7 @@ export const hillsideScene: Demolition = {
     { id: 'wave', name: 'Side to side wave', blurb: 'From the left wall to the right in two seconds' },
     { id: 'top', name: 'From the top down', blurb: 'The upper floor first, then each one below' },
     { id: 'all', name: 'Everything explodes', blurb: 'Every room on every floor, the garage and the gate, and then the house itself', razes: true },
-    { id: 'car', name: 'Car', blurb: 'No charges: a car jumps off a ramp into the kitchen', film: [[0, 'Meadow'], [1.35, 'Street'], [4.4, 'Above'], [8.2, 'Yard'], [11, 'Street']], engine: motor },
+    { id: 'car', name: 'Car', blurb: 'No charges: a car jumps off a ramp into the kitchen', film: [[0, 'Meadow'], [1.35, 'Street'], [4.4, 'Above'], [8.2, 'Yard'], [11, 'Street']], lane: true, views: { Meadow: { eye: [5.8, 3.5, 43], target: [-1.6, 3.9, 20], fov: 0.86 } }, engine: motor },
   ],
   views: {
     Street: { eye: [12, 3, 24.6], target: [1.4, 5.1, 2.2], fov: 0.86 },
@@ -1179,7 +1179,7 @@ export const hillsideScene: Demolition = {
     Yard: { eye: [-4.7, 1.55, 11.4], target: [0.9, 5.9, 0], fov: 1.04 },
     Above: { eye: [19, 21, 23], target: [0, 3.6, -2.5], fov: 0.62 },
     Garden: { eye: [8.1, 13.6, -25], target: [1.4, 7.2, -8], fov: 0.92 },
-    Meadow: { eye: [7.4, 3.5, 45.5], target: [-1.6, 3.9, 20], fov: 0.86 },
+    Meadow: { eye: [15, 5, 29.5], target: [0, 5, 2], fov: 0.79 },
     Kitchen: { eye: [-0.62, 5.42, -5.35], target: [-2.6, 4.75, -7.6], fov: 1.2 },
     'Living room': { eye: [2.62, 5.42, -5.05], target: [0.9, 4.7, -7.6], fov: 1.2 },
     'Ground floor': { eye: [4.6, 5.42, -5.55], target: [0, 4.85, -5.9], fov: 1.15 },

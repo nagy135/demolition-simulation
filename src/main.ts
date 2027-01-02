@@ -166,7 +166,7 @@ const actions = {
     land()
     walk.leave()
     film = name === FILM ? performance.now() : 0
-    if (!film) orbit.set(scene.views[name], 1.6)
+    if (!film) orbit.set(view(name), 1.6)
     if (name === 'Garage') lift.set(true)
   },
   dust(on: boolean) { if (bar.on) bar.turn('smoke', on); else state.dust = on },
@@ -216,7 +216,7 @@ async function open(id: string, how?: string) {
   shown = ''
   await device.queue.onSubmittedWorkDone()
   orbit.earth = scene.earth
-  if (!same || (own && !film && !walk.active)) orbit.set(scene.views[first], same ? 1.6 : 0)
+  if (!same || (own && !film && !walk.active)) orbit.set(view(first), same ? 1.6 : 0)
   live = true
   Object.assign(state, { duration: scene.seconds, ready: 0, time: 0, playing: true, busy: 'Putting up the building' })
   const next = await Show.load(device, renderer, scene, pattern, mine.signal, s => (state.busy = s))
@@ -325,6 +325,9 @@ async function simulate() {
   } finally { busy = false }
 }
 
+/** Where the camera stands for a view, with the chosen pattern. */
+function view(name: string) { return scene.patterns?.find(p => p.id === pattern)?.views?.[name] ?? scene.views[name] }
+
 /** The shots of a scene follow from the time alone, so that they are the same when going back and in slow motion. */
 function shoot(time: number) {
   if (orbit.touched > film) { film = 0; return } // a hand on the picture takes over from here
@@ -333,7 +336,7 @@ function shoot(time: number) {
   let k = 0
   while (k + 1 < shots.length && shots[k + 1][0] <= time) k++
   const t = time - shots[k][0]
-  orbit.lead(scene.views[shots[k][1]], (k % 2 ? -0.02 : 0.02) * t, 1 - 0.012 * t)
+  orbit.lead(view(shots[k][1]), (k % 2 ? -0.02 : 0.02) * t, 1 - 0.012 * t)
 }
 
 let last = 0

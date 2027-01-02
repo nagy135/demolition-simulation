@@ -1,6 +1,7 @@
 import type { Vec3 } from '../contracts'
 import { rng } from '../math'
 import { balcony, house, row, style, type Style } from './buildings'
+import { block } from './block'
 import { car } from './cars'
 import { parkedCar } from './city'
 import { F, FLAG, Geo, MAT, fbm, noise, paint, pick, shade, span, type Collider, type Paint, type Rand } from './geo'
@@ -114,18 +115,10 @@ function street(g: Geo, r: Rand, E: number) {
   for (const s of [-1, 1]) patch(g, old, s < 0 ? -E : near, z1 + 0.16, s < 0 ? -near : E, 18.25, 0.02, 5, 8, 0.12)
   for (let i = 0; i < 420; i++) tuft(g, r, span(r, -30, 30), pick(r, [z1 + 0.05, z1 + 0.17, 18.2, z0 - 0.17]) + span(r, -0.03, 0.03), span(r, 0.03, 0.12), 0, pick(r, [0xe8e8b0, 0xd0d8a0, 0xf0d8a8]), 5)
   litter(g, r, 900, () => { const k = r(); return [span(r, -28, 28), k < 0.6 ? 0.01 : 0.02, k < 0.6 ? z1 - 0.35 * r() ** 2 : k < 0.7 ? span(r, z0, z1) : 18.2 - 1.7 * r() ** 2] }, 0.06)
-  // the bank on the other side, where people watch from
-  const xs = Array.from({ length: 65 }, (_, i) => -near + (2 * near * i) / 64), P: Vec3[] = [], n = xs.length, k = 26
-  for (let j = 0; j < k; j++) for (const x of xs) { const z = 34 - ((34 - 18.2) * j) / (k - 1); P.push([x, land(x, z) + (j === k - 1 ? 0.015 : 0.06 * noise(x / 1.8, z / 1.8, 4)), z]) }
-  g.rnd = 90
-  g.sheet(n, k, P, () => GRASS, undefined, (i, j) => 1 + 0.22 * fbm(xs[i] / 5, j / 3, 9))
-  const lawn = (): Vec3 => { const x = 9 + span(r, -13, 13) * Math.sqrt(r()), z = 18.25 + 8 * r() ** 1.2; return [x, land(x, z), z] }
-  for (let i = 0; i < 15000; i++) { const [x, y, z] = lawn(); tuft(g, r, x, z, span(r, 0.05, 0.13), y, pick(r, [0xd4d8a4, 0xc4c894, 0xe0dcb0, 0xe8d0a4, 0xd8c498]), 5) }
-  litter(g, r, 420, lawn, 0.11)
   // wires above it
   const c = paint(MAT.CONCRETE, 0xd8d4cc)
   let last: Vec3[] | null = null
-  for (const x of [-182, -146, -110, -74, -38, -2, 34, 70, 106, 142, 178]) {
+  for (let x = -191.7; x < 200; x += 24) {
     const z = 18.9, H = 9.2, arms: Vec3[] = []
     g.tube(c, [x, 0, z], [x, H, z], 0.17, 0.1, 10, true, 0.6)
     for (const [y, a] of [[H - 0.2, 0.75], [H - 1, 0.55]]) { g.box(shade(BROWN, 1.5), x - 0.04, y - 0.04, z - a, x + 0.04, y + 0.04, z + a); for (const s of [-1, 1]) { g.lathe(paint(MAT.PLASTER, 0xd8d2c4), x, z + s * a * 0.95, [[0.03, y + 0.04], [0.05, y + 0.1], [0.03, y + 0.15], [0, y + 0.18]], 7); arms.push([x, y + 0.17, z + s * a * 0.95]) } }
@@ -189,15 +182,12 @@ function neighbours(g: Geo, r: Rand, forest: Forest) {
     if (L < 3 && r() < 0.7) parkedCar(g, r, x + 3, r() < 0.5 ? 10.95 : 15.2, 0, 0, false)
     for (let i = 0; i < 2; i++) { const a = x + span(r, -9, 9), b = pick(r, [6, -12, -15]) + span(r, -1, 1); forest.put(g, pick(r, ['winter', 'winter', 'fir', 'pine']), a, b, land(a, b) - 0.05, span(r, 0.45, 0.8), 28) }
   }
-  const rows = [46, 82, 126, 170]
-  for (const [i, z0] of rows.entries()) for (let x = -200 + i * 7; x < 200; x += span(r, 18, 25)) {
-    if (i === 0 && x > -14 && x < 24) continue // the meadow
-    const z = z0 + span(r, -2, 3), L = lod(Math.hypot(x, z)), y = land(x, z) - 0.05
-    g.at(x, y, z, (i % 2 ? 0 : Math.PI) + span(r, -0.06, 0.06), () => house(g, r, { w: span(r, 9, 12), d: span(r, 8, 10), storeys: r() < 0.7 ? 2 : 1, lod: L, st: plastered(), hip: r() < 0.3 ? 0.8 : 0 }))
-    for (let k = 0; k < 2; k++) { const a = x + span(r, 6, 12), b = z + span(r, -12, 10); if (b > 27) forest.put(g, pick(r, ['winter', 'winter', 'winter', 'fir']), a, b, land(a, b) - 0.05, span(r, 0.5, 0.95), 28) }
+  // beyond what is known of the other side more of the same
+  for (const z0 of [27, 56, 88, 112]) for (const s of [-1, 1]) for (let x = s * (z0 > 80 && s > 0 ? 128 : 142); Math.abs(x) < 222; x += s * span(r, 15, 21)) {
+    const z = z0 + span(r, -2, 3), y = land(x, z - 5) - 0.05
+    g.at(x, y, z, pick(r, [0, Math.PI, Math.PI / 2]) + span(r, -0.06, 0.06), () => house(g, r, { w: span(r, 9, 12), d: span(r, 8, 10), storeys: r() < 0.7 ? 2 : 1, lod: 3, st: plastered(), hip: r() < 0.3 ? 0.8 : 0 }))
+    for (let k = 0; k < 2; k++) { const a = x + s * span(r, 7, 11), b = z + span(r, -9, 9); forest.put(g, pick(r, ['winter', 'winter', 'winter', 'fir']), a, b, land(a, b) - 0.05, span(r, 0.5, 0.95), 28) }
   }
-  for (const z of [64, 148]) { patch(g, ASPHALT, -230, z - 3, 230, z + 3, land(0, z) + 0.12, 12, 2, 0.15); g.at(-230, land(0, z) + 0.12, z, 0, () => streetDetail(g, r, 460, 6, 2, { centre: false })) }
-  for (const [x, z, s] of [[-8, 32, 0.8], [23, 34, 0.9], [2, 41, 0.75], [15, 45, 0.9], [-20, 30, 0.7]]) forest.put(g, 'winter', x, z, land(x, z) - 0.05, s, 30)
 }
 
 /** The slope behind: gardens with sheds first, then bare woods. */
@@ -246,26 +236,27 @@ function hill(g: Geo, r: Rand, E: number, forest: Forest) {
   }
 }
 
-export function hillside(opts: { clear: { x: number; z: number }; seed?: number; razed?: boolean }) {
+export function hillside(opts: { clear: { x: number; z: number }; seed?: number; razed?: boolean; lane?: boolean }) {
   const seed = opts.seed ?? SEED, g = new Geo(1 << 21), forest = new Forest(rng(seed + 1))
   const doors = plot(g, forest, seed + 2, opts.razed)
   pit(g)
-  around(g, forest, seed)
+  around(g, forest, seed, 230, opts.lane)
   // Only what the rubble can reach has to be solid. The solver takes the first 256, so those nearest to the house come first.
   const far = ({ c, h }: Collider) => Math.hypot(Math.max(0, Math.abs(c[0]) - h[0] - HOUSE.side), Math.max(0, c[2] - h[2], -10 - c[2] - h[2]))
   return { mesh: g.finish(), doors, colliders: g.colliders.filter(c => Math.abs(c.c[0]) - c.h[0] < 34 && Math.abs(c.c[2]) - c.h[2] < 30).sort((a, b) => far(a) - far(b)) }
 }
 
-/** Street, neighbours, hill and meadows around the plot. */
-export function around(g: Geo, forest: Forest, seed: number, E = 230) {
+/** Street, neighbours, hill and the block across the street; with `lane` the run-up for the car there is free. */
+export function around(g: Geo, forest: Forest, seed: number, E = 230, lane = false) {
   const r = rng(seed)
   drive(g, r)
   street(g, r, E)
   neighbours(g, r, forest)
   hill(g, r, E, forest)
-  // meadows behind the bank
+  block(g, seed, forest, lane)
+  // lawns under all of it
   for (const [x0, x1] of [[-E, -46], [-46, 46], [46, E]]) {
-    const near = x0 === -46, z0 = near ? 34 : 18.2, n = Math.round((x1 - x0) / (near ? 4 : 9)), m = Math.round((E - z0) / 8), P: Vec3[] = []
+    const near = x0 === -46, z0 = near ? 48 : 18.2, n = Math.round((x1 - x0) / (near ? 4 : 9)), m = Math.round((E - z0) / 8), P: Vec3[] = []
     for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const x = x0 + ((x1 - x0) * i) / n, z = E - ((E - z0) * j) / m; P.push([x, land(x, z) - (j === m ? 0.02 : 0), z]) }
     g.sheet(n + 1, m + 1, P, () => GRASS, undefined, (i, j) => 1 + 0.3 * fbm(P[j * (n + 1) + i][0] / 16, P[j * (n + 1) + i][2] / 16, 14))
   }

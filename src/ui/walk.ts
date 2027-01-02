@@ -100,7 +100,7 @@ export function floor(x: number, z: number, from = 0) {
   if (z >= 8.95 && z < 9.7 && x > -10 && x < 8.1) return 0
   if (z >= 3 && z < 8.95) {
     if (z > GARAGE.z1 && x > -10.05 && x < -7.1) return 0
-    if (x > -6.75 && x < 5.3 && Math.hypot(x + 1.64, z - 7.6) > 0.6) return 0
+    if (x > -6.75 && x < 5.3 && Math.hypot(x + 1.64, z - 7.6) > 0.6) return x < -5.35 && z > 5.1 && z < 7.95 && (z > 7.1 || x < -5.75) ? null : 0 // the wall with the meters, and the bins behind it
     if (z > 7.98 && x >= 5.3 && x < 7.35) return 0
     if (x > GATE.in0 + 0.27 && x < GATE.in1 - 0.27) return ramp(z, 6, 3, 0.06, TERRACE)
   }

@@ -106,7 +106,7 @@ export const slope = (x: number, z: number) => 4.72 + 0.3 * smooth(DAISY, -9.8, 
 
 /** Height of the land outside the plot. */
 export function land(x: number, z: number): number {
-  if (z > 18.2) return 1.3 * smooth(18.2, 24.5, z) - 5 * smooth(70, 320, z)
+  if (z > 18.2) return 1.6 * smooth(26, 75, z) + 5.4 * smooth(70, 150, z) + 2 * smooth(150, 320, z) // across the street it rises to the flats
   if (z > 9.4) return 0
   const front = 2.3 * smooth(9.4, 3.2, z), t = -z
   if (t < 8) return front
