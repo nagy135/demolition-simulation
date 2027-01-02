@@ -10,6 +10,7 @@ import { buffer } from './gpu'
 import { add } from './math'
 import { Splinters } from './physics/chips'
 import { silence } from './track'
+import { Growth } from './physics/growth'
 import { Ears, Solver, Tape } from './physics/solver'
 import type { Place } from './props'
 import { Geo } from './props/geo'
@@ -44,6 +45,7 @@ export class Show {
   private recorder: DustRecorder
   private painter: DustVolumePainter
   private gas?: Gas
+  private growth?: Growth
   private fires: Fires
   private sparks?: Sparks
   private raw: { peak: number }
@@ -104,7 +106,7 @@ export class Show {
     const show = new Show(device, scene, model, place, razed ? { ...scene.dust, rooms: undefined } : scene.dust)
     show.box = scene.section ?? { lo: [wide[0] - 2, 0.02, deep[0] - 4], hi: [wide[1] + 2, top + 30, deep[1] + 4] }
     say(`Weighing ${built.bondCount.toLocaleString('en')} joints`)
-    await show.solver.settle()
+    if (!model.growth) await show.solver.settle()
     if (stop.aborted) { show.destroy(); return null }
     return show
   }
@@ -117,6 +119,7 @@ export class Show {
     this.rest = buffer(device, 'rest', built.com)
     this.solver = new Solver(device, built, { ...scene.solver(model), colliders: place.colliders })
     this.tape = new Tape(device, built.count, this.frames)
+    this.growth = model.growth && new Growth(device, built, model.growth, this.tape.poses)
     this.chips = new Splinters(device, this.solver, this.tape.poses, 170000)
     this.ears = new Ears(device, built, this.frames, model.blasts)
     this.sim = new DustSim(device, dust, this.solver, {}, place.colliders)
@@ -130,6 +133,7 @@ export class Show {
     this.track = { ...silence(this.frames, model.blasts), center: this.ears.track.center, hits: this.ears.track.hits, heavy: 32 }
     this.charges = loaded(device, built, model.blasts)
     this.fires = new Fires(model.blasts)
+    this.growth?.knocks(this.track)
     this.raw = { peak: 1 }
     const mass = built.mass.map((m, i) => (built.from[i] ? 0 : m))
     this.tonnes = mass.reduce((a, b) => a + b, 0) / 1000
@@ -140,6 +144,7 @@ export class Show {
   /** Simulates and records one more frame. Resolves when it is done. The work comes in portions, so that the picture
    *  can still follow the hand in between. */
   async advance(): Promise<void> {
+    if (this.growth) { this.done = this.frames; return }
     const { device, done, solver } = this
     const PART = 2
     let enc = device.createCommandEncoder()
@@ -181,12 +186,15 @@ export class Show {
 
   /** Brings back a moment, with this share of its smoke. */
   seek(enc: GPUCommandEncoder, time: number, sunDir: Vec3, smoke = 1) {
+    if (this.growth) return this.growth.seek(enc, time)
     const frame = Math.min(time * FPS, this.done - 1)
     this.tape.seek(enc, frame)
     this.chips.seek(enc, Math.min(time, (this.done - 1) / FPS))
     if (smoke > 0) this.recorder.seek(enc, frame, sunDir, smoke)
   }
   get poses() { return this.tape.poses }
+  /** nothing breaks and nothing raises dust */
+  get calm() { return !!this.growth }
   get dust(): { view: DustView; painter: DustVolumePainter } { return { view: this.recorder.view, painter: this.painter } }
 
   /** what the renderer draws of the charges at a moment */
@@ -216,6 +224,7 @@ export class Show {
     this.gone = true
     this.charges?.buffer.destroy()
     this.gas?.destroy()
+    this.growth?.destroy()
     this.sparks?.destroy()
     for (const x of [this.solver, this.tape, this.chips, this.sim, this.recorder, this.painter, this.rest]) x.destroy()
   }

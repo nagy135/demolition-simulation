@@ -231,9 +231,10 @@ export class UI {
     return this.views.querySelector('[aria-pressed="true"]')?.textContent
   }
 
-  /** Optional: draws the scene's shaking along the timeline as it becomes known. */
-  setTrack(track: SoundTrack | null) {
+  /** Optional: draws the scene's shaking along the timeline as it becomes known. A calm one makes no dust, so there is no smoke to switch. */
+  setTrack(track: SoundTrack | null, calm = false) {
     this.track = track
+    if (track) this.dust.hidden = calm
     if (track) this.charges.hidden = !track.blasts.length
     this.drawn.ready = -1
     this.film?.setTrack(track)
@@ -480,7 +481,7 @@ export class UI {
     else if (k === 'h') this.hide(!this.clean)
     else if (k === 'Escape' && this.clean) this.hide(false)
     else if (k === 'm') this.mute()
-    else if (k === 'd') this.actions.dust(!this.at.dust)
+    else if (k === 'd') { if (!this.dust.hidden) this.actions.dust(!this.at.dust) }
     else if (k === 'c') { if (!this.charges.hidden) this.actions.charges(!this.at.charges) }
     else if (k === 'f') { if (this.film?.on) this.zoom(true); else this.fullscreen() }
     else if (k === 'r' && this.film) this.film.open(!this.film.on)

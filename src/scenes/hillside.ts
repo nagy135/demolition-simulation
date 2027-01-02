@@ -15,6 +15,7 @@ import { ANNEX, CELLAR, CORE, CORNER, COURT, ENTRY, GARAGE, HALL, HOUSE, NICHE, 
 import { thuja } from '../props/nature'
 import { drive, motor, stunt } from './car'
 import { annexe } from './garage'
+import { grow, type Part } from './growth'
 import type { Demolition, Model } from './scene'
 
 // A family house from the seventies on a slope: a cellar behind a brick plinth, two storeys of concrete cast on site,
@@ -1132,22 +1133,10 @@ function corner(b: Site) {
   }
 }
 
-function assemble(b: Site) {
-  cellar(b)
-  shell(b)
-  floors(b)
-  extension(b)
-  attics(b)
-  covering(b)
-  chimney(b)
-  rooms(b)
-  gatehouse(b)
-  terrace(b)
-  bush(b)
-  corner(b)
-  firstFloor(b)
-  secondFloor(b)
-  groundFloor(b)
+/** The parts of the house in the order they are made. */
+const MAKERS: Record<string, (b: Site) => void> = { cellar, shell, floors, extension, attics, covering, chimney, rooms, gatehouse, terrace, bush, corner, firstFloor, secondFloor, groundFloor }
+function assemble(b: Site): Part[] {
+  return Object.entries(MAKERS).map(([name, make]) => { const from = b.pieces.length; make(b); return { name, from, to: b.pieces.length } })
 }
 
 function build(pattern = 'drop'): Model {
@@ -1156,7 +1145,8 @@ function build(pattern = 'drop'): Model {
   if (pattern === 'car') b.walling = 'block'
   // halves that lean apart and a house that tips over have to hold together while they turn
   if (pattern === 'tip' || pattern === 'split') b.walling = 'cast'
-  assemble(b)
+  const parts = assemble(b)
+  if (pattern === 'grow') { const built = b.finish(); return { built, blasts: [], growth: grow(built, parts) } }
   if (pattern === 'all') annexe(b)
   const how = pattern === 'car' ? { ...stunt(b), blasts: [] } : { blasts: charge(b, pattern) }
   return { built: b.finish(), ...how }
@@ -1178,6 +1168,7 @@ export const hillsideScene: Demolition = {
     { id: 'top', name: 'From the top down', blurb: 'The upper floor first, then each one below' },
     { id: 'all', name: 'Everything explodes', blurb: 'Every room on every floor, the garage and the gate, and then the house itself', razes: true },
     { id: 'car', name: 'Car', blurb: 'No charges: a car jumps off a ramp into the kitchen', film: [[0, 'Meadow'], [1.35, 'Street'], [4.4, 'Above'], [8.2, 'Yard'], [11, 'Street']], lane: true, views: { Meadow: { eye: [5.8, 3.5, 43], target: [-1.6, 3.9, 20], fov: 0.86 } }, engine: motor },
+    { id: 'grow', name: 'From the ground up', blurb: 'No charges and nothing falls: the house puts itself up, storey by storey', film: [[0, 'Street'], [3.4, 'Above'], [7, 'Yard'], [10.6, 'Above'], [14.6, 'Street']] },
   ],
   views: {
     Street: { eye: [12, 3, 24.6], target: [1.4, 5.1, 2.2], fov: 0.86 },

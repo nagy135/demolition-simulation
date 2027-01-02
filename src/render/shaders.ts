@@ -10,6 +10,8 @@ ${constants}
 const PI = 3.14159265;
 const THIN = ${FLAG.THIN}u; const BROKEN = ${FLAG.BROKEN}u;
 struct Pose { pos: vec3f, coat: f32, q: vec4f }
+/** Where a building puts itself up, its pieces grow: below zero the coat is their size less 2. */
+fn sizeOf(coat: f32) -> f32 { return select(1.0, coat + 2.0, coat < 0.0); }
 struct Frame {
   viewProj: mat4x4f,
   invViewProj: mat4x4f,
@@ -117,7 +119,7 @@ struct V {
 @vertex fn vs(@location(0) p: vec3f, @location(1) body: u32, @location(2) n: vec4f, @location(3) s: vec4u, @location(4) tint: vec4f) -> V {
   var o: V;
   var w = p; var m = n.xyz;
-  if (body != 0u) { let P = poses[body]; w = P.pos + qrot(P.q, p); m = qrot(P.q, m); }
+  if (body != 0u) { let P = poses[body]; w = P.pos + qrot(P.q, p * sizeOf(P.coat)); m = qrot(P.q, m); }
   o.world = w;
   o.clip = F.viewProj * vec4f(w, 1);
   if (F.cutLo.w > 0.0 && (s.y & BROKEN) == 0u && dot(m, F.eye - w) < 0.0) {
@@ -393,18 +395,18 @@ fn soil(p: vec3f, rn: vec3f, dx: vec3f, dy: vec3f, foot: f32, top: f32) -> Soil 
 /** Light leaving it towards the camera, and how much of what lies behind comes through. */
 fn light(i: Hit) -> vec4f {
   let m = select(i.m, WALL, i.cut); let broken = i.broken; let thin = i.thin; let rand = i.rand; let rn = i.rn; var vao = i.vao;
-  var pos = vec3f(0); var q = vec4f(0, 0, 0, 1); var coat = 0.0; var offset = vec3f(0);
+  var pos = vec3f(0); var q = vec4f(0, 0, 0, 1); var size = 1.0; var coat = 0.0; var offset = vec3f(0);
   if (i.chip) {
     let P = chipPoses[i.body];
     pos = P.pos; q = P.q; coat = 0.5;
     offset = vec3f(rand * 17.0, rand * 5.0, rand * 29.0);
   } else {
     let P = poses[i.body];
-    coat = P.coat;
+    coat = max(P.coat, 0.0); size = max(sizeOf(P.coat), 0.05);
     if (i.body != 0u) { pos = P.pos; q = P.q; offset = rests[i.body].xyz; }
   }
-  let p = qinv(q, i.world - pos) + offset;
-  let dx = qinv(q, i.wx); let dy = qinv(q, i.wy);
+  let p = qinv(q, i.world - pos) / size + offset;
+  let dx = qinv(q, i.wx) / size; let dy = qinv(q, i.wy) / size;
   let toEye = F.eye - i.world;
   let dist = length(toEye);
   let v = toEye / dist;
@@ -889,7 +891,7 @@ fn qrot(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v +
 fn placed(p: vec3f, body: u32) -> vec3f {
   if (body == 0u) { return p; }
   let P = poses[body];
-  return P.pos + qrot(P.q, p);
+  return P.pos + qrot(P.q, p * select(1.0, P.coat + 2.0, P.coat < 0.0));
 }
 fn taken(p: vec3f) -> bool { return S.lo.w > 0.0 && all(p > S.lo.xyz) && all(p < S.hi.xyz); }
 struct V { @builtin(position) clip: vec4f, @location(0) world: vec3f }

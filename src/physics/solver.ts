@@ -35,7 +35,7 @@ export interface Mover {
 const HITS = 128
 const STATS = 48 + HITS * 12
 /** what each stuff sounds like */
-const sounds = STUFF.map((s): Hit['kind'] => (s.kind === 1 ? 'glass' : s.kind === 2 ? (s.name === 'cloth' ? 'soft' : s.mat === MAT.WOOD ? 'wood' : 'metal') : (s.name === 'tile' || s.name === 'pantile') ? 'tile' : 'stone'))
+export const sounds = STUFF.map((s): Hit['kind'] => (s.kind === 1 ? 'glass' : s.kind === 2 ? (s.name === 'cloth' ? 'soft' : s.mat === MAT.WOOD ? 'wood' : 'metal') : (s.name === 'tile' || s.name === 'pantile') ? 'tile' : 'stone'))
 const common = `const WOODS = ${sounds.reduce((m, k, i) => m | (k === 'wood' ? 1 << i : 0), 0)}u; // one bit for each stuff that snaps like timber\n` + shared
 
 export interface SolverOptions {

@@ -389,6 +389,45 @@ export const TEMPLATES: Record<string, Template[]> = {
       ], { smoke: switches(false, 44, 51) }),
     },
     {
+      id: 'grow',
+      pattern: 'grow',
+      name: 'From the ground up',
+      blurb: 'The house builds itself around the camera, which flies through the rooms of each storey and out between the rafters',
+      film: film(64, [
+        // from the street over the rising walls
+        shot(0, [11, 9.5, 19], [0, 2.6, -4], 0.85, 0),
+        shot(4, [5, 9.4, 11.5], [-0.6, 3.2, -4.4], 0.95, 1.7),
+        shot(7.5, [-1.2, 8, 4], [-2.3, 4.4, -4.6], 1.1, 3.1),
+        // through the ground floor while it is furnished
+        gaze(11, [-2.3, 5.7, -1.4], [-2.3, 4.9, -6.5], 1.2, 4.4),
+        gaze(14, [-2.2, 5.5, -4.6], [0.4, 4.9, -7.6], 1.2, 5.1),
+        gaze(17, [-0.6, 5.5, -6.3], [3.4, 5, -7], 1.2, 5.7),
+        // up before the next floor closes it
+        gaze(20, [1.6, 7.9, -6.4], [3.6, 6.6, -2.6], 1.2, 6.45),
+        // the first floor: living room, dining room, bath and bedroom
+        gaze(23.5, [2.3, 8.4, -5.2], [2.6, 7.4, -1], 1.2, 7.7),
+        gaze(27, [1.5, 8.2, -3.2], [4.4, 7.4, -2.2], 1.2, 8.5),
+        gaze(30.5, [1.9, 8.2, -5.2], [0.4, 7.7, -7.6], 1.2, 9),
+        gaze(34, [-0.9, 8.3, -5.7], [-4.4, 7.7, -6.4], 1.2, 9.5),
+        // up the stairs
+        gaze(37.5, [1.2, 8.4, -5.8], [2.6, 8.3, -9], 1.2, 10),
+        gaze(40, [2.35, 8.6, -7.3], [0.6, 8.9, -8.6], 1.2, 10.6),
+        gaze(41.8, [1.3, 8.85, -8.13], [-2, 10.4, -8.13], 1.2, 10.95),
+        gaze(43.3, [0.1, 9.45, -8.13], [-2.8, 11, -7.9], 1.2, 11.2),
+        gaze(45, [-1, 10.9, -8.1], [-2.4, 11.2, -5.4], 1.2, 11.5),
+        // the second floor
+        gaze(47, [-1.4, 11.45, -7.1], [0.4, 11.1, -5.5], 1.2, 11.85),
+        gaze(49.2, [0.1, 11.4, -6.35], [4.5, 11, -6.2], 1.2, 12.15),
+        // out between the rafters, and the tiles follow
+        gaze(51.5, [2.1, 11.9, -6.5], [3.6, 11.4, -4.6], 1.2, 12.45),
+        shot(54, [2.6, 15.6, -8], [0.6, 11.6, -3], 1.15, 13),
+        shot(57, [-7.5, 18, -5], [-0.4, 10.6, -3.8], 1.05, 14),
+        shot(60, [-11, 14.5, 9], [-0.4, 8.4, -3.8], 0.95, 15.3),
+        // the house as it stands
+        shot(64, [-4.2, 9.8, 17.4], [0, 7, -4], 0.85, 17),
+      ], { fluid: true }),
+    },
+    {
       id: 'eagle',
       pattern: 'all',
       name: 'Eagle eye',

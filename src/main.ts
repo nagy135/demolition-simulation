@@ -226,7 +226,7 @@ async function open(id: string, how?: string) {
   show = next
   show.track.engine = scene.patterns?.find(p => p.id === pattern)?.engine?.()
   state.busy = undefined
-  ui.setTrack(show.track)
+  ui.setTrack(show.track, show.calm)
   sound.setTrack(show.track)
 }
 
@@ -434,7 +434,7 @@ function picture(camera = currentCamera(), rays = still ? 2 : sharp) {
   s.seek(enc, state.time, renderer.sunDir, smoke)
   s.dust.painter.look.rays = LOOK.rays * rays // a picture with fewer pixels needs fewer rays, too
   renderer.draw(enc, context.getCurrentTexture().createView(), canvas.width, canvas.height, {
-    camera: { eye, target: target.map((x, i) => x + q[i] * far) as Vec3, fov }, poses: s.poses, rest: s.rest, time: state.time, dust: smoke > 0 ? s.dust : undefined, chips: s.chips, ...s.bangs(state.time, eye, smoke > 0), fallout: scene.fallout, section: s.section(cut), charges: state.charges ? s.charges : undefined,
+    camera: { eye, target: target.map((x, i) => x + q[i] * far) as Vec3, fov }, poses: s.poses, rest: s.rest, time: state.time, dust: smoke > 0 && !s.calm ? s.dust : undefined, chips: s.calm ? undefined : s.chips, ...s.bangs(state.time, eye, smoke > 0), fallout: s.calm ? undefined : scene.fallout, section: s.section(cut), charges: state.charges ? s.charges : undefined,
   })
   device.queue.submit([enc.finish()])
   underway++

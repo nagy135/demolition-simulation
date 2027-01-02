@@ -9,6 +9,8 @@ export interface Model {
   marks?: Record<string, number>
   /** the pieces from this one on stand further off and don't count for the size of the building */
   aside?: number
+  /** it isn't brought down but puts itself up, see growth.ts: nothing is simulated then */
+  growth?: Float32Array<ArrayBuffer>
 }
 
 /** One of several ways to bring the building down. */
